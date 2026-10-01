@@ -1,0 +1,18 @@
+# deps / build
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.venv/
+
+# env
+.env
+backend/.env
+
+# uploads
+uploads/
+backend/uploads/
+
+# misc
+.DS_Store
+*.log

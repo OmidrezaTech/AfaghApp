@@ -1,0 +1,577 @@
+"""پنل ادمین: آمار، تایید کاربران، نظارت چت‌ها، تنظیمات."""
+from __future__ import annotations
+
+import json
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import get_current_admin
+from app.database import get_db
+from app.models.chat import Conversation, Message
+from app.models.order import Order, OrderStatus
+from app.models.payment import PaymentReceipt, Settlement, Transaction, WalletCharge
+from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation
+from app.models.user import AccountStatus, Institute, User, UserRole
+from app.services import notify
+from app.services.wallet import customer_balance, wallet_balance
+
+logger = logging.getLogger("afagh.admin")
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+@router.get("/dashboard")
+async def dashboard(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    async def count(model, *conds):
+        q = select(func.count()).select_from(model)
+        for c in conds:
+            q = q.where(c)
+        return (await db.execute(q)).scalar_one()
+
+    total_users = await count(User)
+    customers = await count(User, User.role == UserRole.CUSTOMER)
+    operators = await count(User, User.role == UserRole.OPERATOR)
+    institutes = await count(Institute)
+    active_orders = await count(Order, Order.status.in_(
+        [OrderStatus.CREATED, OrderStatus.ACCEPTED, OrderStatus.INVOICED,
+         OrderStatus.PAID, OrderStatus.IN_PROGRESS, OrderStatus.DELIVERED, OrderStatus.DISPUTED]
+    ))
+    completed = await count(Order, Order.status == OrderStatus.COMPLETED)
+
+    escrow_sum = await db.scalar(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.kind == "escrow")
+    )
+    commission_sum = await db.scalar(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.kind == "commission")
+    )
+    pending_settlements = await db.scalar(
+        select(func.coalesce(func.sum(Settlement.amount), 0)).where(Settlement.status == "pending")
+    )
+    open_tickets = await count(SupportConversation, SupportConversation.status == "open")
+    open_complaints = await count(Complaint, Complaint.status != ComplaintStatus.RESOLVED)
+    pending_receipts = await count(PaymentReceipt, PaymentReceipt.status == "pending")
+    pending_charges = await count(WalletCharge, WalletCharge.status == "pending")
+
+    return {
+        "users": {"total": total_users, "customers": customers, "operators": operators, "institutes": institutes},
+        "orders": {"active": active_orders, "completed": completed},
+        "money": {
+            "escrow": int(escrow_sum or 0),
+            "commission": int(commission_sum or 0),
+            "pendingSettlements": int(pending_settlements or 0),
+        },
+        "alerts": {
+            "openTickets": open_tickets,
+            "openComplaints": open_complaints,
+            "pendingReceipts": pending_receipts,
+            "pendingCharges": pending_charges,
+        },
+    }
+
+
+@router.get("/users")
+async def list_users(
+    role: str | None = None,
+    search: str | None = None,
+    status: str | None = None,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """لیست کاربران با جست‌وجو (نام/موبایل) و فیلتر نقش/وضعیت + تاریخ عضویت."""
+    q = select(User).order_by(User.id.desc())
+    if role:
+        try:
+            q = q.where(User.role == UserRole(role))
+        except ValueError:
+            raise HTTPException(400, "نقش نامعتبر")
+    if status:
+        try:
+            q = q.where(User.status == AccountStatus(status))
+        except ValueError:
+            raise HTTPException(400, "وضعیت نامعتبر")
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        q = q.where((User.full_name.ilike(term)) | (User.phone.ilike(term)))
+    rows = (await db.execute(q.limit(500))).scalars().all()
+    return [
+        {
+            "id": u.id,
+            "phone": u.phone,
+            "fullName": u.full_name,
+            "role": u.role.value,
+            "status": u.status.value,
+            "isOnline": u.is_online,
+            "avgRating": round(u.avg_rating or 0, 2),
+            "ratingCount": u.rating_count,
+            "nationalCardFile": u.national_card_file,
+            "sheba": u.sheba,
+            "instituteId": u.institute_id,
+            "createdAt": u.created_at.isoformat() if u.created_at else None,
+            "lastSeenAt": u.updated_at.isoformat() if u.updated_at else None,
+        }
+        for u in rows
+    ]
+
+
+async def _user_detail_dict(u: User, db: AsyncSession) -> dict:
+    """جزئیات کامل کاربر + تاریخچه فعالیت + موجودی کیف پول."""
+    orders_q = select(Order).where(
+        (Order.customer_id == u.id) | (Order.operator_id == u.id)
+    )
+    orders = (await db.execute(orders_q.order_by(Order.id.desc()).limit(50))).scalars().all()
+    txs = (
+        (
+            await db.execute(
+                select(Transaction)
+                .where(Transaction.user_id == u.id)
+                .order_by(Transaction.id.desc())
+                .limit(50)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    tickets = (
+        (
+            await db.execute(
+                select(SupportConversation)
+                .where(SupportConversation.user_id == u.id)
+                .order_by(SupportConversation.id.desc())
+                .limit(10)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    charges = (
+        (
+            await db.execute(
+                select(WalletCharge)
+                .where(WalletCharge.user_id == u.id)
+                .order_by(WalletCharge.id.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    balance = (
+        await wallet_balance(db, u.id)
+        if u.role in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER)
+        else await customer_balance(db, u.id)
+    )
+    institute = await db.get(Institute, u.institute_id) if u.institute_id else None
+
+    return {
+        "id": u.id,
+        "phone": u.phone,
+        "fullName": u.full_name,
+        "role": u.role.value,
+        "status": u.status.value,
+        "isOnline": u.is_online,
+        "avgRating": round(u.avg_rating or 0, 2),
+        "ratingCount": u.rating_count,
+        "nationalId": u.national_id,
+        "email": u.email,
+        "birthDate": u.birth_date,
+        "address": u.address,
+        "postalCode": u.postal_code,
+        "nationalCardFile": u.national_card_file,
+        "sheba": u.sheba,
+        "avatarFile": u.avatar_file,
+        "instituteId": u.institute_id,
+        "instituteName": institute.name if institute else None,
+        "createdAt": u.created_at.isoformat() if u.created_at else None,
+        "updatedAt": u.updated_at.isoformat() if u.updated_at else None,
+        "walletBalance": balance,
+        "activity": {
+            "orders": [
+                {
+                    "id": o.id,
+                    "title": o.title,
+                    "status": o.status.value,
+                    "amount": o.amount,
+                    "role": (
+                        "customer"
+                        if o.customer_id == u.id
+                        else ("operator" if o.operator_id == u.id else None)
+                    ),
+                    "createdAt": o.created_at.isoformat() if o.created_at else None,
+                }
+                for o in orders
+            ],
+            "transactions": [
+                {
+                    "id": t.id,
+                    "kind": t.kind,
+                    "amount": t.amount,
+                    "description": t.description,
+                    "createdAt": t.created_at.isoformat() if t.created_at else None,
+                }
+                for t in txs
+            ],
+            "supportChats": [
+                {
+                    "id": tk.id,
+                    "status": tk.status,
+                    "createdAt": tk.created_at.isoformat() if tk.created_at else None,
+                }
+                for tk in tickets
+            ],
+            "walletCharges": [
+                {
+                    "id": c.id,
+                    "amount": c.amount,
+                    "status": c.status,
+                    "createdAt": c.created_at.isoformat() if c.created_at else None,
+                }
+                for c in charges
+            ],
+        },
+    }
+
+
+@router.get("/users/{user_id}")
+async def user_detail(
+    user_id: int,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    u = await db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+    return await _user_detail_dict(u, db)
+
+
+class EditUser(BaseModel):
+    fullName: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    nationalId: str | None = None
+    address: str | None = None
+    postalCode: str | None = None
+    sheba: str | None = None
+    role: str | None = None
+
+
+@router.patch("/users/{user_id}")
+async def edit_user(
+    user_id: int,
+    body: EditUser,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """ویرایش اطلاعات کاربر توسط ادمین."""
+    u = await db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+
+    if body.phone and body.phone.strip() and body.phone.strip() != u.phone:
+        from app.routers.auth import normalize_phone
+
+        new_phone = normalize_phone(body.phone)
+        dup = await db.scalar(select(User).where(User.phone == new_phone, User.id != u.id))
+        if dup:
+            raise HTTPException(400, "این شماره قبلاً ثبت شده است")
+        u.phone = new_phone
+    if body.fullName is not None:
+        u.full_name = body.fullName.strip()
+    if body.email is not None:
+        u.email = body.email.strip() or None
+    if body.nationalId is not None:
+        u.national_id = body.nationalId.strip() or None
+    if body.address is not None:
+        u.address = body.address.strip()
+    if body.postalCode is not None:
+        u.postal_code = body.postalCode.strip()
+    if body.sheba is not None:
+        u.sheba = body.sheba.strip() or None
+    if body.role and body.role.strip():
+        try:
+            new_role = UserRole(body.role)
+        except ValueError:
+            raise HTTPException(400, "نقش نامعتبر")
+        if u.id == admin.id and new_role != UserRole.ADMIN:
+            raise HTTPException(400, "نمی‌توانید نقش خودتان را تغییر دهید")
+        if u.role == UserRole.ADMIN and new_role != UserRole.ADMIN:
+            admins = await db.scalar(
+                select(func.count()).select_from(User).where(User.role == UserRole.ADMIN)
+            )
+            if admins and admins <= 1:
+                raise HTTPException(400, "حداقل یک ادمین باید باقی بماند")
+        u.role = new_role
+
+    await db.commit()
+    return {"ok": True}
+
+
+class SetUserStatus(BaseModel):
+    status: str  # active | suspended | rejected
+
+
+@router.post("/users/{user_id}/status")
+async def set_user_status(
+    user_id: int,
+    body: SetUserStatus,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+    if body.status not in ("active", "suspended", "rejected", "pending"):
+        raise HTTPException(400, "وضعیت نامعتبر")
+    if user.id == admin.id:
+        raise HTTPException(400, "نمی‌توانید وضعیت خودتان را تغییر دهید")
+    user.status = AccountStatus(body.status)
+    await db.commit()
+    await notify.emit_to_user(
+        user.id,
+        "account:status",
+        {"status": user.status.value},
+    )
+    return {"ok": True, "status": user.status.value}
+
+
+@router.delete("/users/{user_id}")
+async def delete_user(
+    user_id: int,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """حذف کاربر - ادمین قابل حذف نیست (به‌جای آن وضعیت را تغییر دهید)."""
+    u = await db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+    if u.role == UserRole.ADMIN:
+        raise HTTPException(400, "ادمین قابل حذف نیست")
+    await db.delete(u)
+    await db.commit()
+    return {"ok": True}
+
+
+# ---------- حساب‌های کارمندی (پشتیبانی/مالک) ----------
+
+
+STAFF_ROLES = {"support", "admin"}
+
+
+def _normalize_permissions(perms: dict | None) -> dict:
+    """فقط کلیدهای مجاز؛ مالک همیشه همه دسترسی‌ها را دارد."""
+    allowed = {"users", "orders", "finance", "services", "support", "tickets", "complaints", "settings"}
+    clean = {k: bool(v) for k, v in (perms or {}).items() if k in allowed}
+    return clean
+
+
+def _staff_permissions(user: User) -> dict:
+    try:
+        return json.loads(user.permissions_json or "{}")
+    except Exception:  # noqa
+        return {}
+
+
+class CreateStaff(BaseModel):
+    phone: str
+    fullName: str
+    role: str  # support | admin
+    permissions: dict | None = None  # برای پشتیبان
+
+
+@router.post("/staff")
+async def create_staff(
+    body: CreateStaff,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """ایجاد حساب کارمندی (پشتیبانی/مالک) - فقط مالک (ادمین)."""
+    if body.role not in STAFF_ROLES:
+        raise HTTPException(400, "نقش کارمند باید support یا admin باشد")
+
+    from app.routers.auth import normalize_phone
+
+    phone = normalize_phone(body.phone)
+    existing = await db.scalar(select(User).where(User.phone == phone))
+    if existing:
+        raise HTTPException(400, "این شماره قبلاً ثبت شده است")
+
+    user = User(
+        phone=phone,
+        full_name=body.fullName.strip() or "کارمند",
+        role=UserRole(body.role),
+        status=AccountStatus.ACTIVE,
+    )
+    if body.role == "support":
+        user.permissions_json = json.dumps(
+            _normalize_permissions(body.permissions), ensure_ascii=False
+        )
+
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+    # کد ورود یک‌بارمصرف برای شماره کارمند (ورود با OTP معمولی انجام می‌شود)
+    logger.info(
+        "👤 حساب کارمندی ساخته شد: %s (%s) توسط ادمین #%s", user.full_name, phone, admin.id
+    )
+    return {
+        "ok": True,
+        "userId": user.id,
+        "phone": user.phone,
+        "role": user.role.value,
+    }
+
+
+@router.get("/staff")
+async def list_staff(
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = (
+        (
+            await db.execute(
+                select(User)
+                .where(User.role.in_([UserRole.ADMIN, UserRole.SUPPORT]))
+                .order_by(User.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    out = []
+    for u in rows:
+        out.append(
+            {
+                "id": u.id,
+                "phone": u.phone,
+                "fullName": u.full_name,
+                "role": u.role.value,
+                "status": u.status.value,
+                "createdAt": u.created_at.isoformat() if u.created_at else None,
+                "permissions": _staff_permissions(u) if u.role == UserRole.SUPPORT else None,
+            }
+        )
+    return out
+
+
+class SetPermissions(BaseModel):
+    permissions: dict
+
+
+@router.post("/staff/{user_id}/permissions")
+async def set_staff_permissions(
+    user_id: int,
+    body: SetPermissions,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """ویرایش دسترسی‌های پشتیبان."""
+    u = await db.get(User, user_id)
+    if u is None or u.role != UserRole.SUPPORT:
+        raise HTTPException(404, "پشتیبان یافت نشد")
+    u.permissions_json = json.dumps(
+        _normalize_permissions(body.permissions), ensure_ascii=False
+    )
+    await db.commit()
+    return {"ok": True, "permissions": _staff_permissions(u)}
+
+
+@router.get("/institutes")
+async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    """لیست موسسات برای تایید/رد."""
+    rows = (await db.execute(select(Institute).order_by(Institute.id.desc()))).scalars().all()
+    out = []
+    for i in rows:
+        manager = await db.get(User, i.manager_id)
+        members = (
+            (await db.execute(select(func.count()).select_from(User).where(User.institute_id == i.id))).scalar_one()
+        )
+        out.append(
+            {
+                "id": i.id,
+                "name": i.name,
+                "status": i.status.value,
+                "managerName": manager.full_name if manager else None,
+                "managerPhone": manager.phone if manager else None,
+                "memberCount": members,
+            }
+        )
+    return out
+
+
+class SetInstituteStatus(BaseModel):
+    status: str  # active | rejected | suspended
+
+
+@router.post("/institutes/{institute_id}/status")
+async def set_institute_status(
+    institute_id: int,
+    body: SetInstituteStatus,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    inst = await db.get(Institute, institute_id)
+    if inst is None:
+        raise HTTPException(404, "موسسه یافت نشد")
+    if body.status not in ("active", "rejected", "suspended", "pending"):
+        raise HTTPException(400, "وضعیت نامعتبر")
+    inst.status = AccountStatus(body.status)
+    # تایید موسسه = تایید مدیر هم (مدارکش با موسسه بررسی شده)
+    if body.status == "active":
+        manager = await db.get(User, inst.manager_id)
+        if manager and manager.status == AccountStatus.PENDING:
+            manager.status = AccountStatus.ACTIVE
+    await db.commit()
+    return {"ok": True, "status": inst.status.value}
+
+
+@router.get("/orders")
+async def all_orders(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Order).order_by(Order.id.desc()).limit(500))).scalars().all()
+    return [
+        {
+            "id": o.id,
+            "customerId": o.customer_id,
+            "operatorId": o.operator_id,
+            "categoryName": o.category.name if o.category else None,
+            "status": o.status.value,
+            "amount": o.amount,
+            "commission": o.commission,
+            "rating": o.rating,
+            "createdAt": o.created_at.isoformat() if o.created_at else None,
+        }
+        for o in rows
+    ]
+
+
+@router.get("/orders/{order_id}/chat")
+async def read_order_chat(
+    order_id: int,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """دسترسی فقط-خواندنی ادمین به تمام چت‌ها."""
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == order_id))
+    if conv is None:
+        return []
+    rows = (
+        (
+            await db.execute(select(Message).where(Message.conversation_id == conv.id).order_by(Message.id))
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": m.id,
+            "senderId": m.sender_id,
+            "body": m.body,
+            "fileUrl": m.file_url,
+            "kind": m.kind,
+            "createdAt": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in rows
+    ]

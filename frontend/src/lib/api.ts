@@ -1,0 +1,74 @@
+"use client";
+
+import { API_URL } from "./types";
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("afagh_token");
+}
+
+export function setToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem("afagh_token", token);
+  else localStorage.removeItem("afagh_token");
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(
+  path: string,
+  opts: { method?: string; json?: unknown; form?: FormData } = {}
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let body: BodyInit | undefined;
+  if (opts.form) {
+    body = opts.form;
+  } else if (opts.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.json);
+  }
+
+  const res = await fetch(`${API_URL}${path}`, {
+    method: opts.method || (body ? "POST" : "GET"),
+    headers,
+    body,
+  });
+
+  if (!res.ok) {
+    let detail = "خطای نامشخص";
+    try {
+      const data = await res.json();
+      detail = data.detail || JSON.stringify(data);
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, json?: unknown) =>
+    request<T>(path, { method: "POST", json }),
+  postForm: <T>(path: string, form: FormData) =>
+    request<T>(path, { method: "POST", form }),
+  patch: <T>(path: string, json?: unknown) =>
+    request<T>(path, { method: "PATCH", json }),
+  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+};
+
+export function fileUrl(u: string | null | undefined): string | null {
+  if (!u) return null;
+  if (u.startsWith("http")) return u;
+  return `${API_URL}${u}`;
+}

@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: afaq
+      POSTGRES_PASSWORD: afaq123
+      POSTGRES_DB: afaq_db
+    ports:
+      - "5433:5432"  # 5432 میزبان اشغال است؛ از بیرون با 5433 وصل شوید
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afaq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://afaq:afaq123@postgres:5432/afaq_db
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: change-me-in-production-9f2c1b
+      SMS_API_KEY: ""
+      SMS_SENDER: ""
+      KAVENEGAR_API_KEY: ""
+      ADMIN_CARD_NUMBER: "6037-9911-XXXX-XXXX"
+      ADMIN_CARD_HOLDER: "آفاق‌اپ"
+      ADMIN_SHEBA: "IR000000000000000000000000"
+      COMMISSION_PERCENT: "15"
+      CURRENCY_UNIT: "تومان"
+      DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
+      DEFAULT_COMMISSION_PERCENT: "15"
+      DEFAULT_ADMIN_CARD_NUMBER: "6037-9911-XXXX-XXXX"
+      DEFAULT_ADMIN_SHEBA: "IR000000000000000000000000"
+      UPLOAD_DIR: /app/uploads
+      CORS_ORIGINS: http://localhost:3000
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')\""]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - ./backend:/app
+      - uploads_data:/app/uploads
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:

@@ -1,0 +1,123 @@
+"""FastAPI اپ آفاق‌اپ - نسخه MVP."""
+import asyncio
+from contextlib import asynccontextmanager
+import logging
+import os
+import time
+
+os.makedirs(
+    os.path.abspath("./uploads"), exist_ok=True
+)  # قبل از mount شدن StaticFiles
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import socketio
+
+from app.config import settings
+from app.core.logging_config import banner, setup_logging
+from app.core.migrations import run_column_migrations
+
+# ─── لاگ سطح برنامه (اول از همه) ───
+setup_logging(debug=settings.DEBUG)
+logger = logging.getLogger("afagh.app")
+from app.database import engine, AsyncSessionLocal
+from app.models.base import Base
+import app.models  # noqa: F401  (register all models)
+from app.realtime.socket_server import sio
+from app.routers import (
+    auth,
+    users,
+    orders,
+    chat,
+    payments,
+    wallet,
+    support,
+    admin,
+    settings as settings_router,
+    services as services_router,
+)
+from app.services.seed import seed_defaults
+from app.services.jobs_worker import worker_loop
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("⏳ اتصال به دیتابیس و ساخت جدول‌ها...")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    # ستون‌های جدید را به جدول‌های قدیمی اضافه کن (رفع کرش استارتاپ روی دیتابیس قدیمی)
+    await run_column_migrations()
+    async with AsyncSessionLocal() as session:
+        await seed_defaults(session)
+    banner(settings.DEBUG, settings.DATABASE_URL.split("@")[-1])
+    if settings.DEBUG:
+        logger.warning(
+            "🐞 DEBUG فعال — OTP ثابت: %s  (هر شماره‌ای قابل ورود است)", settings.DEBUG_FIXED_OTP
+        )
+    logger.info("✅ سرور آماده است")
+
+    worker_task = asyncio.create_task(worker_loop())
+    try:
+        yield
+    finally:
+        worker_task.cancel()
+    logger.info("👋 سرور خاموش شد")
+
+
+# FastAPI core app
+core_app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+
+core_app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@core_app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """لاگ هر درخواست HTTP: متد مسیر وضعیت زمان."""
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration = (time.perf_counter() - start) * 1000
+        logger.exception("💥 %s %s → 500 (%.0fms)", request.method, request.url.path, duration)
+        raise
+    duration = (time.perf_counter() - start) * 1000
+    status = response.status_code
+    icon = "✅" if status < 400 else ("⚠️" if status < 500 else "❌")
+    logger.info(
+        "%s %s %s → %d  (%.0fms)",
+        icon,
+        request.method,
+        request.url.path,
+        status,
+        duration,
+    )
+    return response
+
+core_app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+
+core_app.include_router(auth.router)
+core_app.include_router(users.router)
+core_app.include_router(orders.router)
+core_app.include_router(chat.router)
+core_app.include_router(payments.router)
+core_app.include_router(wallet.router)
+core_app.include_router(support.router)
+core_app.include_router(admin.router)
+core_app.include_router(services_router.router)
+core_app.include_router(settings_router.router)
+
+
+@core_app.get("/api/health")
+async def health():
+    return {"status": "ok", "app": settings.APP_NAME}
+
+
+# ASGI app با Socket.IO
+app = socketio.ASGIApp(sio, other_asgi_app=core_app, socketio_path="socket.io")

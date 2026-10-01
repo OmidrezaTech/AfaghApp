@@ -1,0 +1,58 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    APP_NAME: str = "AfaghApp MVP"
+
+    # Database
+    DATABASE_URL: str = "postgresql+asyncpg://afaq:afaq123@localhost:5432/afaq_db"
+
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Security
+    JWT_SECRET: str = "dev-secret-change-me"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    RESET_TOKEN_EXPIRE_MINUTES: int = 15
+
+    # OTP / SMS
+    SMS_API_KEY: str = ""
+    SMS_SENDER: str = ""
+    SMS_PROVIDER: str = "mock"
+    OTP_EXPIRE_SECONDS: int = 120
+
+    # Debug / توسعه
+    DEBUG: bool = False
+    DEBUG_FIXED_OTP: str = "12345"  # در حالت DEBUG این کد همیشه پذیرفته می‌شود
+
+    # Payments
+    COMMISSION_PERCENT: int = 15
+    ADMIN_CARD_NUMBER: str = ""
+    ADMIN_CARD_HOLDER: str = "آفاق‌اپ"
+    ADMIN_SHEBA: str = ""
+
+    # Categories (comma-separated)
+    DEFAULT_CATEGORIES: str = (
+        "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
+    )
+
+    # Uploads
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_SIZE_MB: int = 10
+
+    # CORS
+    CORS_ORIGINS: str = "http://localhost:3000"
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

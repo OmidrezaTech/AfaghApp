@@ -1,0 +1,713 @@
+"""چرخه کامل سفارش: فرم خلاصه (نوع خدمت) → قبول اپراتور → فاکتور چنداقلامی از نرخنامه → پرداخت → تحویل → تکمیل."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import get_current_user
+from app.database import get_db
+from app.models.chat import Conversation, Message
+from app.models.order import Order, OrderStatus
+from app.models.payment import Invoice, InvoiceItem
+from app.models.services import ServiceItem, ServiceType
+from app.models.support import Complaint, ComplaintStatus
+from app.models.user import AccountStatus, User, UserRole
+from app.services import notify, wallet
+from app.services.uploads import save_upload
+
+router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+# محدودیت‌های کاری
+MAX_ACTIVE_JOBS_PER_OPERATOR = 3   # حداکثر کار همزمان برای هر اپراتور
+CHAT_TIMEOUT_MINUTES = 5          # اگر اپراتور در این بازه چت نکرد کار آزاد می‌شود
+ACTIVE_STATUSES = [
+    OrderStatus.ACCEPTED,
+    OrderStatus.INVOICED,
+    OrderStatus.PAID,
+    OrderStatus.IN_PROGRESS,
+    OrderStatus.DELIVERED,
+]
+
+
+class CreateOrder(BaseModel):
+    serviceTypeId: int | None = None   # نوع خدمت (از نرخنامه)
+    description: str = ""              # توضیح کوتاه - جزئیات در چت
+    location: str | None = None
+
+
+@router.get("/categories")
+async def list_categories(db: AsyncSession = Depends(get_db)):
+    """سازگاری قدیمی: به کاتالوگ خدمات مپ شده است."""
+    return await _catalog(db)
+
+
+@router.get("/service-catalog")
+async def service_catalog(db: AsyncSession = Depends(get_db)):
+    return await _catalog(db)
+
+
+async def _catalog(db: AsyncSession):
+    types = (
+        (
+            await db.execute(
+                select(ServiceType)
+                .where(ServiceType.is_active == True)  # noqa: E712
+                .order_by(ServiceType.sort_order, ServiceType.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": t.id,
+            "name": t.name,
+            "items": [
+                {"id": i.id, "name": i.name, "basePrice": i.base_price}
+                for i in sorted(t.items, key=lambda x: (x.sort_order, x.id))
+                if i.is_active
+            ],
+        }
+        for t in types
+    ]
+
+
+async def _new_order(
+    user: User,
+    db: AsyncSession,
+    service_type_id: int | None,
+    description: str,
+    location: str | None,
+    file_url: str | None,
+):
+    if user.role != UserRole.CUSTOMER:
+        raise HTTPException(403, "فقط مشتری می‌تواند درخواست ثبت کند")
+    if user.status != AccountStatus.ACTIVE:
+        raise HTTPException(403, "حساب شما فعال نیست")
+
+    type_name = None
+    if service_type_id is not None:
+        st = await db.get(ServiceType, service_type_id)
+        if st is None or not st.is_active:
+            raise HTTPException(400, "نوع خدمت نامعتبر است")
+        type_name = st.name
+
+    order = Order(
+        customer_id=user.id,
+        service_type_id=service_type_id,
+        title=type_name or "درخواست خدمات",
+        description=description,
+        location=location,
+        attachment_file=file_url,
+        status=OrderStatus.CREATED,
+    )
+    db.add(order)
+    await db.commit()
+    await db.refresh(order)
+
+    await notify.emit_order_new(order.id, user.id, type_name or "سفارشی")
+    # اعلان مطمئن: مستقیم به اتاق هر اپراتور/موسسه آنلاین (به‌جز خود مشتری)
+    online_workers = (
+        (
+            await db.execute(
+                select(User).where(
+                    User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
+                    User.is_online == True,  # noqa: E712
+                    User.status == AccountStatus.ACTIVE,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for w in online_workers:
+        await notify.emit_to_user(
+            w.id,
+            "order:new",
+            {"orderId": order.id, "customerId": user.id, "category": type_name or "سفارشی"},
+        )
+    return order
+
+
+@router.post("")
+async def create_order(
+    body: CreateOrder,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await _new_order(user, db, body.serviceTypeId, body.description.strip(), body.location, None)
+    return _order_dict(order)
+
+
+@router.post("/with-file")
+async def create_order_with_file(
+    serviceTypeId: int | None = Form(None),
+    description: str = Form(""),
+    location: str = Form(""),
+    file: UploadFile | None = File(None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    file_url = await save_upload(file, subdir="orders") if file else None
+    order = await _new_order(user, db, serviceTypeId, description.strip(), location or None, file_url)
+    return _order_dict(order)
+
+
+async def _get_order_for_operator_or_customer(order_id: int, user: User, db: AsyncSession) -> Order:
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    is_party = user.id in (order.customer_id, order.operator_id)
+    is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
+    if not (is_party or is_staff):
+        raise HTTPException(403, "دسترسی مجاز نیست")
+    return order
+
+
+@router.get("/available")
+async def available_orders(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if user.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER):
+        raise HTTPException(403, "فقط اپراتور")
+    if not user.is_online:
+        return []
+    rows = (
+        (
+            await db.execute(
+                select(Order)
+                .where(Order.status == OrderStatus.CREATED, Order.operator_id.is_(None))
+                .order_by(Order.created_at.desc())
+                .limit(50)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_order_dict(o) for o in rows]
+
+
+@router.get("/mine")
+async def my_orders(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if user.role in (UserRole.CUSTOMER,):
+        q = select(Order).where(Order.customer_id == user.id)
+    else:
+        q = select(Order).where(Order.operator_id == user.id)
+    rows = (await db.execute(q.order_by(Order.created_at.desc()))).scalars().all()
+    return [_order_dict(o) for o in rows]
+
+
+@router.get("/institute")
+async def institute_orders(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if user.role != UserRole.INSTITUTE_MANAGER or not user.institute_id:
+        raise HTTPException(403, "فقط مدیر موسسه")
+    rows = (
+        (
+            await db.execute(
+                select(Order)
+                .where(Order.institute_id == user.institute_id)
+                .order_by(Order.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_order_dict(o) for o in rows]
+
+
+@router.get("/{order_id}")
+async def get_order(order_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    data = _order_dict(order)
+
+    # آخرین فاکتور با آیتم‌ها
+    inv = await db.scalar(
+        select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
+    )
+    if inv:
+        data["invoice"] = _invoice_dict(inv)
+    return data
+
+
+class AcceptOrder(BaseModel):
+    accept: bool = True
+
+
+@router.post("/{order_id}/accept")
+async def accept_order(
+    order_id: int,
+    body: AcceptOrder,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if user.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER):
+        raise HTTPException(403, "فقط اپراتور")
+    if user.status != AccountStatus.ACTIVE:
+        raise HTTPException(403, "حساب شما در انتظار تایید ادمین است")
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    if order.status != OrderStatus.CREATED or order.operator_id is not None:
+        raise HTTPException(400, "این درخواست قبلاً دریافت شده است")
+
+    # سقف کار همزمان: هر اپراتور حداکثر ۳ کار فعال
+    active_count = await db.scalar(
+        select(func.count()).select_from(Order).where(
+            Order.operator_id == user.id,
+            Order.status.in_(ACTIVE_STATUSES),
+        )
+    )
+    if (active_count or 0) >= MAX_ACTIVE_JOBS_PER_OPERATOR:
+        raise HTTPException(
+            400,
+            f"حداکثر {MAX_ACTIVE_JOBS_PER_OPERATOR} کار همزمان می‌توانید بگیرید؛ ابتدا یکی از کارهای فعلی را تمام کنید",
+        )
+
+    if body.accept:
+        order.operator_id = user.id
+        order.institute_id = user.institute_id
+        order.status = OrderStatus.ACCEPTED
+        conv = Conversation(
+            order_id=order.id, customer_id=order.customer_id, operator_id=user.id
+        )
+        db.add(conv)
+        await db.flush()  # conv.id برای پیام سیستمی
+        db.add(
+            Message(
+                conversation_id=conv.id,
+                sender_id=user.id,
+                kind="system",
+                body="اپراتور درخواست شما را پذیرفت و چت آغاز شد. جزئیات کار را همین‌جا هماهنگ کنید.",
+            )
+        )
+        await db.commit()
+        await notify.emit_order_status(order.id, "accepted")
+        await notify.emit_to_user(order.customer_id, "order:accepted", {"orderId": order.id})
+        # به خود اپراتور هم اطلاع بده تا سوییچ خودکار به پیام‌رسان انجام شود
+        await notify.emit_to_user(user.id, "order:accepted", {"orderId": order.id})
+    return _order_dict(order)
+
+
+# ---------------- فاکتور چنداقلامی ----------------
+
+
+class InvoiceItemIn(BaseModel):
+    """هر آیتم فاکتور = یک زیرخدمت نرخنامه + توضیح اختصاصی اپراتور."""
+
+    serviceItemId: int                 # الزامی - از نرخنامه
+    note: str = ""                     # توضیح اپراتور برای همین زیرخدمت
+
+
+class InvoiceIn(BaseModel):
+    items: list[InvoiceItemIn]
+    note: str = ""
+
+
+def _invoice_dict(inv: Invoice) -> dict:
+    return {
+        "id": inv.id,
+        "orderId": inv.order_id,
+        "amount": inv.amount,
+        "commission": inv.commission,
+        "operatorAmount": inv.operator_amount,
+        "note": inv.note,
+        "status": inv.status,
+        "createdAt": inv.created_at.isoformat() if inv.created_at else None,
+        "items": [
+            {
+                "id": it.id,
+                "serviceItemId": it.service_item_id,
+                "title": it.title,
+                "quantity": it.quantity,
+                "unitPrice": it.unit_price,
+                "total": it.total,
+                "note": it.note,
+            }
+            for it in inv.items
+        ],
+    }
+
+
+@router.post("/{order_id}/invoice")
+async def issue_invoice(
+    order_id: int,
+    body: InvoiceIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """صدور فاکتور با یک یا چند آیتم (از نرخنامه یا دستی) + جمع کل."""
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش")
+    if order.status not in (OrderStatus.ACCEPTED, OrderStatus.INVOICED):
+        raise HTTPException(400, "در این مرحله فاکتور صادر نمی‌شود")
+    if not body.items:
+        raise HTTPException(400, "حداقل یک آیتم فاکتور لازم است")
+
+    # کمیسیون جداگانه: موسسه درصد خودش را دارد، اپراتور آزاد درصد خودش را
+    op_user = await db.get(User, order.operator_id) if order.operator_id else None
+    pct = await wallet.commission_percent_for_role(db, op_user.role.value if op_user else None)
+
+    inv = Invoice(order_id=order.id, note=body.note.strip()[:500], amount=0, commission=0, operator_amount=0)
+    db.add(inv)
+    await db.flush()
+
+    total = 0
+    seen_items: set[int] = set()
+    for idx, it in enumerate(body.items):
+        si = await db.get(ServiceItem, it.serviceItemId)
+        if si is None or not si.is_active:
+            raise HTTPException(400, f"آیتم {idx + 1}: زیرخدمت یافت نشد یا غیرفعال است")
+        if it.serviceItemId in seen_items:
+            raise HTTPException(400, f"زیرخدمت «{si.name}» تکراری است")
+        seen_items.add(it.serviceItemId)
+
+        unit_price = si.base_price
+        if unit_price <= 0:
+            raise HTTPException(400, f"آیتم {idx + 1}: قیمت زیرخدمت در نرخنامه تنظیم نشده است")
+        row_total = unit_price  # تعداد حذف شد - هر زیرخدمت یک‌بار
+        total += row_total
+        db.add(
+            InvoiceItem(
+                invoice_id=inv.id,
+                service_item_id=it.serviceItemId,
+                title=si.name,
+                quantity=1,
+                unit_price=unit_price,
+                total=row_total,
+                note=it.note.strip()[:500],
+            )
+        )
+
+    if total <= 0:
+        raise HTTPException(400, "جمع فاکتور باید بیشتر از صفر باشد")
+
+    commission = total * pct // 100
+    inv.amount = total
+    inv.commission = commission
+    inv.operator_amount = total - commission
+    inv.status = "issued"
+
+    order.amount = total
+    order.commission = commission
+    order.operator_amount = total - commission
+    order.status = OrderStatus.INVOICED
+    await db.commit()
+    await db.refresh(inv)
+
+    await notify.emit_order_status(order.id, "invoiced")
+    await notify.emit_to_user(order.customer_id, "order:invoiced", {"orderId": order.id})
+    return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
+
+
+@router.get("/{order_id}/invoice")
+async def get_invoice(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    inv = await db.scalar(
+        select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
+    )
+    if inv is None:
+        return None
+    return _invoice_dict(inv)
+
+
+# ---------------- انصراف ----------------
+
+
+@router.post("/{order_id}/cancel")
+async def cancel_order(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """انصراف مشتری از سفارش - اگر پرداخت شده باشد، وجه به کیف پولش برمی‌گردد."""
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    if order.customer_id != user.id:
+        raise HTTPException(403, "فقط مشتری سفارش")
+    if order.status in (OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.CANCELLED):
+        raise HTTPException(400, "در این مرحله امکان انصراف نیست")
+
+    was_paid = order.status == OrderStatus.PAID
+    order.status = OrderStatus.CANCELLED
+
+    if was_paid and order.amount > 0:
+        await wallet.add_transaction(
+            db,
+            user.id,
+            order.id,
+            "wallet_refund",
+            order.amount,
+            f"برگشت وجه انصراف از سفارش #{order.id}",
+        )
+
+    # بستن چت و پیام سیستمی
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == order.id))
+    if conv is not None:
+        conv.is_closed = True
+        db.add(
+            Message(
+                conversation_id=conv.id,
+                sender_id=user.id,
+                kind="system",
+                body="مشتری از سفارش انصراف داد و سفارش لغو شد." +
+                     (" وجه به کیف پول مشتری برگشت داده شد." if was_paid else ""),
+            )
+        )
+    await db.commit()
+
+    await notify.emit_order_status(order.id, "cancelled")
+    await notify.emit_to_user(order.customer_id, "order:cancelled", {"orderId": order.id})
+    if order.operator_id:
+        await notify.emit_to_user(order.operator_id, "order:cancelled", {"orderId": order.id})
+    return {"ok": True, "status": "cancelled", "refunded": was_paid}
+
+
+@router.post("/{order_id}/withdraw")
+async def withdraw_order(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """انصراف اپراتور از کار (قبل از پرداخت مشتری) - سفارش به صف اپراتورها برمی‌گردد."""
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش")
+    if order.status not in (OrderStatus.ACCEPTED, OrderStatus.INVOICED):
+        raise HTTPException(400, "بعد از پرداخت، انصراف اپراتور امکان‌پذیر نیست - با پشتیبانی هماهنگ کنید")
+
+    order.operator_id = None
+    order.institute_id = None
+    order.status = OrderStatus.CREATED
+    order.amount = 0
+    order.commission = 0
+    order.operator_amount = 0
+
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == order.id))
+    if conv is not None:
+        conv.is_closed = True
+        db.add(
+            Message(
+                conversation_id=conv.id,
+                sender_id=user.id,
+                kind="system",
+                body="اپراتور از کار انصراف داد؛ سفارش دوباره در صف اپراتورها قرار گرفت.",
+            )
+        )
+    await db.commit()
+
+    await notify.emit_order_new(order.id, order.customer_id, order.title or "سفارشی")
+    await notify.emit_to_user(order.customer_id, "order:released", {"orderId": order.id})
+    # اعلان مستقیم به اپراتورهای آنلاین
+    online_workers = (
+        (
+            await db.execute(
+                select(User).where(
+                    User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
+                    User.is_online == True,  # noqa: E712
+                    User.status == AccountStatus.ACTIVE,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for w in online_workers:
+        await notify.emit_to_user(
+            w.id,
+            "order:new",
+            {"orderId": order.id, "customerId": order.customer_id, "category": order.title or "سفارشی"},
+        )
+    return {"ok": True, "status": "created"}
+
+
+class DeliverIn(BaseModel):
+    note: str = ""
+
+
+@router.post("/{order_id}/pay-from-wallet")
+async def pay_from_wallet(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """پرداخت فاکتور از کیف پول مشتری - ایجاد تراکنش با تاریخچه و وضعیت."""
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    if order.customer_id != user.id:
+        raise HTTPException(403, "فقط مشتری سفارش")
+    if order.status != OrderStatus.INVOICED:
+        raise HTTPException(400, "فاکتور صادرنشده یا قبلاً پرداخت شده است")
+    if order.amount <= 0:
+        raise HTTPException(400, "مبلغ سفارش نامعتبر است")
+
+    balance = await wallet.customer_balance(db, user.id)
+    if balance < order.amount:
+        raise HTTPException(
+            400,
+            f"موجودی کیف پول کافی نیست (موجودی: {balance:,} تومان - نیاز: {order.amount:,} تومان)",
+        )
+
+    # کم شدن از کیف پول مشتری (تراکنش با تاریخچه)
+    await wallet.add_transaction(
+        db,
+        user.id,
+        order.id,
+        "wallet_payment",
+        order.amount,
+        f"پرداخت سفارش #{order.id} از کیف پول",
+    )
+    # واریز به صندوق امانی تا پایان کار (escrow)
+    await wallet.add_transaction(
+        db,
+        None,
+        order.id,
+        "escrow",
+        order.amount,
+        f"پرداخت از کیف پول مشتری برای سفارش #{order.id} (صندوق)",
+    )
+
+    order.status = OrderStatus.PAID
+    await db.commit()
+
+    await notify.emit_order_status(order.id, "paid")
+    await notify.emit_to_user(order.customer_id, "order:paid", {"orderId": order.id})
+    if order.operator_id:
+        await notify.emit_to_user(order.operator_id, "order:paid", {"orderId": order.id})
+    return {"ok": True, "status": "paid", "remainingBalance": balance - order.amount}
+
+
+@router.post("/{order_id}/deliver")
+
+
+@router.post("/{order_id}/deliver")
+async def deliver_order(
+    order_id: int,
+    body: DeliverIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش")
+    if order.status != OrderStatus.PAID:
+        raise HTTPException(400, "پرداخت تایید نشده است")
+    order.status = OrderStatus.DELIVERED
+    await db.commit()
+    await notify.emit_order_status(order.id, "delivered")
+    await notify.emit_to_user(order.customer_id, "order:delivered", {"orderId": order.id})
+    return {"ok": True}
+
+
+class CompleteIn(BaseModel):
+    rating: int | None = None
+
+
+@router.post("/{order_id}/complete")
+async def complete_order(
+    order_id: int,
+    body: CompleteIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.customer_id != user.id:
+        raise HTTPException(403, "فقط مشتری")
+    if order.status != OrderStatus.DELIVERED:
+        raise HTTPException(400, "کار هنوز تحویل نشده است")
+
+    if body.rating is not None:
+        if not (1 <= body.rating <= 5):
+            raise HTTPException(400, "امتیاز باید بین ۱ تا ۵ باشد")
+        order.rating = body.rating
+        op = await db.get(User, order.operator_id)
+        if op:
+            total = op.avg_rating * op.rating_count + body.rating
+            op.rating_count += 1
+            op.avg_rating = total / op.rating_count
+
+    order.status = OrderStatus.COMPLETED
+    await db.commit()
+
+    # آزادسازی پول به اپراتور/موسسه (ادمین قبلاً پول را در صندوق تایید کرده)
+    op_user = await db.get(User, order.operator_id) if order.operator_id else None
+    await wallet.release_escrow_to_operator(
+        db,
+        order.id,
+        order.operator_id,
+        order.institute_id,
+        order.operator_amount,
+    )
+    # کمیسیون پلتفرم
+    await wallet.add_transaction(db, None, order.id, "commission", order.commission, "کمیسیون پلتفرم")
+    await db.commit()
+
+    await notify.emit_order_status(order.id, "completed")
+    return {"ok": True}
+
+
+class ComplaintIn(BaseModel):
+    reason: str
+
+
+@router.post("/{order_id}/complaint")
+async def file_complaint(
+    order_id: int,
+    body: ComplaintIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if user.id not in (order.customer_id, order.operator_id):
+        raise HTTPException(403, "فقط طرفین سفارش")
+    if len(body.reason.strip()) < 10:
+        raise HTTPException(400, "دلیل شکایت را کامل بنویسید")
+
+    against = order.operator_id if user.id == order.customer_id else order.customer_id
+    complaint = Complaint(
+        order_id=order.id,
+        filed_by=user.id,
+        against_user_id=against,
+        reason=body.reason.strip(),
+        status=ComplaintStatus.OPEN,
+    )
+    db.add(complaint)
+    order.status = OrderStatus.DISPUTED
+    await db.commit()
+
+    await notify.emit_to_staff("complaint:new", {"orderId": order.id, "complaintId": complaint.id})
+    return {"ok": True, "complaintId": complaint.id}
+
+
+def _order_dict(o: Order) -> dict:
+    return {
+        "id": o.id,
+        "customerId": o.customer_id,
+        "operatorId": o.operator_id,
+        "serviceTypeId": o.service_type_id,
+        "serviceTypeName": o.service_type.name if o.service_type else None,
+        "categoryName": o.service_type.name if o.service_type else None,  # سازگاری
+        "title": o.title,
+        "description": o.description,
+        "location": o.location,
+        "attachmentUrl": o.attachment_file,
+        "status": o.status.value,
+        "amount": o.amount,
+        "commission": o.commission,
+        "operatorAmount": o.operator_amount,
+        "rating": o.rating,
+        "createdAt": o.created_at.isoformat() if o.created_at else None,
+        "updatedAt": o.updated_at.isoformat() if o.updated_at else None,
+        "customerName": o.customer.full_name if o.customer else None,
+        "operatorName": o.operator.full_name if o.operator else None,
+        "customerOnline": bool(o.customer.is_online) if o.customer else False,
+        "operatorOnline": bool(o.operator.is_online) if o.operator else False,
+    }

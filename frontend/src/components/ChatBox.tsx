@@ -1,0 +1,179 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { api, fileUrl } from "@/lib/api";
+import { getSocket } from "@/lib/socket";
+import { useAuth } from "@/lib/store";
+import { faDate, type ChatMessage } from "@/lib/types";
+import Icon from "@/components/Icon";
+
+export default function ChatBox({
+  orderId,
+  name,
+  online = false,
+}: {
+  orderId: number;
+  name?: string;
+  online?: boolean;
+}) {
+  const { user } = useAuth();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api.get<ChatMessage[]>(`/api/orders/${orderId}/chat`).then(setMessages).catch(() => {});
+
+    const socket = getSocket();
+    socket?.emit("join_order", { orderId });
+    const onNew = (data: { orderId: number; message: ChatMessage }) => {
+      if (data.orderId === orderId) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
+        );
+      }
+    };
+    socket?.on("message:new", onNew);
+    return () => {
+      socket?.off("message:new", onNew);
+    };
+  }, [orderId]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  /** ارسال پیام متنی */
+  const send = async () => {
+    if (!text.trim()) return;
+    setSending(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("body", text);
+      const msg = await api.postForm<ChatMessage>(`/api/orders/${orderId}/chat`, form);
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setText("");
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  /** انتخاب فایل = ارسال فوری پیوست */
+  const sendFileImmediately = async (f: File) => {
+    setSending(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", f);
+      const msg = await api.postForm<ChatMessage>(`/api/orders/${orderId}/chat`, form);
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const isStaff = user?.role === "admin" || user?.role === "support";
+
+  return (
+    <div className="card flex h-[60vh] flex-col">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <span className="flex items-center gap-2 text-sm font-bold">
+          {name ? (
+            <>
+              <span className={`h-2.5 w-2.5 rounded-full ${online ? "bg-success" : "bg-muted/40"}`} />
+              {name}
+              <span className="text-xs font-normal text-muted">{online ? "آنلاین" : "آفلاین"}</span>
+            </>
+          ) : (
+            <>
+              <Icon name="chat" size={16} />
+              چت سفارش
+            </>
+          )}
+        </span>
+        {isStaff && <span className="badge bg-warn/10 text-warn">حالت فقط-خواندنی</span>}
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        {messages.map((m) => {
+          const mine = m.senderId === user?.id;
+          return (
+            <div key={m.id} className={`flex ${mine ? "justify-start" : "justify-end"}`}>
+              <div
+                className={`max-w-[80%] px-3.5 py-2 text-sm leading-6 ${
+                  m.kind === "system"
+                    ? "rounded-xl bg-line/40 text-muted"
+                    : mine
+                    ? "rounded-2xl rounded-br-md text-white"
+                    : "rounded-2xl rounded-bl-md border border-line bg-panel2"
+                } ${m.kind === "system" ? "" : mine ? "shadow-sm shadow-brand/25" : ""}`}
+                style={
+                  m.kind === "system"
+                    ? undefined
+                    : mine
+                    ? { background: "var(--bubble-me)", color: "var(--bubble-me-ink)" }
+                    : undefined
+                }
+              >
+                {!mine && m.kind !== "system" && (
+                  <div className="mb-1 text-[11px] text-muted">کاربر #{m.senderId}</div>
+                )}
+                {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
+                {m.fileUrl && (
+                  <a
+                    href={fileUrl(m.fileUrl) ?? "#"}
+                    target="_blank"
+                    className="mt-1 flex items-center gap-1 text-xs underline"
+                  >
+                    <Icon name="clip" size={16} className="inline" />
+                    {m.fileName || "فایل"}
+                  </a>
+                )}
+                <div className="mt-1 text-[10px] opacity-60">{faDate(m.createdAt)}</div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      {!isStaff && (
+        <div className="border-t border-line p-3">
+          {error && <div className="mb-2 text-xs text-danger">{error}</div>}
+          <div className="flex items-center gap-2">
+            <label className="btn-ghost cursor-pointer !px-3" title="ارسال فوری فایل">
+              <Icon name="clip" size={17} />
+              <input
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) sendFileImmediately(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <input
+              className="input flex-1"
+              placeholder="پیام خود را بنویسید..."
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
+            />
+            <button className="btn-primary" onClick={send} disabled={sending}>
+              ارسال
+            </button>
+          </div>
+          {sending && <div className="mt-2 text-xs text-muted">در حال ارسال...</div>}
+        </div>
+      )}
+    </div>
+  );
+}
