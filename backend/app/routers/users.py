@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -12,6 +13,7 @@ from app.core.security import get_current_user
 from app.database import get_db
 from app.models.documents import OperatorDocument
 from app.models.institute import InstituteInvite
+from app.models.order import Order
 from app.models.user import AccountStatus, Institute, User, UserRole
 from app.services import notify
 from app.services.uploads import save_upload
@@ -31,6 +33,40 @@ class UpdateProfile(BaseModel):
     address: str | None = None
     postalCode: str | None = None
     sheba: str | None = None
+    nationalId: str | None = None
+
+
+async def _check_national_id(db: AsyncSession, user: User, value: str) -> str:
+    """کد ملی: ۱۰ رقم، یکتا در کل سیستم، و پس از ثبت غیرقابل تغییر."""
+    nid = value.strip()
+    if nid and (len(nid) != 10 or not nid.isdigit()):
+        raise HTTPException(400, "کد ملی باید ۱۰ رقم باشد")
+    if nid and user.national_id and user.national_id != nid:
+        raise HTTPException(400, "کد ملی پس از ثبت قابل تغییر نیست؛ با پشتیبانی تماس بگیرید")
+    if nid and nid != (user.national_id or ""):
+        dup = await db.scalar(select(User).where(User.national_id == nid, User.id != user.id))
+        if dup:
+            raise HTTPException(400, "یک حساب دیگر این کد ملی را دارد")
+    return nid or None
+
+
+def _check_sheba_change(user: User, value: str) -> str:
+    """شبا پس از ثبت توسط خود کاربر قابل تغییر نیست (فقط مالک از پنل)."""
+    s = value.replace(" ", "").replace("-", "").upper()
+    if s and (len(s) != 26 or not s.startswith("IR")):
+        raise HTTPException(400, "شماره شبا معتبر نیست")
+    if user.sheba and s and s != user.sheba:
+        raise HTTPException(400, "شماره شبا پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس بگیرید")
+    return s or None
+
+
+def _profile_complete(u: User) -> bool:
+    """پروفایل کامل: نام + کد ملی (برای همه) + شبا (برای اپراتور/مدیر موسسه)."""
+    if not (u.full_name or "").strip() or not (u.national_id or "").strip():
+        return False
+    if u.role in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER) and not (u.sheba or "").strip():
+        return False
+    return True
 
 
 @router.patch("/me")
@@ -44,7 +80,7 @@ async def update_me(
     if body.email is not None:
         user.email = body.email.strip()[:120] or None
     if body.birthDate is not None:
-        user.birth_date = body.birth_date.strip()[:10] or None
+        user.birth_date = body.birthDate.strip()[:10] or None
     if body.address is not None:
         user.address = body.address.strip()[:500]
     if body.postalCode is not None:
@@ -53,10 +89,9 @@ async def update_me(
             raise HTTPException(400, "کد پستی معتبر نیست")
         user.postal_code = pc
     if body.sheba is not None:
-        sheba = body.sheba.replace(" ", "").replace("-", "").upper()
-        if sheba and (len(sheba) != 26 or not sheba.startswith("IR")):
-            raise HTTPException(400, "شماره شبا معتبر نیست")
-        user.sheba = sheba or None
+        user.sheba = _check_sheba_change(user, body.sheba) or None
+    if body.nationalId is not None:
+        user.national_id = await _check_national_id(db, user, body.nationalId)
     await db.commit()
     return _profile_dict(user)
 
@@ -87,6 +122,8 @@ async def toggle_online(
         raise HTTPException(403, "فقط اپراتور")
     if user.status != AccountStatus.ACTIVE:
         raise HTTPException(403, "حساب شما در انتظار تایید ادمین است")
+    if not _profile_complete(user):
+        raise HTTPException(403, "ابتدا پروفایل خود را کامل کنید (نام، کد ملی و شبا)")
     user.is_online = body.online
     await db.commit()
     # اعلام حضور به همه برای نمایش زنده آنلاین/آفلاین
@@ -154,6 +191,7 @@ def _profile_dict(u: User) -> dict:
         "nationalId": u.national_id,
         "nationalCardFile": u.national_card_file,
         "avatarUrl": u.avatar_file,
+        "profileComplete": _profile_complete(u),
     }
 
 
@@ -480,3 +518,151 @@ def _member_dict(u: User) -> dict:
         "avgRating": round(u.avg_rating or 0, 2),
         "ratingCount": u.rating_count,
     }
+
+
+# ---------------- آمار عملکرد اپراتور (نمودار) ----------------
+
+
+def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
+    """ساخت آمار از لیست سفارش‌ها: وضعیت‌ها، مهارت‌ها (دسته‌بندی) و روند ۶ ماه اخیر.
+
+    ماه‌ها به‌صورت میلادی YYYY-MM برمی‌گردند؛ فرانت با Intl تقویم شمسی نمایش می‌دهد.
+    """
+    by_status: dict[str, int] = {}
+    by_category: dict[str, dict] = {}
+    monthly: dict[str, int] = {}
+    for o in orders:
+        st = o.status.value
+        by_status[st] = by_status.get(st, 0) + 1
+        cname = o.service_type.name if o.service_type else "سفارشی"
+        cat = by_category.setdefault(cname, {"total": 0, "completed": 0, "earned": 0})
+        cat["total"] += 1
+        if st == "completed":
+            cat["completed"] += 1
+            cat["earned"] += o.operator_amount or 0
+        if o.created_at:
+            key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m")
+            monthly[key] = monthly.get(key, 0) + 1
+
+    # ۶ ماه اخیر شامل ماه‌های خالی
+    now = datetime.now(timezone.utc)
+    y, m = now.year, now.month
+    keys: list[str] = []
+    for _ in range(6):
+        keys.append(f"{y:04d}-{m:02d}")
+        m -= 1
+        if m == 0:
+            m, y = 12, y - 1
+    keys.reverse()
+
+    return {
+        "total": len(orders),
+        "byStatus": by_status,
+        "byCategory": sorted(
+            ({"name": k, **v} for k, v in by_category.items()),
+            key=lambda x: -x["total"],
+        ),
+        "monthly": [{"month": k, "count": monthly.get(k, 0)} for k in keys],
+        "avgRating": round(avg_rating or 0, 2),
+        "ratingCount": rating_count,
+    }
+
+
+async def operator_stats(db: AsyncSession, u: User) -> dict:
+    """آمار و تاریخچه کارکرد یک اپراتور."""
+    rows = (
+        (
+            await db.execute(
+                select(Order).where(Order.operator_id == u.id).order_by(Order.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return _orders_stats(rows, u.avg_rating, u.rating_count)
+
+
+@router.get("/me/stats")
+async def my_stats(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """نمودار عملکرد خودم (اپراتور/مدیر موسسه)."""
+    if user.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER):
+        raise HTTPException(403, "فقط اپراتور")
+    return await operator_stats(db, user)
+
+
+@router.get("/team/{member_id}/stats")
+async def member_stats(
+    member_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """نمودار عملکرد یک عضو تیم — فقط مدیر موسسه و فقط برای اعضای خودش."""
+    _require_institute_manager(user)
+    member = await db.get(User, member_id)
+    if member is None or member.institute_id != user.institute_id:
+        raise HTTPException(404, "عضو یافت نشد")
+    return await operator_stats(db, member)
+
+
+@router.get("/institute/stats")
+async def institute_stats(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """آمار تجمیعی کل موسسه (مدیر + اعضا) برای مدیر موسسه."""
+    _require_institute_manager(user)
+    members = (
+        (
+            await db.execute(select(User).where(User.institute_id == user.institute_id))
+        )
+        .scalars()
+        .all()
+    )
+    member_ids = [m.id for m in members]
+    orders: list = []
+    if member_ids:
+        orders = (
+            (
+                await db.execute(
+                    select(Order).where(Order.operator_id.in_(member_ids)).order_by(Order.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    rated = [m for m in members if m.rating_count > 0]
+    avg = sum(m.avg_rating * m.rating_count for m in rated) / sum(m.rating_count for m in rated) if rated else 0.0
+    total_ratings = sum(m.rating_count for m in members)
+    return _orders_stats(orders, avg, total_ratings)
+
+
+@router.get("/institute/worklog")
+async def institute_worklog(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """گزارش دقیق کارکرد اپراتورهای موسسه: هر کار را چه اپراتوری، چه قدر و چه زمانی انجام داده.
+
+    خروجی: لیست سفارش‌ها (جدید به قدیمی) با اپراتور، مبالغ، وضعیت و تاریخ شروع/آخرین تغییر.
+    """
+    _require_institute_manager(user)
+    members = (
+        (
+            await db.execute(
+                select(User.id).where(User.institute_id == user.institute_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not members:
+        return []
+    from app.routers.orders import _order_dict
+
+    rows = (
+        (
+            await db.execute(
+                select(Order)
+                .where(Order.operator_id.in_(members))
+                .order_by(Order.created_at.desc())
+                .limit(200)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_order_dict(o) for o in rows]

@@ -25,9 +25,30 @@ export default function AdminOrders() {
   const [chat, setChat] = useState<any[] | null>(null);
   const sp = useSearchParams();
 
+  const load = () => api.get<Row[]>("/api/admin/orders").then(setRows).catch(() => setRows([]));
+
   useEffect(() => {
-    api.get<Row[]>("/api/admin/orders").then(setRows).catch(() => setRows([]));
+    load();
+    // real-time: تغییر وضعیت سفارش/سفارش جدید/رخداد تیم → رفرش فوری لیست
+    const onRefresh = () => load();
+    window.addEventListener("afagh:order:status", onRefresh);
+    window.addEventListener("afagh:order:new", onRefresh);
+    window.addEventListener("afagh:staff:refresh", onRefresh);
+    return () => {
+      window.removeEventListener("afagh:order:status", onRefresh);
+      window.removeEventListener("afagh:order:new", onRefresh);
+      window.removeEventListener("afagh:staff:refresh", onRefresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // پیام جدید در چت سفارشِ باز → رفرش مودال چت
+  useEffect(() => {
+    if (chatOf === null) return;
+    const onMsg = () => api.get<any[]>(`/api/admin/orders/${chatOf}/chat`).then(setChat).catch(() => {});
+    window.addEventListener("afagh:message:new", onMsg);
+    return () => window.removeEventListener("afagh:message:new", onMsg);
+  }, [chatOf]);
 
   // باز کردن چت از لینک پنل گفتگوها (?chat=orderId)
   useEffect(() => {

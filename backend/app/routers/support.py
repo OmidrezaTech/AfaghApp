@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_staff, get_current_user
@@ -167,6 +167,7 @@ async def send_support_message(
 async def list_conversations(
     staff: User = Depends(get_current_staff), db: AsyncSession = Depends(get_db)
 ):
+    """لیست گفتگوهای پشتیبانی — بهینه: کاربران/آخرین پیام/ناخوانده با ۳ کوئری (بدون N+1)."""
     rows = (
         (
             await db.execute(
@@ -178,7 +179,85 @@ async def list_conversations(
         .scalars()
         .all()
     )
-    return [await _conversation_payload(db, c, staff) for c in rows]
+    if not rows:
+        return []
+
+    conv_ids = [c.id for c in rows]
+
+    # کاربران در یک کوئری
+    user_ids = {c.user_id for c in rows}
+    users_map: dict[int, User] = {}
+    if user_ids:
+        users_map = {
+            u.id: u
+            for u in (
+                (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all()
+            )
+        }
+
+    # آخرین پیام هر گفتگو در یک کوئری
+    last_ids = (
+        (
+            await db.execute(
+                select(func.max(SupportMessage.id))
+                .where(SupportMessage.conversation_id.in_(conv_ids))
+                .group_by(SupportMessage.conversation_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    last_map: dict[int, SupportMessage] = {}
+    if last_ids:
+        last_map = {
+            m.conversation_id: m
+            for m in (
+                (
+                    await db.execute(
+                        select(SupportMessage).where(SupportMessage.id.in_(last_ids))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        }
+
+    # گفتگوهای دارای پیام ناخوانده در یک کوئری
+    unread_ids = set(
+        (
+            await db.execute(
+                select(SupportMessage.conversation_id)
+                .where(
+                    SupportMessage.conversation_id.in_(conv_ids),
+                    SupportMessage.sender_role != "staff",
+                    SupportMessage.read_by_staff == False,  # noqa: E712
+                )
+                .group_by(SupportMessage.conversation_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    out = []
+    for c in rows:
+        other = users_map.get(c.user_id)
+        last = last_map.get(c.id)
+        out.append(
+            {
+                "id": c.id,
+                "userId": c.user_id,
+                "userName": other.full_name if other else None,
+                "userPhone": other.phone if other else None,
+                "userRole": other.role.value if other else None,
+                "status": c.status,
+                "lastMessage": last.body if last else None,
+                "lastMessageAt": last.created_at.isoformat() if last else None,
+                "hasUnread": c.id in unread_ids,
+                "createdAt": c.created_at.isoformat() if c.created_at else None,
+            }
+        )
+    return out
 
 
 @router.get("/conversations/{conversation_id}/messages")

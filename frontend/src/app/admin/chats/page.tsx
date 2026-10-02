@@ -79,6 +79,24 @@ export default function AdminChatsPage() {
     return () => clearTimeout(t);
   }, [load]);
 
+  // real-time: پیام جدید → رفرش لیست گفتگوها + مودال چتِ باز (فقط سفارش مربوطه)
+  useEffect(() => {
+    const onMsg = (e: Event) => {
+      load();
+      const d = (e as CustomEvent<{ orderId: number }>).detail;
+      if (chatOf && d?.orderId === chatOf.orderId) {
+        api.get<AdminMessage[]>(`/api/admin/orders/${chatOf.orderId}/chat`).then(setChat).catch(() => {});
+      }
+    };
+    const onRefresh = () => load();
+    window.addEventListener("afagh:message:new", onMsg);
+    window.addEventListener("afagh:staff:refresh", onRefresh);
+    return () => {
+      window.removeEventListener("afagh:message:new", onMsg);
+      window.removeEventListener("afagh:staff:refresh", onRefresh);
+    };
+  }, [load, chatOf]);
+
   // تبدیل تاریخ شمسی انتخاب‌شده از تقویم به میلادی برای فیلتر سرور
   useEffect(() => {
     setFromIso(fromJ ? jalaliToIso(fromJ) : "");

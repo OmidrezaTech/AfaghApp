@@ -12,6 +12,7 @@ from app.models.documents import OperatorDocument  # noqa: F401
 from app.models.institute import InstituteInvite  # noqa: F401
 from app.models.order import (  # noqa: F401
     Order,
+    OrderReject,
     OrderStatus,
     OrderStatusLog,
 )

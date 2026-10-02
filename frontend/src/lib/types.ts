@@ -27,6 +27,7 @@ export interface User {
   address?: string;
   postalCode?: string;
   avatarUrl?: string | null;
+  profileComplete?: boolean;
   permissions?: Record<string, boolean>;
 }
 

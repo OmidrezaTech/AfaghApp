@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.chat import Conversation, Message
-from app.models.order import Order, OrderStatus
+from app.models.order import Order, OrderReject, OrderStatus
 from app.models.payment import Invoice, InvoiceItem
 from app.models.services import ServiceItem, ServiceType
 from app.models.support import Complaint, ComplaintStatus
@@ -86,6 +86,9 @@ async def _new_order(
         raise HTTPException(403, "فقط مشتری می‌تواند درخواست ثبت کند")
     if user.status != AccountStatus.ACTIVE:
         raise HTTPException(403, "حساب شما فعال نیست")
+    # اجبار تکمیل پروفایل قبل از شروع کار: نام + کد ملی
+    if not (user.full_name or "").strip() or not (user.national_id or "").strip():
+        raise HTTPException(403, "ابتدا پروفایل خود را کامل کنید (نام و کد ملی)؛ از صفحه پروفایل")
 
     type_name = None
     if service_type_id is not None:
@@ -172,11 +175,17 @@ async def available_orders(user: User = Depends(get_current_user), db: AsyncSess
         raise HTTPException(403, "فقط اپراتور")
     if not user.is_online:
         return []
+    # سفارش‌هایی که این کاربر قبلاً رد کرده، فقط برای خودش پنهان می‌شود
+    rejected_ids = select(OrderReject.order_id).where(OrderReject.user_id == user.id)
     rows = (
         (
             await db.execute(
                 select(Order)
-                .where(Order.status == OrderStatus.CREATED, Order.operator_id.is_(None))
+                .where(
+                    Order.status == OrderStatus.CREATED,
+                    Order.operator_id.is_(None),
+                    Order.id.not_in(rejected_ids),
+                )
                 .order_by(Order.created_at.desc())
                 .limit(50)
             )
@@ -244,26 +253,28 @@ async def accept_order(
         raise HTTPException(403, "فقط اپراتور")
     if user.status != AccountStatus.ACTIVE:
         raise HTTPException(403, "حساب شما در انتظار تایید ادمین است")
+    # اجبار تکمیل پروفایل قبل از دریافت کار: نام + کد ملی + شبا
+    if not (user.full_name or "").strip() or not (user.national_id or "").strip() or not (user.sheba or "").strip():
+        raise HTTPException(403, "ابتدا پروفایل خود را کامل کنید (نام، کد ملی و شبا)؛ از صفحه پروفایل")
     order = await db.get(Order, order_id)
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     if order.status != OrderStatus.CREATED or order.operator_id is not None:
         raise HTTPException(400, "این درخواست قبلاً دریافت شده است")
 
-    # سقف کار همزمان: هر اپراتور حداکثر ۳ کار فعال
-    active_count = await db.scalar(
-        select(func.count()).select_from(Order).where(
-            Order.operator_id == user.id,
-            Order.status.in_(ACTIVE_STATUSES),
-        )
-    )
-    if (active_count or 0) >= MAX_ACTIVE_JOBS_PER_OPERATOR:
-        raise HTTPException(
-            400,
-            f"حداکثر {MAX_ACTIVE_JOBS_PER_OPERATOR} کار همزمان می‌توانید بگیرید؛ ابتدا یکی از کارهای فعلی را تمام کنید",
-        )
-
     if body.accept:
+        # سقف کار همزمان: هر اپراتور حداکثر ۳ کار فعال (فقط برای قبول)
+        active_count = await db.scalar(
+            select(func.count()).select_from(Order).where(
+                Order.operator_id == user.id,
+                Order.status.in_(ACTIVE_STATUSES),
+            )
+        )
+        if (active_count or 0) >= MAX_ACTIVE_JOBS_PER_OPERATOR:
+            raise HTTPException(
+                400,
+                f"حداکثر {MAX_ACTIVE_JOBS_PER_OPERATOR} کار همزمان می‌توانید بگیرید؛ ابتدا یکی از کارهای فعلی را تمام کنید",
+            )
         order.operator_id = user.id
         order.institute_id = user.institute_id
         order.status = OrderStatus.ACCEPTED
@@ -285,6 +296,16 @@ async def accept_order(
         await notify.emit_to_user(order.customer_id, "order:accepted", {"orderId": order.id})
         # به خود اپراتور هم اطلاع بده تا سوییچ خودکار به پیام‌رسان انجام شود
         await notify.emit_to_user(user.id, "order:accepted", {"orderId": order.id})
+    else:
+        # رد: سفارش فقط از صفِ همین کاربر پنهان می‌شود؛ بقیه اپراتورها همچنان می‌بینند
+        existing = await db.scalar(
+            select(OrderReject).where(
+                OrderReject.order_id == order.id, OrderReject.user_id == user.id
+            )
+        )
+        if existing is None:
+            db.add(OrderReject(order_id=order.id, user_id=user.id))
+            await db.commit()
     return _order_dict(order)
 
 

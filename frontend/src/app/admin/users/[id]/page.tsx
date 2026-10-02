@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Alert, Spinner, Stars, StatusBadge } from "@/components/ui";
 import Icon from "@/components/Icon";
+import OperatorStats from "@/components/OperatorStats";
 import { faDate, money, WALLET_KIND_FA } from "@/lib/types";
 
 interface Detail {
@@ -213,6 +214,17 @@ export default function AdminUserDetail() {
           <Info label="عضویت" value={faDate(d.createdAt)} />
         </div>
       </div>
+
+      {/* نمودار عملکرد اپراتور (برای مدیریت بهتر و دیدن نقاط ضعف) */}
+      {(d.role === "operator" || d.role === "institute_manager") && (
+        <div className="card space-y-4 p-5">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <Icon name="dashboard" size={16} className="text-brand" />
+            نمودار عملکرد و مهارت‌ها
+          </h2>
+          <OperatorStats endpoint={`/api/admin/users/${d.id}/stats`} />
+        </div>
+      )}
 
       {/* تاریخچه فعالیت */}
       <div className="card">

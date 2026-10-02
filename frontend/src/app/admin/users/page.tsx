@@ -54,6 +54,19 @@ export default function AdminUsers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, status]);
 
+  // real-time: آنلاین/آفلاین شدن کاربران → بروزرسانی محلی نقطه وضعیت (بدون refetch)
+  useEffect(() => {
+    const onPresence = (e: Event) => {
+      const d = (e as CustomEvent<{ userId: number; isOnline: boolean }>).detail;
+      if (!d) return;
+      setRows((prev) =>
+        prev?.map((r) => (r.id === d.userId ? { ...r, isOnline: d.isOnline } : r)) ?? prev
+      );
+    };
+    window.addEventListener("afagh:presence", onPresence);
+    return () => window.removeEventListener("afagh:presence", onPresence);
+  }, []);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/store";
-import { api } from "@/lib/api";
+import { api, fileUrl } from "@/lib/api";
 import RealtimeLayer from "@/components/RealtimeLayer";
 import ToastHost from "@/components/ToastHost";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -35,6 +35,7 @@ const NAV: Record<Role, { href: string; label: string; icon: string }[]> = {
   ],
   institute_manager: [
     { href: "/institute", label: "خانه", icon: "home" },
+    { href: "/operator", label: "دریافت کار", icon: "online" },
     { href: "/institute/team", label: "تیم من", icon: "users" },
     { href: "/operator/jobs", label: "کارهای من", icon: "box" },
     { href: "/operator/wallet", label: "کیف پول", icon: "wallet" },
@@ -132,10 +133,25 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="border-t border-line pt-3">
-          <div className="mb-2 flex items-center justify-between px-2 text-sm">
-            <div>
-              <div className="font-bold">{user.fullName}</div>
-              <div className="text-xs text-muted" dir="ltr">{user.phone}</div>
+          <div className="mb-2 flex items-center justify-between gap-2 px-2 text-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              {user.avatarUrl ? (
+                <Image
+                  src={fileUrl(user.avatarUrl)!}
+                  alt="عکس پروفایل"
+                  width={34}
+                  height={34}
+                  className="h-[34px] w-[34px] shrink-0 rounded-full border border-line object-cover"
+                />
+              ) : (
+                <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-line bg-panel text-muted">
+                  <Icon name="user" size={16} />
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="truncate font-bold">{user.fullName}</div>
+                <div className="text-xs text-muted" dir="ltr">{user.phone}</div>
+              </div>
             </div>
             <ThemeToggle compact />
           </div>
@@ -163,7 +179,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <header className="bar sticky top-0 z-20 flex items-center gap-2 border-b border-line px-4 py-3 md:hidden">
           <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={28} height={28} className="rounded-md" />
           <span className="font-black">آفاق‌اپ</span>
-          <span className="mr-auto text-xs text-muted">{user.fullName}</span>
+          {user.avatarUrl ? (
+            <Image
+              src={fileUrl(user.avatarUrl)!}
+              alt="عکس پروفایل"
+              width={24}
+              height={24}
+              className="mr-auto h-6 w-6 rounded-full border border-line object-cover"
+            />
+          ) : (
+            <span className="mr-auto" />
+          )}
+          <span className="text-xs text-muted">{user.fullName}</span>
           <ThemeToggle compact />
           <Link href="/profile" className="text-muted"><Icon name="user" size={20} /></Link>
           <button
@@ -176,7 +203,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             خروج
           </button>
         </header>
-        <div className="mx-auto max-w-3xl p-4">{children}</div>
+        <div className="mx-auto max-w-3xl p-4">
+          {user.profileComplete === false &&
+            (user.role === "customer" || user.role === "operator" || user.role === "institute_manager") && (
+              <Link
+                href="/profile"
+                className="mb-4 block rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs font-bold leading-5 text-warn"
+              >
+                ⚠️ پروفایل شما کامل نیست — برای شروع کار، نام و کد ملی (و شبا برای اپراتورها) را از پروفایل تکمیل کنید.
+              </Link>
+            )}
+          {children}
+        </div>
       </main>
 
       {/* Bottom nav - mobile */}

@@ -44,7 +44,10 @@ export default function JalaliDatePicker({ value, onChange, placeholder = "ان�
   return (
     <div className="relative">
       <DatePicker
-        value={parseJalali(value)}
+        // null (نه undefined) تا کتابخانه مقدار اولیه نگیرد؛ onOpenPickNewDate=false
+        // تا با باز شدن تقویم، امروز خودکار انتخاب و فیلتر فعال نشود
+        value={parseJalali(value) ?? null}
+        onOpenPickNewDate={false}
         onChange={(d) => {
           if (!d) return onChange("");
           const o = Array.isArray(d) ? d[0] : d;

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import Shell from "@/components/Shell";
+import OperatorStats from "@/components/OperatorStats";
 import { Alert, Spinner, Stars } from "@/components/ui";
 import Icon from "@/components/Icon";
 import JalaliDatePicker from "@/components/JalaliDatePicker";
@@ -37,6 +38,7 @@ export default function ProfilePage() {
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [sheba, setSheba] = useState("");
+  const [nationalId, setNationalId] = useState("");
 
   // موسسه
   const [institute, setInstitute] = useState<InstituteInfo | null | undefined>(undefined);
@@ -54,10 +56,12 @@ export default function ProfilePage() {
   const [ownershipFile, setOwnershipFile] = useState<File | null>(null);
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
 
+  // فرم فقط با تغییر «هویت کاربر» مقداردهی اولیه می‌شود تا موقع تایپ پرش نکند
   useEffect(() => {
     if (!user) return;
     setFullName(user.fullName ?? "");
     setSheba(user.sheba ?? "");
+    setNationalId(user.nationalId ?? "");
     api
       .get<User>("/api/users/me")
       .then((u) => {
@@ -66,6 +70,7 @@ export default function ProfilePage() {
         setAddress(u.address ?? "");
         setPostalCode(u.postalCode ?? "");
         setSheba(u.sheba ?? "");
+        setNationalId(u.nationalId ?? "");
       })
       .catch(() => {});
 
@@ -77,7 +82,9 @@ export default function ProfilePage() {
     };
     window.addEventListener("afagh:institute:invited", onInvited);
     return () => window.removeEventListener("afagh:institute:invited", onInvited);
-  }, [user]);
+    // فقط با تغییر شناسه کاربر مقداردهی مجدد شود؛ وابستگی به آبجکت user باعث پرش فرم می‌شد
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const save = async () => {
     setError("");
@@ -89,7 +96,9 @@ export default function ProfilePage() {
         birthDate,
         address,
         postalCode,
+        // شبا/کد ملی قفل‌شده را دست‌نخورده می‌فرستیم (بک‌اند تغییری قبول نمی‌کند)
         sheba,
+        nationalId,
       });
       setUser({ ...user!, ...updated });
       setEditing(false);
@@ -231,12 +240,35 @@ export default function ProfilePage() {
                 <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
               </div>
               <div>
+                <label className="label">کد ملی {user.nationalId ? "(قفل‌شده)" : "* اجباری برای شروع کار"}</label>
+                <input
+                  className="input"
+                  dir="ltr"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="۱۰ رقم بدون خط تیره"
+                  value={nationalId}
+                  disabled={!!user.nationalId}
+                  onChange={(e) => setNationalId(e.target.value.replace(/[^\d]/g, ""))}
+                />
+                {user.nationalId && (
+                  <p className="mt-1 text-[11px] text-muted">
+                    🔒 کد ملی پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس بگیرید.
+                  </p>
+                )}
+              </div>
+              <div>
                 <label className="label">ایمیل</label>
                 <input className="input" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <div>
-                <label className="label">تاریخ تولد (۱۳۷۰/۰۱/۰۱)</label>
-                <input className="input" dir="ltr" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+                <label className="label">تاریخ تولد (شمسی)</label>
+                <JalaliDatePicker
+                  value={birthDate}
+                  onChange={setBirthDate}
+                  placeholder="انتخاب تاریخ تولد"
+                  clearable
+                />
               </div>
               <div>
                 <label className="label">آدرس</label>
@@ -248,8 +280,20 @@ export default function ProfilePage() {
               </div>
               {isOperator && (
                 <div>
-                  <label className="label">شماره شبا (برای تسویه)</label>
-                  <input className="input" dir="ltr" placeholder="IR..." value={sheba} onChange={(e) => setSheba(e.target.value)} />
+                  <label className="label">شماره شبا (برای تسویه) {user.sheba ? "(قفل‌شده)" : "* اجباری برای دریافت کار"}</label>
+                  <input
+                    className="input"
+                    dir="ltr"
+                    placeholder="IR..."
+                    value={sheba}
+                    disabled={!!user.sheba}
+                    onChange={(e) => setSheba(e.target.value)}
+                  />
+                  {user.sheba && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      🔒 شبا پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس بگیرید.
+                    </p>
+                  )}
                 </div>
               )}
               <button className="btn-primary w-full" onClick={save}>ذخیره تغییرات</button>
@@ -258,12 +302,12 @@ export default function ProfilePage() {
             <div className="space-y-2 text-sm">
               <Row label="شماره همراه (نام کاربری)" value={user.phone} ltr />
               <Row label="سطح دسترسی" value={<RoleBadge role={user.role} />} />
+              <Row label="کد ملی" value={user.nationalId ? `${user.nationalId} 🔒` : "— (هنوز ثبت نشده)"} ltr />
               <Row label="ایمیل" value={user.email ?? "—"} />
               <Row label="تاریخ تولد" value={user.birthDate ?? "—"} />
-              <Row label="کد ملی" value={user.nationalId ?? "—"} />
               <Row label="آدرس" value={user.address ?? "—"} />
               <Row label="کد پستی" value={user.postalCode ?? "—"} />
-              {isOperator && <Row label="شماره شبا" value={user.sheba ?? "—"} ltr />}
+              {isOperator && <Row label="شماره شبا" value={user.sheba ? `${user.sheba} 🔒` : "— (هنوز ثبت نشده)"} ltr />}
             </div>
           )}
         </div>
@@ -456,6 +500,17 @@ export default function ProfilePage() {
 
         {/* مدارک من (اپراتورها) */}
         {isOperator && <MyDocuments />}
+
+        {/* نمودار عملکرد من (اپراتور/مدیر موسسه) */}
+        {isOperator && (
+          <div className="card space-y-4 p-5">
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <Icon name="dashboard" size={16} className="text-brand" />
+              نمودار عملکرد من
+            </h2>
+            <OperatorStats endpoint="/api/users/me/stats" />
+          </div>
+        )}
       </div>
     </Shell>
   );

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { Empty, Spinner, Stars } from "@/components/ui";
+import { useAuth } from "@/lib/store";
+import { Alert, Empty, Spinner, Stars } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { isOnline, usePresence } from "@/lib/presence";
-import { money } from "@/lib/types";
+import { money, type Order } from "@/lib/types";
 
 interface Member {
   id: number;
@@ -38,8 +40,12 @@ function OnlineDot({ id, fallback }: { id: number; fallback?: boolean }) {
 }
 
 export default function InstituteHome() {
+  const { user, setUser } = useAuth();
+  const router = useRouter();
   const [team, setTeam] = useState<Member[] | null>(null);
   const [orders, setOrders] = useState<any[] | null>(null);
+  const [available, setAvailable] = useState<Order[] | null>(null);
+  const [error, setError] = useState("");
 
   const loadTeam = useCallback(() => {
     api.get<Member[]>("/api/users/team").then(setTeam).catch(() => setTeam([]));
@@ -47,17 +53,33 @@ export default function InstituteHome() {
   const loadOrders = useCallback(() => {
     api.get<any[]>("/api/orders/institute").then(setOrders).catch(() => setOrders([]));
   }, []);
+  const loadAvailable = useCallback(() => {
+    api.get<Order[]>("/api/orders/available").then(setAvailable).catch(() => setAvailable([]));
+  }, []);
 
   useEffect(() => {
     loadTeam();
     loadOrders();
+    loadAvailable();
     // بلادرنگ: سفارش‌های جدید + تغییر وضعیت + حضور اعضا
     const handlers: Record<string, () => void> = {
-      "afagh:order:new": loadOrders,
-      "afagh:order:status": loadOrders,
-      "afagh:order:accepted": loadOrders,
+      "afagh:order:new": () => {
+        loadOrders();
+        loadAvailable();
+      },
+      "afagh:order:status": () => {
+        loadOrders();
+        loadAvailable();
+      },
+      "afagh:order:accepted": () => {
+        loadOrders();
+        loadAvailable();
+      },
       "afagh:order:released": loadOrders,
-      "afagh:order:cancelled": loadOrders,
+      "afagh:order:cancelled": () => {
+        loadOrders();
+        loadAvailable();
+      },
     };
     for (const [ev, fn] of Object.entries(handlers)) window.addEventListener(ev, fn);
     // حضور: بروزرسانی فقط دات‌ها (فقط fallbackهای isOnline را تازه می‌کند)
@@ -69,7 +91,37 @@ export default function InstituteHome() {
       window.removeEventListener("afagh:presence", onPresence);
       clearInterval(poll);
     };
-  }, [loadTeam, loadOrders]);
+  }, [loadTeam, loadOrders, loadAvailable]);
+
+  // آنلاین/آفلاین شدن مدیر (مثل اپراتور) - فقط آنلاین بودن، صف درخواست‌ها را می‌آورد
+  const toggleOnline = async () => {
+    setError("");
+    try {
+      const r = await api.post<{ isOnline: boolean }>("/api/users/me/online", {
+        online: !user?.isOnline,
+      });
+      if (user) setUser({ ...user, isOnline: r.isOnline });
+      loadAvailable();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  // قبول/رد درخواست - با قبول، مدیر خودش اپراتور سفارش می‌شود و به چت می‌رود
+  const accept = async (id: number, accept: boolean) => {
+    setError("");
+    try {
+      await api.post(`/api/orders/${id}/accept`, { accept });
+      if (accept) {
+        router.push(`/app/orders/${id}`);
+      } else {
+        loadAvailable();
+        loadOrders();
+      }
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
 
   if (!team || !orders) return <Spinner />;
 
@@ -85,6 +137,58 @@ export default function InstituteHome() {
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-black">پنل موسسه</h1>
+
+      {/* وضعیت آنلاین مدیر + دریافت کار */}
+      <div className="card flex items-center gap-4 p-5">
+        <div className="flex-1">
+          <h2 className="text-base font-black">{user?.fullName ?? "مدیر موسسه"}</h2>
+          <p className="text-sm text-muted">
+            {user?.isOnline ? "در حال دریافت درخواست‌ها..." : "برای دریافت درخواست، آنلاین شوید"}
+          </p>
+        </div>
+        <button className={user?.isOnline ? "btn-danger" : "btn-primary"} onClick={toggleOnline}>
+          <Icon name={user?.isOnline ? "offline" : "online"} size={17} />
+          {user?.isOnline ? "خاموش کردن" : "آنلاین شو"}
+        </button>
+      </div>
+
+      {error && <Alert>{error}</Alert>}
+
+      {/* درخواست‌های جدید - مدیر می‌تواند خودش کار بگیرد */}
+      <section>
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-muted">
+          <Icon name="bell" size={16} />
+          درخواست‌های جدید ({available?.length ?? 0})
+        </h2>
+        <div className="space-y-3">
+          {available === null ? (
+            <Spinner />
+          ) : available.length === 0 ? (
+            <Empty text={user?.isOnline ? "فعلاً درخواستی نیست" : "برای دیدن درخواست‌ها آنلاین شوید"} />
+          ) : (
+            available.map((o) => (
+              <div key={o.id} className="card p-4">
+                <div className="mb-3">
+                  <div className="mb-1 text-sm font-bold">
+                    {o.title || o.categoryName} <span className="text-xs text-muted">· #{o.id}</span>
+                  </div>
+                  <p className="line-clamp-2 text-xs leading-5 text-muted">{o.description}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button className="btn-primary flex-1" onClick={() => accept(o.id, true)}>
+                    <Icon name="check" size={16} />
+                    قبول
+                  </button>
+                  <button className="btn-ghost flex-1" onClick={() => accept(o.id, false)}>
+                    <Icon name="x" size={16} />
+                    رد
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="card p-4 text-center">

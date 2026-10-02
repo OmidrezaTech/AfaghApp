@@ -65,12 +65,34 @@ services:
       - ./backend:/app
       - uploads_data:/app/uploads
 
+  # پیش‌فرض: بیلد production - لود صفحات سریع (بدون کامپایل on-demand)
+  # برای اعمال تغییرات کد: docker compose build frontend && docker compose up -d frontend
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: runner
+      args:
+        NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      # پروکسی /api و /uploads فرانت به بک‌اند داخل شبکه داکر
+      API_PROXY_TARGET: http://backend:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # حالت توسعه با HMR (کد live): docker compose --profile dev up frontend-dev
+  # بهتر: npm run dev را مستقیم روی ویندوز اجرا کنید (file-watcher درست کار می‌کند)
+  frontend-dev:
+    profiles: ["dev"]
+    build:
+      context: ./frontend
+      target: dev
+    ports:
+      - "3001:3000"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
       NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
     depends_on:
       - backend

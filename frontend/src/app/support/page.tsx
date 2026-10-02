@@ -42,7 +42,7 @@ export default function SupportInbox() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000); // رفرش دوره‌ای پشتیبان
+    const t = setInterval(load, 60000); // فقط پشتیبانِ قطع‌شده از سوکت؛ رفرش اصلی event-driven است
     // real-time: پیام/گفتگوی جدید → رفرش فوری لیست
     const onRefresh = () => load();
     window.addEventListener("afagh:support:new-message", onRefresh);

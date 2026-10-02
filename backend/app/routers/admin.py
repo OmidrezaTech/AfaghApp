@@ -287,13 +287,23 @@ async def edit_user(
     if body.email is not None:
         u.email = body.email.strip() or None
     if body.nationalId is not None:
-        u.national_id = body.nationalId.strip() or None
+        nid = body.nationalId.strip() or None
+        if nid and (len(nid) != 10 or not nid.isdigit()):
+            raise HTTPException(400, "کد ملی باید ۱۰ رقم باشد")
+        if nid:
+            dup = await db.scalar(select(User).where(User.national_id == nid, User.id != u.id))
+            if dup:
+                raise HTTPException(400, "یک حساب دیگر این کد ملی را دارد")
+        u.national_id = nid
     if body.address is not None:
         u.address = body.address.strip()
     if body.postalCode is not None:
         u.postal_code = body.postalCode.strip()
     if body.sheba is not None:
-        u.sheba = body.sheba.strip() or None
+        s = body.sheba.replace(" ", "").replace("-", "").upper()
+        if s and (len(s) != 26 or not s.startswith("IR")):
+            raise HTTPException(400, "شماره شبا معتبر نیست")
+        u.sheba = s or None
     if body.role and body.role.strip():
         try:
             new_role = UserRole(body.role)
@@ -485,16 +495,37 @@ async def set_staff_permissions(
 
 @router.get("/institutes")
 async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
-    """لیست موسسات برای تایید/رد."""
+    """لیست موسسات برای تایید/رد — بهینه: مدیران و تعداد اعضا با ۲ کوئری (بدون N+1)."""
     rows = (await db.execute(select(Institute).order_by(Institute.id.desc()))).scalars().all()
+    if not rows:
+        return []
+
+    # مدیران همه موسسات در یک کوئری
+    manager_ids = {i.manager_id for i in rows if i.manager_id}
+    managers_map: dict[int, User] = {}
+    if manager_ids:
+        managers_map = {
+            u.id: u
+            for u in (
+                (await db.execute(select(User).where(User.id.in_(manager_ids)))).scalars().all()
+            )
+        }
+
+    # تعداد اعضای همه موسسات در یک کوئری
+    member_rows = (
+        await db.execute(
+            select(User.institute_id, func.count())
+            .where(User.institute_id.isnot(None))
+            .group_by(User.institute_id)
+        )
+    ).all()
+    members_map: dict[int, int] = {iid: cnt for iid, cnt in member_rows}
+
     out = []
     import json as _json
 
     for i in rows:
-        manager = await db.get(User, i.manager_id)
-        members = (
-            (await db.execute(select(func.count()).select_from(User).where(User.institute_id == i.id))).scalar_one()
-        )
+        manager = managers_map.get(i.manager_id)
         try:
             owners = _json.loads(i.owners_json or "[]")
         except Exception:
@@ -506,11 +537,12 @@ async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSes
                 "status": i.status.value,
                 "managerName": manager.full_name if manager else None,
                 "managerPhone": manager.phone if manager else None,
-                "memberCount": members,
+                "memberCount": members_map.get(i.id, 0),
                 "foundedAt": i.founded_at,
                 "owners": owners,
                 "capacity": i.capacity,
                 "description": i.description,
+                "sheba": i.sheba,
                 "ownershipDocUrl": i.ownership_doc_file,
                 "licenseDocUrl": i.license_file,
                 "createdAt": i.created_at.isoformat() if i.created_at else None,
@@ -521,6 +553,71 @@ async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSes
 
 class SetInstituteStatus(BaseModel):
     status: str  # active | rejected | suspended
+
+
+class EditInstitute(BaseModel):
+    """ویرایش جزئیات موسسه توسط مالک (مثلا پس از تماس با پشتیبانی)."""
+
+    name: str | None = None
+    sheba: str | None = None
+    capacity: int | None = None
+    description: str | None = None
+    foundedAt: str | None = None
+    owners: list[str] | None = None
+
+
+@router.patch("/institutes/{institute_id}")
+async def edit_institute(
+    institute_id: int,
+    body: EditInstitute,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    inst = await db.get(Institute, institute_id)
+    if inst is None:
+        raise HTTPException(404, "موسسه یافت نشد")
+    import json as _json
+
+    if body.name is not None:
+        name = body.name.strip()
+        if len(name) < 3:
+            raise HTTPException(400, "نام موسسه کوتاه است")
+        inst.name = name[:150]
+    if body.sheba is not None:
+        s = body.sheba.replace(" ", "").replace("-", "").upper()
+        if s and (len(s) != 26 or not s.startswith("IR")):
+            raise HTTPException(400, "شماره شبا معتبر نیست")
+        inst.sheba = s or None
+    if body.capacity is not None:
+        if body.capacity < 1 or body.capacity > 500:
+            raise HTTPException(400, "ظرفیت باید بین ۱ تا ۵۰۰ باشد")
+        inst.capacity = body.capacity
+    if body.description is not None:
+        inst.description = body.description.strip()[:2000] or None
+    if body.foundedAt is not None:
+        inst.founded_at = body.foundedAt.strip()[:10] or None
+    if body.owners is not None:
+        owners = [o.strip() for o in body.owners if o.strip()]
+        if not owners:
+            raise HTTPException(400, "حداقل یک نام مالک وارد کنید")
+        inst.owners_json = _json.dumps(owners, ensure_ascii=False)
+    await db.commit()
+    return {"ok": True}
+
+
+@router.get("/users/{user_id}/stats")
+async def user_stats(
+    user_id: int,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """نمودار عملکرد اپراتور برای مالک: تاریخچه کارها، مهارت‌ها و روند ۶ ماه."""
+    u = await db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+    from app.routers.users import operator_stats
+
+    return await operator_stats(db, u)
 
 
 @router.post("/institutes/{institute_id}/status")
@@ -553,7 +650,7 @@ async def all_orders(admin: User = Depends(get_current_admin), db: AsyncSession 
             "id": o.id,
             "customerId": o.customer_id,
             "operatorId": o.operator_id,
-            "categoryName": o.category.name if o.category else None,
+                "categoryName": o.service_type.name if o.service_type else None,
             "status": o.status.value,
             "amount": o.amount,
             "commission": o.commission,
@@ -617,21 +714,65 @@ async def list_conversations(
 ):
     """لیست تمام گفتگوها (جدید به قدیمی) با نام طرفین + شروع/آخرین پیام.
     فیلترها: q (سرچ نام/موبایل/عنوان سفارش)، date_from/date_to (شمسی YYYY-MM-DD؛
-    فرانت با Intl fa-IR-u-ca-persian تبدیل به میلادی می‌کند و اینجا ISO مقایسه می‌شود)."""
+    فرانت با Intl fa-IR-u-ca-persian تبدیل به میلادی می‌کند و اینجا ISO مقایسه می‌شود).
+    بهینه: کل لیست با ~۵ کوئری ساخته می‌شود (بدون N+1)."""
     convs = (
         (await db.execute(select(Conversation).order_by(Conversation.id.desc()))).scalars().all()
     )
+    if not convs:
+        return []
+
+    conv_ids = [c.id for c in convs]
+
+    # همه کاربرانِ درگیر در یک کوئری
+    user_ids = {c.customer_id for c in convs} | {c.operator_id for c in convs}
+    user_ids.discard(None)
+    users_map: dict[int, User] = {}
+    if user_ids:
+        users_map = {
+            u.id: u
+            for u in (
+                (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all()
+            )
+        }
+
+    # آخرین پیام هر گفتگو در یک کوئری (max id به‌ازای هر conversation)
+    last_ids = (
+        (
+            await db.execute(
+                select(func.max(Message.id))
+                .where(Message.conversation_id.in_(conv_ids))
+                .group_by(Message.conversation_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    last_map: dict[int, Message] = {}
+    if last_ids:
+        last_map = {
+            m.conversation_id: m
+            for m in (
+                (await db.execute(select(Message).where(Message.id.in_(last_ids)))).scalars().all()
+            )
+        }
+
+    # تعداد پیام هر گفتگو در یک کوئری
+    count_rows = (
+        await db.execute(
+            select(Message.conversation_id, func.count())
+            .where(Message.conversation_id.in_(conv_ids))
+            .group_by(Message.conversation_id)
+        )
+    ).all()
+    count_map: dict[int, int] = {cid: cnt for cid, cnt in count_rows}
+
     out = []
     for c in convs:
-        order = c.order
-        cust = await db.get(User, c.customer_id)
-        op = await db.get(User, c.operator_id)
-        last = await db.scalar(
-            select(Message).where(Message.conversation_id == c.id).order_by(Message.id.desc()).limit(1)
-        )
-        msg_count = (
-            await db.scalar(select(func.count()).select_from(Message).where(Message.conversation_id == c.id))
-        ) or 0
+        order = c.order  # lazy="selectin" — یک کوئری برای همه سفارش‌ها
+        cust = users_map.get(c.customer_id)
+        op = users_map.get(c.operator_id)
+        last = last_map.get(c.id)
         out.append(
             {
                 "id": c.id,
@@ -649,7 +790,7 @@ async def list_conversations(
                 "startedAt": c.created_at.isoformat() if c.created_at else None,
                 "lastMessageAt": last.created_at.isoformat() if last else (c.created_at.isoformat() if c.created_at else None),
                 "lastMessageBody": (last.body or ("📎 " + last.file_name if last.file_name else "")) if last else None,
-                "messageCount": msg_count,
+                "messageCount": count_map.get(c.id, 0),
                 "isClosed": c.is_closed,
             }
         )

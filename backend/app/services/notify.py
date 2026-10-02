@@ -13,19 +13,24 @@ def _room_order(order_id) -> str:
 
 
 async def emit_order_new(order_id, customer_id, category_name: str):
-    await sio.emit(
-        "order:new",
-        {"orderId": order_id, "customerId": customer_id, "category": category_name},
-        room="operators",
-    )
+    data = {"orderId": order_id, "customerId": customer_id, "category": category_name}
+    await sio.emit("order:new", data, room="operators")
+    # ادمین/پشتیبان هم لیست سفارش‌هایشان real-time به‌روز شود
+    await sio.emit("order:new", data, room="staff")
 
 
 async def emit_order_status(order_id, status: str):
-    await sio.emit("order:status", {"orderId": order_id, "status": status}, room=_room_order(order_id))
+    data = {"orderId": order_id, "status": status}
+    # طرفین سفارش + تیم نظارت (ادمین/پشتیبان) تا لیست‌ها real-time به‌روز شود
+    await sio.emit("order:status", data, room=_room_order(order_id))
+    await sio.emit("order:status", data, room="staff")
 
 
 async def emit_message_new(order_id, message: dict):
-    await sio.emit("message:new", {"orderId": order_id, "message": message}, room=_room_order(order_id))
+    data = {"orderId": order_id, "message": message}
+    # طرفین سفارش (اتاق چت) + تیم نظارت (ادمین/پشتیبان) تا لیست‌ها real-time به‌روز شود
+    await sio.emit("message:new", data, room=_room_order(order_id))
+    await sio.emit("message:new", data, room="staff")
 
 
 async def emit_to_user(user_id, event: str, data: dict):

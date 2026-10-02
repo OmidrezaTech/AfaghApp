@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
-import { Empty, Spinner, StatusBadge } from "@/components/ui";
+import { Empty, Spinner, StatusBadge, Alert } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { faDate } from "@/lib/types";
 
@@ -17,6 +17,7 @@ interface InstituteRow {
   owners: string[];
   capacity: number | null;
   description: string | null;
+  sheba?: string | null;
   ownershipDocUrl: string | null;
   licenseDocUrl: string | null;
   createdAt: string | null;
@@ -25,11 +26,61 @@ interface InstituteRow {
 export default function AdminInstitutesPage() {
   const [rows, setRows] = useState<InstituteRow[] | null>(null);
   const [busy, setBusy] = useState(0);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [form, setForm] = useState({ name: "", sheba: "", capacity: "", description: "", owners: "" });
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
 
   const load = () => {
     api.get<InstituteRow[]>("/api/admin/institutes").then(setRows).catch(() => setRows([]));
   };
   useEffect(load, []);
+
+  // real-time: عضویت/لغو عضویت اپراتور در موسسه → رفرش فوری لیست
+  useEffect(() => {
+    const onRefresh = () => load();
+    window.addEventListener("afagh:institute:invite-accepted", onRefresh);
+    window.addEventListener("afagh:institute:invite-rejected", onRefresh);
+    window.addEventListener("afagh:staff:refresh", onRefresh);
+    return () => {
+      window.removeEventListener("afagh:institute:invite-accepted", onRefresh);
+      window.removeEventListener("afagh:institute:invite-rejected", onRefresh);
+      window.removeEventListener("afagh:staff:refresh", onRefresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openEdit = (i: InstituteRow) => {
+    setEditingId(i.id);
+    setError("");
+    setOk("");
+    setForm({
+      name: i.name,
+      sheba: (i as any).sheba ?? "",
+      capacity: i.capacity ? String(i.capacity) : "",
+      description: i.description ?? "",
+      owners: (i.owners ?? []).join("، "),
+    });
+  };
+
+  const saveEdit = async (id: number) => {
+    setError("");
+    setOk("");
+    try {
+      await api.patch(`/api/admin/institutes/${id}`, {
+        name: form.name,
+        sheba: form.sheba,
+        capacity: form.capacity ? parseInt(form.capacity, 10) : null,
+        description: form.description,
+        owners: form.owners.split("،").map((s) => s.trim()).filter(Boolean),
+      });
+      setOk("جزئیات موسسه ذخیره شد");
+      setEditingId(null);
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
 
   const setStatus = async (id: number, status: string) => {
     setBusy(id);
@@ -48,6 +99,9 @@ export default function AdminInstitutesPage() {
         مدیریت موسسات
       </h1>
 
+      {error && <Alert>{error}</Alert>}
+      {ok && <Alert tone="success">{ok}</Alert>}
+
         {rows === null ? (
           <Spinner />
         ) : rows.length === 0 ? (
@@ -61,8 +115,51 @@ export default function AdminInstitutesPage() {
                   <span className="flex items-center gap-2">
                     <StatusBadge status={i.status} />
                     <span className="text-xs text-muted">#{i.id}</span>
+                    <button
+                      className="btn-ghost !py-1 text-xs"
+                      onClick={() => (editingId === i.id ? setEditingId(null) : openEdit(i))}
+                    >
+                      <Icon name="pencil" size={13} />
+                      {editingId === i.id ? "بستن" : "ویرایش"}
+                    </button>
                   </span>
                 </div>
+
+                {/* فرم ویرایش جزئیات توسط مالک (مثلا پس از تماس با پشتیبانی) */}
+                {editingId === i.id && (
+                  <div className="space-y-3 rounded-xl border border-brand/30 bg-brand/5 p-4">
+                    <div className="text-xs font-bold text-brand">ویرایش جزئیات موسسه</div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="label">نام موسسه</label>
+                        <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="label">شماره شبا موسسه</label>
+                        <input className="input" dir="ltr" placeholder="IR..." value={form.sheba} onChange={(e) => setForm({ ...form, sheba: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="label">ظرفیت اپراتور</label>
+                        <input className="input" dir="ltr" type="number" min={1} value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="label">اسامی مالکیت (با «،» جدا کنید)</label>
+                        <input className="input" value={form.owners} onChange={(e) => setForm({ ...form, owners: e.target.value })} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="label">توضیحات / مشخصات</label>
+                        <textarea className="input min-h-[70px]" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button className="btn-primary flex-1" onClick={() => saveEdit(i.id)}>
+                        <Icon name="check" size={15} />
+                        ذخیره تغییرات
+                      </button>
+                      <button className="btn-ghost" onClick={() => setEditingId(null)}>انصراف</button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
                   <div className="flex justify-between border-b border-line/50 py-1">
@@ -79,6 +176,12 @@ export default function AdminInstitutesPage() {
                     <div className="flex justify-between border-b border-line/50 py-1">
                       <span className="text-muted">تاریخ تاسیس</span>
                       <span>{i.foundedAt}</span>
+                    </div>
+                  )}
+                  {i.sheba && (
+                    <div className="flex justify-between border-b border-line/50 py-1">
+                      <span className="text-muted">شبا موسسه</span>
+                      <span dir="ltr">{i.sheba}</span>
                     </div>
                   )}
                   {i.owners?.length > 0 && (
