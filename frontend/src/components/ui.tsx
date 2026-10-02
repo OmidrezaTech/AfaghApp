@@ -32,6 +32,8 @@ function statusFa(s: string): string {
     rejected: "رد شد",
     pending: "در انتظار",
     approved: "تایید شد",
+    active: "فعال",
+    suspended: "تعلیق شده",
     resolved: "حل شد",
     under_review: "در بررسی",
   };

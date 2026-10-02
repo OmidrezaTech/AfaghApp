@@ -1,6 +1,6 @@
 "use client";
 
-import { API_URL } from "./types";
+import { CLIENT_API_URL } from "./types";
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -37,7 +37,7 @@ async function request<T>(
     body = JSON.stringify(opts.json);
   }
 
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${CLIENT_API_URL}${path}`, {
     method: opts.method || (body ? "POST" : "GET"),
     headers,
     body,
@@ -70,5 +70,5 @@ export const api = {
 export function fileUrl(u: string | null | undefined): string | null {
   if (!u) return null;
   if (u.startsWith("http")) return u;
-  return `${API_URL}${u}`;
+  return `${CLIENT_API_URL}${u}`; // نسبی — از پروکسی Next رد می‌شود
 }

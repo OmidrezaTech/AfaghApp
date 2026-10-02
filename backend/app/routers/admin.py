@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timedelta, timezone
+
+# Offset ثابت ایران (+03:30) برای مرز روزِ فیلتر تاریخ
+TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -484,11 +488,17 @@ async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSes
     """لیست موسسات برای تایید/رد."""
     rows = (await db.execute(select(Institute).order_by(Institute.id.desc()))).scalars().all()
     out = []
+    import json as _json
+
     for i in rows:
         manager = await db.get(User, i.manager_id)
         members = (
             (await db.execute(select(func.count()).select_from(User).where(User.institute_id == i.id))).scalar_one()
         )
+        try:
+            owners = _json.loads(i.owners_json or "[]")
+        except Exception:
+            owners = []
         out.append(
             {
                 "id": i.id,
@@ -497,6 +507,13 @@ async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSes
                 "managerName": manager.full_name if manager else None,
                 "managerPhone": manager.phone if manager else None,
                 "memberCount": members,
+                "foundedAt": i.founded_at,
+                "owners": owners,
+                "capacity": i.capacity,
+                "description": i.description,
+                "ownershipDocUrl": i.ownership_doc_file,
+                "licenseDocUrl": i.license_file,
+                "createdAt": i.created_at.isoformat() if i.created_at else None,
             }
         )
     return out
@@ -564,14 +581,101 @@ async def read_order_chat(
         .scalars()
         .all()
     )
+    # نام و نقش فرستنده‌ها برای نمایش دوطرفه در پنل ادمین
+    sender_ids = {m.sender_id for m in rows if m.sender_id}
+    senders: dict[int, User] = {}
+    if sender_ids:
+        senders = {
+            u.id: u
+            for u in (
+                (await db.execute(select(User).where(User.id.in_(sender_ids)))).scalars().all()
+            )
+        }
     return [
         {
             "id": m.id,
             "senderId": m.sender_id,
+            "senderName": senders[m.sender_id].full_name if m.sender_id in senders else None,
+            "senderRole": senders[m.sender_id].role.value if m.sender_id in senders else None,
             "body": m.body,
             "fileUrl": m.file_url,
+            "fileName": m.file_name,
             "kind": m.kind,
             "createdAt": m.created_at.isoformat() if m.created_at else None,
         }
         for m in rows
     ]
+
+
+@router.get("/conversations")
+async def list_conversations(
+    q: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """لیست تمام گفتگوها (جدید به قدیمی) با نام طرفین + شروع/آخرین پیام.
+    فیلترها: q (سرچ نام/موبایل/عنوان سفارش)، date_from/date_to (شمسی YYYY-MM-DD؛
+    فرانت با Intl fa-IR-u-ca-persian تبدیل به میلادی می‌کند و اینجا ISO مقایسه می‌شود)."""
+    convs = (
+        (await db.execute(select(Conversation).order_by(Conversation.id.desc()))).scalars().all()
+    )
+    out = []
+    for c in convs:
+        order = c.order
+        cust = await db.get(User, c.customer_id)
+        op = await db.get(User, c.operator_id)
+        last = await db.scalar(
+            select(Message).where(Message.conversation_id == c.id).order_by(Message.id.desc()).limit(1)
+        )
+        msg_count = (
+            await db.scalar(select(func.count()).select_from(Message).where(Message.conversation_id == c.id))
+        ) or 0
+        out.append(
+            {
+                "id": c.id,
+                "orderId": c.order_id,
+                "customerId": c.customer_id,
+                "operatorId": c.operator_id,
+                "orderTitle": order.title if order else None,
+                "orderStatus": order.status.value if order else None,
+                "customerName": cust.full_name if cust else None,
+                "customerPhone": cust.phone if cust else None,
+                "customerOnline": bool(cust.is_online) if cust else False,
+                "operatorName": op.full_name if op else None,
+                "operatorPhone": op.phone if op else None,
+                "operatorOnline": bool(op.is_online) if op else False,
+                "startedAt": c.created_at.isoformat() if c.created_at else None,
+                "lastMessageAt": last.created_at.isoformat() if last else (c.created_at.isoformat() if c.created_at else None),
+                "lastMessageBody": (last.body or ("📎 " + last.file_name if last.file_name else "")) if last else None,
+                "messageCount": msg_count,
+                "isClosed": c.is_closed,
+            }
+        )
+    needle = q.strip()
+    if needle:
+        out = [
+            c
+            for c in out
+            if needle in (c["customerName"] or "")
+            or needle in (c["customerPhone"] or "")
+            or needle in (c["operatorName"] or "")
+            or needle in (c["operatorPhone"] or "")
+            or needle in (c["orderTitle"] or "")
+            or needle in str(c["orderId"])
+        ]
+    # مرز روز بر اساس ساعت ایران (+03:30) محاسبه می‌شود تا گفتگوهای «امروز» درست بیفتند
+    if date_from:
+        try:
+            d = datetime.strptime(date_from, "%Y-%m-%d").replace(tzinfo=TEHRAN_TZ)
+            out = [c for c in out if c["startedAt"] and datetime.fromisoformat(c["startedAt"]) >= d]
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            d = datetime.strptime(date_to, "%Y-%m-%d").replace(hour=23, minute=59, second=59, tzinfo=TEHRAN_TZ)
+            out = [c for c in out if c["startedAt"] and datetime.fromisoformat(c["startedAt"]) <= d]
+        except ValueError:
+            pass
+    return out

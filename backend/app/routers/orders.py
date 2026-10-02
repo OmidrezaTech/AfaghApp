@@ -335,11 +335,15 @@ async def issue_invoice(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """صدور فاکتور با یک یا چند آیتم (از نرخنامه یا دستی) + جمع کل."""
+    """صدور فاکتور با یک یا چند آیتم از نرخنامه + جمع کل — فقط یک‌بار."""
     order = await _get_order_for_operator_or_customer(order_id, user, db)
     if order.operator_id != user.id:
         raise HTTPException(403, "فقط اپراتور سفارش")
-    if order.status not in (OrderStatus.ACCEPTED, OrderStatus.INVOICED):
+    # فاکتور فقط یک‌بار قابل صدور است؛ پس از صدور، امکان صدور مجدد وجود ندارد
+    existing_inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
+    if existing_inv is not None:
+        raise HTTPException(400, "برای این سفارش قبلاً فاکتور صادر شده است و امکان صدور مجدد وجود ندارد")
+    if order.status not in (OrderStatus.ACCEPTED,):
         raise HTTPException(400, "در این مرحله فاکتور صادر نمی‌شود")
     if not body.items:
         raise HTTPException(400, "حداقل یک آیتم فاکتور لازم است")

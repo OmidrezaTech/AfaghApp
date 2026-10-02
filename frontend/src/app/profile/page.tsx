@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/store";
 import Shell from "@/components/Shell";
 import { Alert, Spinner, Stars } from "@/components/ui";
 import Icon from "@/components/Icon";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 import type { User } from "@/lib/types";
 
 interface InstituteInfo {
@@ -41,7 +42,17 @@ export default function ProfilePage() {
   const [institute, setInstitute] = useState<InstituteInfo | null | undefined>(undefined);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [joinCode, setJoinCode] = useState("");
-  const [newInstituteName, setNewInstituteName] = useState("");
+  // فرم تاسیس موسسه
+  const [showInstForm, setShowInstForm] = useState(false);
+  const [instName, setInstName] = useState("");
+  const [instFounded, setInstFounded] = useState("");
+  const [owners, setOwners] = useState<string[]>([]);
+  const [ownerInput, setOwnerInput] = useState("");
+  const [soloOwner, setSoloOwner] = useState(true);
+  const [instCapacity, setInstCapacity] = useState("");
+  const [instDesc, setInstDesc] = useState("");
+  const [ownershipFile, setOwnershipFile] = useState<File | null>(null);
+  const [licenseFile, setLicenseFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -60,6 +71,12 @@ export default function ProfilePage() {
 
     api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute).catch(() => setInstitute(null));
     api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites).catch(() => {});
+    // دعوت زنده موسسه → لیست دعوت‌ها بدون رفرش بروز شود
+    const onInvited = () => {
+      api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites).catch(() => {});
+    };
+    window.addEventListener("afagh:institute:invited", onInvited);
+    return () => window.removeEventListener("afagh:institute:invited", onInvited);
   }, [user]);
 
   const save = async () => {
@@ -111,19 +128,42 @@ export default function ProfilePage() {
   const createInstitute = async () => {
     setError("");
     setOk("");
+    if (!instName.trim() || !instFounded.trim() || owners.length === 0 || !instCapacity || !ownershipFile || !licenseFile) {
+      setError("تمام فیلدها و مدارک (سند مالکیت/اجاره‌نامه و جواز کسب) اجباری هستند");
+      return;
+    }
     try {
-      await api.post("/api/users/institute", { name: newInstituteName });
-      setOk("موسسه ساخته شد و در انتظار تایید ادمین است");
-      setNewInstituteName("");
+      const fd = new FormData();
+      fd.append("name", instName.trim());
+      fd.append("foundedAt", instFounded.trim());
+      fd.append("owners", JSON.stringify(soloOwner ? owners.slice(0, 1) : owners));
+      fd.append("capacity", String(parseInt(instCapacity, 10) || 1));
+      fd.append("description", instDesc.trim());
+      fd.append("ownershipDoc", ownershipFile);
+      fd.append("licenseDoc", licenseFile);
+      await api.postForm("/api/users/institute", fd);
+      setOk("موسسه با مدارک ثبت شد و در انتظار تایید ادمین است");
+      setShowInstForm(false);
       api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute);
     } catch (e: any) {
       setError(e.message);
     }
   };
 
-  const acceptInvite = async (code: string) => {
-    setJoinCode(code);
-    await joinByCode();
+  const respondInvite = async (inviteId: number, accept: boolean) => {
+    setError("");
+    setOk("");
+    try {
+      const r = await api.post<{ accepted: boolean; instituteName?: string }>(
+        `/api/users/institute/invites/${inviteId}/respond?accept=${accept}`,
+        {}
+      );
+      setOk(r.accepted ? `به موسسه «${r.instituteName}» پیوستید` : "دعوت‌نامه رد شد");
+      api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites);
+      api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute);
+    } catch (e: any) {
+      setError(e.message);
+    }
   };
 
   if (!user) return <Spinner />;
@@ -239,15 +279,20 @@ export default function ProfilePage() {
               <div className="space-y-4">
                 {invites.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-xs text-muted">دعوت‌نامه‌های در انتظار شما:</div>
+                    <div className="text-xs text-muted">دعوت‌نامه‌های در انتظار پاسخ شما:</div>
                     {invites.map((inv) => (
                       <div key={inv.id} className="flex items-center justify-between rounded-xl border border-brand/40 bg-brand/5 p-3">
                         <span className="text-sm">
-                          موسسه «{inv.instituteName}» — کد: <span className="font-mono">{inv.code}</span>
+                          موسسه «{inv.instituteName}» به شما دعوت کرده است
                         </span>
-                        <button className="btn-primary !py-1.5 text-xs" onClick={() => acceptInvite(inv.code)}>
-                          پیوستن
-                        </button>
+                        <span className="flex gap-2">
+                          <button className="btn-primary !py-1.5 text-xs" onClick={() => respondInvite(inv.id, true)}>
+                            بله، می‌پیوندم
+                          </button>
+                          <button className="btn-ghost !py-1.5 text-xs" onClick={() => respondInvite(inv.id, false)}>
+                            خیر
+                          </button>
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -274,24 +319,125 @@ export default function ProfilePage() {
                   <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
                 </div>
 
-                <div className="space-y-2">
-                  <label className="label">ایجاد موسسه جدید (شما مدیر می‌شوید)</label>
-                  <div className="flex gap-2">
-                    <input
-                      className="input flex-1"
-                      placeholder="نام موسسه"
-                      value={newInstituteName}
-                      onChange={(e) => setNewInstituteName(e.target.value)}
-                    />
-                    <button
-                      className="btn-ghost"
-                      disabled={newInstituteName.trim().length < 3}
-                      onClick={createInstitute}
-                    >
-                      ایجاد
-                    </button>
+                {!showInstForm ? (
+                  <button className="btn-ghost w-full" onClick={() => setShowInstForm(true)}>
+                    <Icon name="plus" size={16} />
+                    تاسیس موسسه جدید (شما مدیر می‌شوید)
+                  </button>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-line p-4">
+                    <div className="text-xs font-bold text-brand">فرم تاسیس موسسه — همه فیلدها و مدارک اجباری است</div>
+                    <div>
+                      <label className="label">نام موسسه *</label>
+                      <input className="input" value={instName} onChange={(e) => setInstName(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="label">تاریخ تاسیس (شمسی) *</label>
+                      <JalaliDatePicker value={instFounded} onChange={setInstFounded} placeholder="انتخاب تاریخ تاسیس" clearable />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="label">اسامی مالکیت *</label>
+                      <div className="flex gap-2 text-xs">
+                        <label className="flex cursor-pointer items-center gap-1">
+                          <input type="radio" checked={soloOwner} onChange={() => setSoloOwner(true)} /> انفرادی (یک مالک)
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-1">
+                          <input type="radio" checked={!soloOwner} onChange={() => setSoloOwner(false)} /> شرکتی (چند مالک)
+                        </label>
+                      </div>
+                      {soloOwner ? (
+                        <input
+                          className="input"
+                          placeholder="نام مالک"
+                          value={ownerInput}
+                          onChange={(e) => {
+                            setOwnerInput(e.target.value);
+                            setOwners(e.target.value.trim() ? [e.target.value.trim()] : []);
+                          }}
+                        />
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex gap-2">
+                            <input
+                              className="input flex-1"
+                              placeholder="نام مالک و Enter"
+                              value={ownerInput}
+                              onChange={(e) => setOwnerInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && ownerInput.trim()) {
+                                  e.preventDefault();
+                                  setOwners((p) => (p.includes(ownerInput.trim()) ? p : [...p, ownerInput.trim()]));
+                                  setOwnerInput("");
+                                }
+                              }}
+                            />
+                          </div>
+                          {owners.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {owners.map((o) => (
+                                <span key={o} className="badge bg-brand/10 text-brand">
+                                  {o}
+                                  <button className="text-danger" onClick={() => setOwners((p) => p.filter((x) => x !== o))}>
+                                    <Icon name="x" size={11} />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className="label">تعداد اپراتوری که می‌توانید پشتیبانی کنید *</label>
+                      <input
+                        className="input"
+                        dir="ltr"
+                        type="number"
+                        min={1}
+                        value={instCapacity}
+                        onChange={(e) => setInstCapacity(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="label">توضیحات تکمیلی معرفی موسسه</label>
+                      <textarea className="input min-h-[80px]" value={instDesc} onChange={(e) => setInstDesc(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="label">فایل سند مالکیت / اجاره‌نامه *</label>
+                      <label className="btn-ghost w-full cursor-pointer">
+                        <Icon name="clip" size={16} />
+                        {ownershipFile ? ownershipFile.name : "انتخاب فایل"}
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept="image/*,.pdf"
+                          onChange={(e) => setOwnershipFile(e.target.files?.[0] ?? null)}
+                        />
+                      </label>
+                    </div>
+                    <div>
+                      <label className="label">فایل جواز کسب *</label>
+                      <label className="btn-ghost w-full cursor-pointer">
+                        <Icon name="clip" size={16} />
+                        {licenseFile ? licenseFile.name : "انتخاب فایل"}
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept="image/*,.pdf"
+                          onChange={(e) => setLicenseFile(e.target.files?.[0] ?? null)}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex gap-2">
+                      <button className="btn-primary flex-1" onClick={createInstitute}>
+                        ثبت موسسه
+                      </button>
+                      <button className="btn-ghost" onClick={() => setShowInstForm(false)}>
+                        انصراف
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2 text-sm">

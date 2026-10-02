@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user
@@ -178,26 +178,58 @@ async def my_institute(user: User = Depends(get_current_user), db: AsyncSession 
     }
 
 
-class CreateInstituteIn(BaseModel):
-    name: str
-
-
 @router.post("/institute")
 async def create_institute(
-    body: CreateInstituteIn,
+    name: str = Form(...),
+    foundedAt: str = Form(""),
+    owners: str = Form(""),          # JSON list — در صورت انفرادی فقط یک اسم
+    capacity: int = Form(1),
+    description: str = Form(""),
+    ownershipDoc: UploadFile | None = File(None),   # سند مالکیت / اجاره‌نامه (اجباری)
+    licenseDoc: UploadFile | None = File(None),     # جواز کسب (اجباری)
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """اپراتور آزاد می‌تواند موسسه ایجاد کند و مدیر آن شود."""
+    """فرم تاسیس موسسه — با مدارک اجباری سند مالکیت/اجاره‌نامه و جواز کسب."""
+    import json as _json
+
     if user.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER):
         raise HTTPException(403, "فقط اپراتور می‌تواند موسسه بسازد")
     if user.institute_id:
         raise HTTPException(400, "شما قبلاً عضو موسسه‌ای هستید؛ ابتدا از آن خارج شوید")
-    name = body.name.strip()
+
+    name = (name or "").strip()
     if len(name) < 3:
         raise HTTPException(400, "نام موسسه کوتاه است")
+    if ownershipDoc is None or not ownershipDoc.filename:
+        raise HTTPException(400, "بارگذاری سند مالکیت/اجاره‌نامه اجباری است")
+    if licenseDoc is None or not licenseDoc.filename:
+        raise HTTPException(400, "بارگذاری جواز کسب اجباری است")
+    if capacity < 1 or capacity > 500:
+        raise HTTPException(400, "تعداد اپراتور قابل پشتیبانی باید بین ۱ تا ۵۰۰ باشد")
 
-    inst = Institute(name=name, manager_id=user.id, status=AccountStatus.PENDING)
+    # اسامی مالکیت: JSON لیست — انفرادی = تک‌عضوی
+    try:
+        owner_list = [o.strip() for o in _json.loads(owners or "[]") if o.strip()]
+    except Exception:
+        owner_list = [o.strip() for o in (owners or "").split(",") if o.strip()]
+    if not owner_list:
+        raise HTTPException(400, "حداقل یک نام مالک وارد کنید")
+
+    ownership_url = await save_upload(ownershipDoc, subdir="institute-docs")
+    license_url = await save_upload(licenseDoc, subdir="institute-docs")
+
+    inst = Institute(
+        name=name,
+        manager_id=user.id,
+        status=AccountStatus.PENDING,
+        founded_at=(foundedAt or "").strip()[:10] or None,
+        owners_json=_json.dumps(owner_list, ensure_ascii=False),
+        capacity=capacity,
+        description=(description or "").strip()[:2000] or None,
+        ownership_doc_file=ownership_url,
+        license_file=license_url,
+    )
     db.add(inst)
     await db.flush()
     user.institute_id = inst.id
@@ -254,8 +286,8 @@ async def invite_member(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """دعوت اپراتور: برای کاربر موجود مستقیم اضافه می‌شود؛ برای شماره ثبت‌نشده
-    کد دعوت ساخته می‌شود که کاربر بعد از ثبت‌نام می‌تواند در پروفایل وارد کند."""
+    """دعوت اپراتور آزاد به موسسه — اپراتور دعوت‌شده خودش تایید/رد می‌کند.
+    برای شماره ثبت‌نام‌نکرده کد دعوت ساخته می‌شود (پیوست بعد از ثبت‌نام)."""
     _require_institute_manager(user)
     from app.routers.auth import normalize_phone
 
@@ -278,7 +310,7 @@ async def invite_member(
             "ok": True,
             "pendingSignup": True,
             "inviteCode": code,
-            "message": f"کاربر ثبت‌نام نکرده است. کد دعوت {code} را برایش بفرستید تا در پروفایلش وارد کند.",
+            "message": f"کاربر ثبت‌نام نکرده است. کد دعوت {code} را برایش بفرستید تا بعد از ثبت‌نام در پروفایلش بپذیرد.",
         }
 
     if member.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER, UserRole.CUSTOMER):
@@ -288,11 +320,25 @@ async def invite_member(
     if member.institute_id is not None:
         raise HTTPException(400, "این اپراتور عضو موسسه دیگری است")
 
-    if member.role == UserRole.CUSTOMER:
-        member.role = UserRole.OPERATOR
-    member.institute_id = user.institute_id
+    # اپراتور آزاد (یا مشتری) → دعوت‌نامه در انتظار پاسخ خودش؛
+    # تبدیل نقش فقط بعد از پذیرش انجام می‌شود (respond_invite)
+    code = secrets.token_hex(4).upper()
+    db.add(
+        InstituteInvite(
+            institute_id=user.institute_id,
+            invited_by=user.id,
+            phone=phone,
+            code=code,
+            status="pending",
+        )
+    )
     await db.commit()
-    return {"ok": True, "memberId": member.id, "pendingSignup": False}
+    # اطلاع زنده به اپراتور دعوت‌شده
+    try:
+        await notify.emit_to_user(member.id, "institute:invited", {"instituteName": (await db.get(Institute, user.institute_id)).name, "inviteId": code})
+    except Exception:
+        pass
+    return {"ok": True, "pendingResponse": True, "message": f"دعوت‌نامه برای {member.full_name or phone} ارسال شد؛ منتظر تایید یا رد او."}
 
 
 @router.delete("/team/{member_id}")
@@ -352,7 +398,7 @@ async def join_institute(
 
 @router.get("/institute/invites")
 async def my_pending_invites(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """دعوت‌نامه‌های در انتظار برای شماره موبایل من."""
+    """دعوت‌نامه‌های در انتظار پاسخ من (تایید یا رد توسط خودم)."""
     from app.routers.auth import normalize_phone
 
     rows = (
@@ -375,9 +421,53 @@ async def my_pending_invites(user: User = Depends(get_current_user), db: AsyncSe
                 "id": inv.id,
                 "code": inv.code,
                 "instituteName": inst.name if inst else None,
+                "instituteId": inv.institute_id,
             }
         )
     return out
+
+
+@router.post("/institute/invites/{invite_id}/respond")
+async def respond_invite(
+    invite_id: int,
+    accept: bool = False,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """پاسخ اپراتور آزاد به دعوت: بله = عضو می‌شود، خیر = دعوت رد می‌شود."""
+    from app.routers.auth import normalize_phone
+
+    inv = await db.get(InstituteInvite, invite_id)
+    if inv is None or inv.phone != normalize_phone(user.phone) or inv.status != "pending":
+        raise HTTPException(404, "دعوت‌نامه یافت نشد یا قبلاً پاسخ داده شده")
+    inst = await db.get(Institute, inv.institute_id)
+    if inst is None or inst.status != AccountStatus.ACTIVE:
+        raise HTTPException(400, "موسسه فعال نیست")
+    if user.institute_id:
+        raise HTTPException(400, "قبلاً عضو موسسه‌ای هستید")
+
+    if accept:
+        user.institute_id = inst.id
+        if user.role == UserRole.CUSTOMER:
+            user.role = UserRole.OPERATOR
+        inv.status = "accepted"
+        inv.responded_at = func.now()
+        await db.commit()
+        # اطلاع به مدیر موسسه
+        try:
+            await notify.emit_to_user(inst.manager_id, "institute:invite-accepted", {"userId": user.id, "fullName": user.full_name})
+        except Exception:
+            pass
+        return {"ok": True, "accepted": True, "instituteName": inst.name}
+
+    inv.status = "rejected"
+    inv.responded_at = func.now()
+    await db.commit()
+    try:
+        await notify.emit_to_user(inst.manager_id, "institute:invite-rejected", {"userId": user.id, "fullName": user.full_name})
+    except Exception:
+        pass
+    return {"ok": True, "accepted": False}
 
 
 def _member_dict(u: User) -> dict:

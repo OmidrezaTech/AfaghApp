@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Empty, Spinner, StatusBadge } from "@/components/ui";
@@ -22,10 +23,18 @@ export default function AdminOrders() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [chatOf, setChatOf] = useState<number | null>(null);
   const [chat, setChat] = useState<any[] | null>(null);
+  const sp = useSearchParams();
 
   useEffect(() => {
     api.get<Row[]>("/api/admin/orders").then(setRows).catch(() => setRows([]));
   }, []);
+
+  // باز کردن چت از لینک پنل گفتگوها (?chat=orderId)
+  useEffect(() => {
+    const c = sp.get("chat");
+    if (c) openChat(Number(c));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sp]);
 
   const openChat = async (orderId: number) => {
     setChatOf(orderId);

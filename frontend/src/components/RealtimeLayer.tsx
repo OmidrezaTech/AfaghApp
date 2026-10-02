@@ -136,7 +136,33 @@ export default function RealtimeLayer() {
         notify("پاسخ پشتیبانی", "پیام جدید دارید", "info", "/support-center");
       }
       emitLocal("support:list", d);
-    };    // ---------- حضور آنلاین/آفلاین ----------
+    };    // ---------- موسسه ----------
+    // دعوت به موسسه → اپراتور آزاد تصمیم می‌گیرد (بله/خیر)
+    const onInstituteInvited = (d: { instituteName?: string }) => {
+      emitLocal("institute:invited", d);
+      beep();
+      notify(
+        "دعوت به موسسه",
+        `${d.instituteName ?? "یک موسسه"} شما را دعوت کرده — در پروفایل پاسخ دهید`,
+        "info",
+        "/profile"
+      );
+    };
+    const onInviteAccepted = (d: { fullName?: string }) => {
+      emitLocal("institute:invite-accepted", d);
+      if (role === "institute_manager") {
+        beep();
+        notify("دعوت پذیرفته شد", `${d.fullName ?? "اپراتور"} به موسسه پیوست`, "success", "/institute/team");
+      }
+    };
+    const onInviteRejected = (d: { fullName?: string }) => {
+      emitLocal("institute:invite-rejected", d);
+      if (role === "institute_manager") {
+        notify("دعوت رد شد", `${d.fullName ?? "اپراتور"} دعوت را نپذیرفت`, "warn", "/institute/team");
+      }
+    };
+
+    // ---------- حضور آنلاین/آفلاین ----------
     const onPresence = (d: { userId: number; isOnline: boolean }) => {
       usePresence.getState().setPresence(d.userId, d.isOnline);
       // حضور خود کاربر (مثلا بعد از ریکانکت سوکت) → بروزرسانی store وضعیت آنلاین
@@ -174,6 +200,9 @@ export default function RealtimeLayer() {
 
     socket.on("order:new", onOrderNew);
     socket.on("order:status", onOrderStatus);
+    socket.on("institute:invited", onInstituteInvited);
+    socket.on("institute:invite-accepted", onInviteAccepted);
+    socket.on("institute:invite-rejected", onInviteRejected);
     socket.on("order:accepted", onOrderAccepted);
     socket.on("order:paid", onOrderStatus);
     socket.on("message:new", onMessageNew);
@@ -186,6 +215,9 @@ export default function RealtimeLayer() {
     return () => {
       socket.off("order:new", onOrderNew);
       socket.off("order:status", onOrderStatus);
+      socket.off("institute:invited", onInstituteInvited);
+      socket.off("institute:invite-accepted", onInviteAccepted);
+      socket.off("institute:invite-rejected", onInviteRejected);
       socket.off("order:accepted", onOrderAccepted);
       socket.off("order:paid", onOrderStatus);
       socket.off("message:new", onMessageNew);

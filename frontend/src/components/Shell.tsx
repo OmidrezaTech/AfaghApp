@@ -46,8 +46,10 @@ const NAV: Record<Role, { href: string; label: string; icon: string }[]> = {
   ],
   admin: [
     { href: "/admin", label: "داشبورد", icon: "dashboard" },
+    { href: "/admin/chats", label: "گفتگوها", icon: "chat" },
     { href: "/admin/users", label: "کاربران", icon: "users" },
     { href: "/admin/staff", label: "کارمندان", icon: "badge" },
+    { href: "/admin/institutes", label: "موسسات", icon: "badge" },
     { href: "/admin/orders", label: "سفارش‌ها", icon: "box" },
     { href: "/admin/payments", label: "مالی", icon: "card" },
     { href: "/admin/rate-card", label: "نرخنامه", icon: "tag" },

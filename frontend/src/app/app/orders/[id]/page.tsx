@@ -238,14 +238,17 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {/* صدور فاکتور توسط اپراتور */}
-      {isOperator && ["accepted", "invoiced"].includes(order.status) && (
+      {/* صدور فاکتور توسط اپراتور - فقط یک‌بار تا زمان صدور؛ پس از آن فقط نمایش */}
+      {isOperator && order.status === "accepted" && (
         <InvoiceBuilder
           orderId={order.id}
           onIssued={() => {
             load();
           }}
         />
+      )}
+      {isOperator && order.status === "invoiced" && (
+        <Alert tone="success">فاکتور صادر شده و منتظر پرداخت مشتری است. امکان صدور فاکتور مجدد وجود ندارد.</Alert>
       )}
 
       {/* پرداخت: مرحله invoiced */}

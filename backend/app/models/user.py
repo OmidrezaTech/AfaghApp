@@ -68,12 +68,18 @@ class Institute(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(150))
-    license_file: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # جواز
+    license_file: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # جواز کسب
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[AccountStatus] = mapped_column(
         Enum(AccountStatus), default=AccountStatus.PENDING
     )
     sheba: Mapped[Optional[str]] = mapped_column(String(26), nullable=True)
+    # --- فرم تاسیس ---
+    founded_at: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)      # تاریخ تاسیس (شمسی YYYY/MM/DD)
+    owners_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)           # لیست اسامی مالکیت
+    capacity: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)           # ظرفیت اپراتور
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)           # معرفی موسسه
+    ownership_doc_file: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # سند مالکیت/اجاره‌نامه
 
 
 class OperatorProfile(Base, TimestampMixin):
