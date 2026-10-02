@@ -22,6 +22,21 @@ LEGACY_NULLABLE: list[tuple[str, str]] = [
 
 # (جدول، ستون، تعریف SQL برای Postgres / تعریف SQL برای SQLite)
 COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
+    # فیلدهای قرارداد روی دعوت‌نامه (قرارداد پس از پذیرش رسمی می‌شود)
+    ("institute_invites", "pay_type", "VARCHAR(15) DEFAULT 'commission' NOT NULL", "VARCHAR(15) DEFAULT 'commission' NOT NULL"),
+    ("institute_invites", "commission_percent", "INTEGER", "INTEGER"),
+    ("institute_invites", "fixed_salary", "BIGINT", "BIGINT"),
+    ("institute_invites", "benefits", "TEXT DEFAULT '' NOT NULL", "TEXT DEFAULT '' NOT NULL"),
+    ("institute_invites", "working_hours", "VARCHAR(200) DEFAULT '' NOT NULL", "VARCHAR(200) DEFAULT '' NOT NULL"),
+    ("institute_invites", "legal_terms", "TEXT DEFAULT '' NOT NULL", "TEXT DEFAULT '' NOT NULL"),
+    ("institute_invites", "duration_months", "INTEGER", "INTEGER"),
+    ("institute_invites", "trial_days", "INTEGER", "INTEGER"),
+    ("institute_invites", "monthly_leave_days", "INTEGER", "INTEGER"),
+    ("institute_contracts", "duration_months", "INTEGER", "INTEGER"),
+    ("institute_contracts", "trial_days", "INTEGER", "INTEGER"),
+    ("institute_contracts", "monthly_leave_days", "INTEGER", "INTEGER"),
+    ("operator_attendance", "leave_from", "VARCHAR(5)", "VARCHAR(5)"),
+    ("operator_attendance", "leave_to", "VARCHAR(5)", "VARCHAR(5)"),
     ("users", "national_id", "VARCHAR(20)", "VARCHAR(20)"),
     ("users", "address", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     ("users", "postal_code", "VARCHAR(20) DEFAULT '' NOT NULL", "VARCHAR(20) DEFAULT '' NOT NULL"),

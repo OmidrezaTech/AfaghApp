@@ -9,7 +9,7 @@ from app.models.user import (  # noqa: F401
 )
 from app.models.services import ServiceItem, ServiceType  # noqa: F401
 from app.models.documents import OperatorDocument  # noqa: F401
-from app.models.institute import InstituteInvite  # noqa: F401
+from app.models.institute import InstituteContract, InstituteInvite, OperatorAttendance  # noqa: F401
 from app.models.order import (  # noqa: F401
     Order,
     OrderReject,

@@ -29,8 +29,6 @@ function RegisterForm() {
   const [nationalId, setNationalId] = useState("");
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
-  const [asInstitute, setAsInstitute] = useState(false);
-  const [instituteName, setInstituteName] = useState("");
 
   const [ownershipDoc, setOwnershipDoc] = useState<File | null>(null);
   const [nationalCard, setNationalCard] = useState<File | null>(null);
@@ -84,7 +82,6 @@ function RegisterForm() {
     if (!ownershipDoc) return setError("اجاره‌نامه یا سند مالکیت الزامی است");
     if (!nationalCard) return setError("تصویر کارت ملی الزامی است");
     if (technicalDocs.length === 0) return setError("حداقل یک مدرک فنی/سابقه کار الزامی است");
-    if (asInstitute && !instituteName.trim()) return setError("نام موسسه را وارد کنید");
 
     setLoading(true);
     try {
@@ -94,7 +91,6 @@ function RegisterForm() {
       form.append("nationalId", nationalId);
       form.append("address", address);
       form.append("postalCode", postalCode);
-      if (asInstitute) form.append("instituteName", instituteName);
       form.append("ownershipDoc", ownershipDoc);
       form.append("nationalCard", nationalCard);
       technicalDocs.forEach((f) => form.append("technicalDocs", f));
@@ -241,26 +237,10 @@ function RegisterForm() {
             </div>
           </div>
 
-          <div className="card space-y-4 p-5">
-            <h2 className="text-sm font-bold text-muted">۳) نوع همکاری</h2>
-            <label className="flex cursor-pointer items-center gap-3">
-              <input
-                type="checkbox"
-                className="h-4 w-4"
-                checked={asInstitute}
-                onChange={(e) => setAsInstitute(e.target.checked)}
-              />
-              <span className="text-sm">به‌عنوان موسسه ثبت‌نام می‌کنم (مدیر موسسه)</span>
-            </label>
-            {asInstitute && (
-              <div>
-                <label className="label">نام موسسه *</label>
-                <input className="input" value={instituteName} onChange={(e) => setInstituteName(e.target.value)} />
-              </div>
-            )}
-          </div>
-
           {error && <Alert>{error}</Alert>}
+          <p className="rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
+            برای تاسیس موسسه، پس از فعال‌سازی حساب از بخش «مدیریت موسسه من» در پروفایل اقدام کنید.
+          </p>
           <button className="btn-primary w-full !py-3" disabled={loading} onClick={submit}>
             {loading ? "در حال ثبت..." : "ارسال برای تایید ادمین"}
           </button>

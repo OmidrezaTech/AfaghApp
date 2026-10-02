@@ -314,8 +314,63 @@ async def my_team(user: User = Depends(get_current_user), db: AsyncSession = Dep
 
 
 class InviteMember(BaseModel):
+    """دعوت اپراتور به موسسه همراه با شرایط قرارداد (فقط با شماره)."""
+
     phone: str
-    fullName: str = ""
+    payType: str = "commission"        # commission | salary
+    commissionPercent: int | None = None
+    fixedSalary: int | None = None
+    benefits: str = ""
+    workingHours: str = ""
+    legalTerms: str = ""
+    durationMonths: int | None = None   # مدت قرارداد (ماه)
+    trialDays: int | None = None        # دوره آزمایشی (روز)
+    monthlyLeaveDays: int | None = None # مرخصی ماهانه (روز)""
+
+
+DEFAULT_LEGAL_TERMS = (
+    "این قرارداد بر اساس قانون کار جمهوری اسلامی ایران منعقد می‌شود:\n"
+    "۱) ساعات کار هفتگی ۴۴ ساعت طبق قانون کار است؛ اضافه‌کار با توکن طرفین و ۴۰٪ اضافه بر مزد پرداخت می‌شود.\n"
+    "۲) مرخصی استحقاقی سالانه ۲۶ روز کاری و جمعه‌ها تعطیل رسمی است.\n"
+    "۳) بیمه تامین اجتماعی از اولین روز کاری بر عهده موسسه (سهم کارفرما) و اپراتور (سهم بیمه‌شده) است.\n"
+    "۴) عیدی، پاداش نهضت سوادآموزی و سنوات خروج طبق قانون کار محاسبه و پرداخت می‌شود.\n"
+    "۵) فسخ قرارداد فقط طبق فصل نهم قانون کار (با اخطار قبلی و رعایت مهلت) امکان‌پذیر است.\n"
+    "۶) هرگونه اختلاف از طریق هیئت تشخیص و حل اختلاف اداره کار رسیدگی می‌شود."
+)
+
+
+def _contract_terms(body: InviteMember) -> dict:
+    """اعتبارسنجی و نرمال‌سازی شرایط قرارداد."""
+    pay_type = body.payType if body.payType in ("commission", "salary") else "commission"
+    percent = salary = None
+    if pay_type == "commission":
+        percent = body.commissionPercent
+        if percent is None or not (0 <= percent <= 100):
+            raise HTTPException(400, "درصد کارمزد باید بین ۰ تا ۱۰۰ باشد")
+    else:
+        salary = body.fixedSalary
+        if salary is None or salary < 0:
+            raise HTTPException(400, "حقوق ثابت معتبر وارد کنید")
+    duration = body.durationMonths
+    if duration is not None and not (1 <= duration <= 120):
+        raise HTTPException(400, "مدت قرارداد باید بین ۱ تا ۱۲۰ ماه باشد")
+    trial = body.trialDays
+    if trial is not None and not (0 <= trial <= 90):
+        raise HTTPException(400, "دوره آزمایشی حداکثر ۹۰ روز است (طبق قانون کار)")
+    monthly_leave = body.monthlyLeaveDays
+    if monthly_leave is not None and not (0 <= monthly_leave <= 31):
+        raise HTTPException(400, "مرخصی ماهانه نامعتبر است")
+    return {
+        "pay_type": pay_type,
+        "commission_percent": percent,
+        "fixed_salary": salary,
+        "benefits": (body.benefits or "").strip()[:2000],
+        "working_hours": (body.workingHours or "").strip()[:200],
+        "legal_terms": (body.legalTerms or "").strip()[:4000] or DEFAULT_LEGAL_TERMS,
+        "duration_months": duration,
+        "trial_days": trial,
+        "monthly_leave_days": monthly_leave,
+    }
 
 
 @router.post("/team/invite")
@@ -324,59 +379,119 @@ async def invite_member(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """دعوت اپراتور آزاد به موسسه — اپراتور دعوت‌شده خودش تایید/رد می‌کند.
-    برای شماره ثبت‌نام‌نکرده کد دعوت ساخته می‌شود (پیوست بعد از ثبت‌نام)."""
+    """دعوت اپراتور به موسسه (فقط با شماره) همراه شرایط قرارداد.
+
+    برای شماره ثبت‌نام‌نکرده کد دعوت ساخته می‌شود (پیوست بعد از ثبت‌نام).
+    برای اپراتور ثبت‌نام‌شده، درخواست به‌صورت زنده ارسال و در پروفایلش با جزئیات قرارداد نمایش داده می‌شود.
+    """
     _require_institute_manager(user)
     from app.routers.auth import normalize_phone
 
     phone = normalize_phone(body.phone)
-    member = await db.scalar(select(User).where(User.phone == phone))
+    terms = _contract_terms(body)
 
-    if member is None:
-        code = secrets.token_hex(4).upper()
-        db.add(
-            InstituteInvite(
-                institute_id=user.institute_id,
-                invited_by=user.id,
-                phone=phone,
-                code=code,
-                status="pending",
-            )
-        )
-        await db.commit()
-        return {
-            "ok": True,
-            "pendingSignup": True,
-            "inviteCode": code,
-            "message": f"کاربر ثبت‌نام نکرده است. کد دعوت {code} را برایش بفرستید تا بعد از ثبت‌نام در پروفایلش بپذیرد.",
-        }
-
-    if member.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER, UserRole.CUSTOMER):
-        raise HTTPException(400, "این شماره با نقش دیگری ثبت شده است")
-    if member.institute_id == user.institute_id:
-        raise HTTPException(400, "این کاربر از قبل عضو تیم شماست")
-    if member.institute_id is not None:
-        raise HTTPException(400, "این اپراتور عضو موسسه دیگری است")
-
-    # اپراتور آزاد (یا مشتری) → دعوت‌نامه در انتظار پاسخ خودش؛
-    # تبدیل نقش فقط بعد از پذیرش انجام می‌شود (respond_invite)
-    code = secrets.token_hex(4).upper()
-    db.add(
-        InstituteInvite(
-            institute_id=user.institute_id,
-            invited_by=user.id,
-            phone=phone,
-            code=code,
-            status="pending",
+    # جلوگیری از دعوت تکراری در انتظار پاسخ (باگ دعوت مجدد)
+    dup = await db.scalar(
+        select(InstituteInvite).where(
+            InstituteInvite.institute_id == user.institute_id,
+            InstituteInvite.phone == phone,
+            InstituteInvite.status == "pending",
         )
     )
+    if dup:
+        raise HTTPException(400, "برای این شماره یک دعوت‌نامه در انتظار پاسخ قبلاً ارسال شده است")
+
+    member = await db.scalar(select(User).where(User.phone == phone))
+    if member is not None:
+        if member.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER, UserRole.CUSTOMER):
+            raise HTTPException(400, "این شماره با نقش دیگری ثبت شده است")
+        if member.institute_id == user.institute_id:
+            raise HTTPException(400, "این کاربر از قبل عضو تیم شماست")
+        if member.institute_id is not None:
+            raise HTTPException(400, "این اپراتور عضو موسسه دیگری است")
+
+    code = secrets.token_hex(4).upper()
+    inv = InstituteInvite(
+        institute_id=user.institute_id,
+        invited_by=user.id,
+        phone=phone,
+        code=code,
+        status="pending",
+        **terms,
+    )
+    db.add(inv)
     await db.commit()
-    # اطلاع زنده به اپراتور دعوت‌شده
-    try:
-        await notify.emit_to_user(member.id, "institute:invited", {"instituteName": (await db.get(Institute, user.institute_id)).name, "inviteId": code})
-    except Exception:
-        pass
-    return {"ok": True, "pendingResponse": True, "message": f"دعوت‌نامه برای {member.full_name or phone} ارسال شد؛ منتظر تایید یا رد او."}
+
+    inst = await db.get(Institute, user.institute_id)
+    inst_name = inst.name if inst else "موسسه"
+
+    if member is not None:
+        # اطلاع زنده به اپراتور ثبت‌نام‌شده
+        try:
+            await notify.emit_to_user(member.id, "institute:invited", {"instituteName": inst_name, "inviteId": code})
+        except Exception:
+            pass
+        return {
+            "ok": True,
+            "pendingResponse": True,
+            "message": f"درخواست همکاری برای {member.full_name or phone} ارسال شد؛ پس از بررسی قرارداد، تایید یا رد می‌کند.",
+        }
+
+    return {
+        "ok": True,
+        "pendingSignup": True,
+        "inviteCode": code,
+        "message": f"این شماره ثبت‌نام نکرده است. کد دعوت {code} را برایش بفرستید؛ پس از ثبت‌نام با همان شرایط قرارداد پیوستن را می‌پذیرد.",
+    }
+
+
+@router.get("/team/pending-invites")
+async def pending_invites_list(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """دعوت‌نامه‌های در انتظار پاسخ این موسسه (برای نمایش به مدیر)."""
+    _require_institute_manager(user)
+    rows = (
+        (
+            await db.execute(
+                select(InstituteInvite)
+                .where(InstituteInvite.institute_id == user.institute_id, InstituteInvite.status == "pending")
+                .order_by(InstituteInvite.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": inv.id,
+            "code": inv.code,
+            "phone": inv.phone,
+            "createdAt": inv.created_at.isoformat() if inv.created_at else None,
+            "payType": inv.pay_type,
+            "commissionPercent": inv.commission_percent,
+            "fixedSalary": inv.fixed_salary,
+            "workingHours": inv.working_hours,
+            "durationMonths": inv.duration_months,
+            "trialDays": inv.trial_days,
+            "monthlyLeaveDays": inv.monthly_leave_days,
+        }
+        for inv in rows
+    ]
+
+
+@router.delete("/team/pending-invites/{invite_id}")
+async def cancel_invite(
+    invite_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """لغو دعوت‌نامه در انتظار پاسخ توسط مدیر."""
+    _require_institute_manager(user)
+    inv = await db.get(InstituteInvite, invite_id)
+    if inv is None or inv.institute_id != user.institute_id or inv.status != "pending":
+        raise HTTPException(404, "دعوت‌نامه یافت نشد")
+    inv.status = "cancelled"
+    await db.commit()
+    return {"ok": True}
 
 
 @router.delete("/team/{member_id}")
@@ -385,12 +500,33 @@ async def remove_member(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """خروج/حذف عضو از تیم — قرارداد فعال او فسخ (terminated) می‌شود."""
     _require_institute_manager(user)
     member = await db.get(User, member_id)
     if member is None or member.institute_id != user.institute_id:
         raise HTTPException(404, "عضو یافت نشد")
     if member.id == user.id:
         raise HTTPException(400, "خودتان را نمی‌توانید حذف کنید")
+
+    # فسخ قرارداد فعال
+    from app.models.institute import InstituteContract
+
+    contracts = (
+        (
+            await db.execute(
+                select(InstituteContract).where(
+                    InstituteContract.operator_id == member.id,
+                    InstituteContract.institute_id == user.institute_id,
+                    InstituteContract.status == "active",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for c in contracts:
+        c.status = "terminated"
+
     member.institute_id = None
     member.role = UserRole.OPERATOR
     await db.commit()
@@ -430,13 +566,15 @@ async def join_institute(
     if user.role == UserRole.CUSTOMER:
         user.role = UserRole.OPERATOR
     inv.status = "accepted"
+    inv.responded_at = func.now()
+    await _materialize_contract(db, inv, user.id, status="active")
     await db.commit()
     return {"ok": True, "instituteId": inst.id, "instituteName": inst.name}
 
 
 @router.get("/institute/invites")
 async def my_pending_invites(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """دعوت‌نامه‌های در انتظار پاسخ من (تایید یا رد توسط خودم)."""
+    """دعوت‌نامه‌های در انتظار پاسخ من (تایید یا رد توسط خودم) با جزئیات قرارداد."""
     from app.routers.auth import normalize_phone
 
     rows = (
@@ -454,15 +592,52 @@ async def my_pending_invites(user: User = Depends(get_current_user), db: AsyncSe
     out = []
     for inv in rows:
         inst = await db.get(Institute, inv.institute_id)
+        manager = await db.get(User, inv.invited_by)
         out.append(
             {
                 "id": inv.id,
                 "code": inv.code,
                 "instituteName": inst.name if inst else None,
                 "instituteId": inv.institute_id,
+                "managerName": manager.full_name if manager else None,
+                "managerPhone": manager.phone if manager else None,
+                # شرایط قرارداد
+                "payType": inv.pay_type,
+                "commissionPercent": inv.commission_percent,
+                "fixedSalary": inv.fixed_salary,
+                "benefits": inv.benefits,
+                "workingHours": inv.working_hours,
+                "legalTerms": inv.legal_terms,
+                "durationMonths": inv.duration_months,
+                "trialDays": inv.trial_days,
+                "monthlyLeaveDays": inv.monthly_leave_days,
             }
         )
     return out
+
+
+async def _materialize_contract(db: AsyncSession, inv: InstituteInvite, operator_id: int, status: str) -> None:
+    """تبدیل شرایط دعوت‌نامه به قرارداد رسمی (فعال/ردشده)."""
+    from app.models.institute import InstituteContract
+
+    db.add(
+        InstituteContract(
+            institute_id=inv.institute_id,
+            operator_id=operator_id,
+            invite_id=inv.id,
+            pay_type=inv.pay_type,
+            commission_percent=inv.commission_percent,
+            fixed_salary=inv.fixed_salary,
+            benefits=inv.benefits,
+            working_hours=inv.working_hours,
+            legal_terms=inv.legal_terms,
+            duration_months=inv.duration_months,
+            trial_days=inv.trial_days,
+            monthly_leave_days=inv.monthly_leave_days,
+            status=status,
+            invited_by=inv.invited_by,
+        )
+    )
 
 
 @router.post("/institute/invites/{invite_id}/respond")
@@ -472,7 +647,7 @@ async def respond_invite(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """پاسخ اپراتور آزاد به دعوت: بله = عضو می‌شود، خیر = دعوت رد می‌شود."""
+    """پاسخ اپراتور به دعوت: بله = عضویت + قرارداد فعال، خیر = قرارداد ردشده (برای سوابق)."""
     from app.routers.auth import normalize_phone
 
     inv = await db.get(InstituteInvite, invite_id)
@@ -490,6 +665,7 @@ async def respond_invite(
             user.role = UserRole.OPERATOR
         inv.status = "accepted"
         inv.responded_at = func.now()
+        await _materialize_contract(db, inv, user.id, status="active")
         await db.commit()
         # اطلاع به مدیر موسسه
         try:
@@ -500,6 +676,7 @@ async def respond_invite(
 
     inv.status = "rejected"
     inv.responded_at = func.now()
+    await _materialize_contract(db, inv, user.id, status="rejected")
     await db.commit()
     try:
         await notify.emit_to_user(inst.manager_id, "institute:invite-rejected", {"userId": user.id, "fullName": user.full_name})
@@ -542,7 +719,11 @@ def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
             cat["earned"] += o.operator_amount or 0
         if o.created_at:
             key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m")
-            monthly[key] = monthly.get(key, 0) + 1
+            if key not in monthly:
+                monthly[key] = {"count": 0, "earned": 0}
+            monthly[key]["count"] += 1
+            if st == "completed":
+                monthly[key]["earned"] += o.operator_amount or 0
 
     # ۶ ماه اخیر شامل ماه‌های خالی
     now = datetime.now(timezone.utc)
@@ -562,7 +743,10 @@ def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
             ({"name": k, **v} for k, v in by_category.items()),
             key=lambda x: -x["total"],
         ),
-        "monthly": [{"month": k, "count": monthly.get(k, 0)} for k in keys],
+        "monthly": [
+            {"month": k, "count": monthly.get(k, {}).get("count", 0), "earned": monthly.get(k, {}).get("earned", 0)}
+            for k in keys
+        ],
         "avgRating": round(avg_rating or 0, 2),
         "ratingCount": rating_count,
     }
@@ -602,6 +786,45 @@ async def member_stats(
     if member is None or member.institute_id != user.institute_id:
         raise HTTPException(404, "عضو یافت نشد")
     return await operator_stats(db, member)
+
+
+@router.get("/team/{member_id}/contract")
+async def member_contract(
+    member_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """قرارداد یک عضو تیم (آخرین قرارداد) — فقط مدیر موسسه."""
+    _require_institute_manager(user)
+    member = await db.get(User, member_id)
+    if member is None or member.institute_id != user.institute_id:
+        raise HTTPException(404, "عضو یافت نشد")
+    from app.models.institute import InstituteContract
+
+    c = await db.scalar(
+        select(InstituteContract)
+        .where(
+            InstituteContract.operator_id == member_id,
+            InstituteContract.institute_id == user.institute_id,
+        )
+        .order_by(InstituteContract.id.desc())
+    )
+    if c is None:
+        return None
+    return {
+        "id": c.id,
+        "payType": c.pay_type,
+        "commissionPercent": c.commission_percent,
+        "fixedSalary": c.fixed_salary,
+        "benefits": c.benefits,
+        "workingHours": c.working_hours,
+        "legalTerms": c.legal_terms,
+        "durationMonths": c.duration_months,
+        "trialDays": c.trial_days,
+        "monthlyLeaveDays": c.monthly_leave_days,
+        "status": c.status,
+        "createdAt": c.created_at.isoformat() if c.created_at else None,
+    }
 
 
 @router.get("/institute/stats")
@@ -666,3 +889,277 @@ async def institute_worklog(user: User = Depends(get_current_user), db: AsyncSes
         .all()
     )
     return [_order_dict(o) for o in rows]
+
+
+# ---------------- گزارش‌های دوره‌ای موسسه ----------------
+
+RANGE_DAYS = {"week": 7, "month": 30, "quarter": 90, "halfyear": 182, "year": 365}
+
+
+@router.get("/institute/reports")
+async def institute_reports(
+    range: str = "month",
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """گزارش موسسه در بازه زمانی (week/month/quarter/halfyear/year):
+
+    - employees: کارکرد هر کارمند (تعداد، تکمیل، درآمد، روز مرخصی)
+    - services: خدمت‌ها بر اساس دسته‌بندی (تعداد، تکمیل، درآمد)
+    - finance: مالی (فاکتورشده، کمیسیون، درآمد اپراتورها، تکمیل/لغو)
+    """
+    _require_institute_manager(user)
+    days = RANGE_DAYS.get(range)
+    if days is None:
+        raise HTTPException(400, "بازه نامعتبر است")
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+
+    members = (
+        (
+            await db.execute(select(User).where(User.institute_id == user.institute_id))
+        )
+        .scalars()
+        .all()
+    )
+    ids = [m.id for m in members]
+    name_by_id = {m.id: m.full_name or f"#{m.id}" for m in members}
+
+    orders: list = []
+    if ids:
+        orders = (
+            (
+                await db.execute(
+                    select(Order)
+                    .where(Order.operator_id.in_(ids), Order.created_at >= since)
+                    .order_by(Order.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    # گزارش کارمندان
+    employees = {i: {"operatorId": i, "name": name_by_id[i], "orders": 0, "completed": 0, "earned": 0} for i in ids}
+    services: dict[str, dict] = {}
+    finance = {"invoiced": 0, "commission": 0, "operatorEarned": 0, "completed": 0, "cancelled": 0, "disputed": 0}
+    for o in orders:
+        st = o.status.value
+        e = employees.get(o.operator_id)
+        if e:
+            e["orders"] += 1
+            if st == "completed":
+                e["completed"] += 1
+                e["earned"] += o.operator_amount or 0
+        cname = o.service_type.name if o.service_type else "سفارشی"
+        svc = services.setdefault(cname, {"name": cname, "count": 0, "completed": 0, "earned": 0})
+        svc["count"] += 1
+        if st == "completed":
+            svc["completed"] += 1
+            svc["earned"] += o.operator_amount or 0
+        if o.amount:
+            finance["invoiced"] += o.amount
+            finance["commission"] += o.commission or 0
+            finance["operatorEarned"] += o.operator_amount or 0
+        if st == "completed":
+            finance["completed"] += 1
+        elif st == "cancelled":
+            finance["cancelled"] += 1
+        elif st == "disputed":
+            finance["disputed"] += 1
+
+    # روزهای مرخصی هر کارمند در بازه
+    from app.models.institute import OperatorAttendance
+
+    if ids:
+        leaves = (
+            await db.execute(
+                select(OperatorAttendance.operator_id, func.count())
+                .where(
+                    OperatorAttendance.institute_id == user.institute_id,
+                    OperatorAttendance.status == "leave",
+                    OperatorAttendance.day >= since.date(),
+                )
+                .group_by(OperatorAttendance.operator_id)
+            )
+        ).all()
+        leave_map = {op_id: cnt for op_id, cnt in leaves}
+        for i in ids:
+            employees[i]["leaveDays"] = leave_map.get(i, 0)
+
+    # سری زمانی نمودار ترکیبی: هفته = روزانه، بقیه = ماهانه
+    from collections import defaultdict
+    from datetime import date as _date, timedelta as _td
+
+    per_count: dict = defaultdict(int)
+    per_earned: dict = defaultdict(float)
+    if range == "week":
+        today = datetime.now(timezone.utc).date()
+        # پارامتر range بیلت‌این range() را سایه زده — با حلقه while
+        keys = []
+        _i = 0
+        while _i < 7:
+            keys.append((today - _td(days=6 - _i)).isoformat())
+            _i += 1
+        for o in orders:
+            if o.created_at:
+                key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
+                per_count[key] += 1
+                if o.status.value == "completed":
+                    per_earned[key] += o.operator_amount or 0
+        series = [
+            {"bucket": k, "count": per_count.get(k, 0), "earned": per_earned.get(k, 0)}
+            for k in keys
+        ]
+    else:
+        now = datetime.now(timezone.utc)
+        keys = []
+        n_buckets = {"month": 6, "quarter": 3, "halfyear": 6, "year": 12}.get(range, 6)
+        # نکته: پارامتر range بیلت‌این range() را سایه زده — حلقه while
+        _y, _m = now.year, now.month
+        _i = 0
+        while _i < n_buckets:
+            keys.append("%04d-%02d" % (_y, _m))
+            _m -= 1
+            if _m == 0:
+                _m, _y = 12, _y - 1
+            _i += 1
+        keys.reverse()
+        for o in orders:
+            if o.created_at:
+                key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m")
+                per_count[key] += 1
+                if o.status.value == "completed":
+                    per_earned[key] += o.operator_amount or 0
+        series = [
+            {"bucket": k, "count": per_count.get(k, 0), "earned": per_earned.get(k, 0)}
+            for k in keys
+        ]
+
+    return {
+        "range": range,
+        "employees": sorted(employees.values(), key=lambda x: -x["orders"]),
+        "services": sorted(services.values(), key=lambda x: -x["count"]),
+        "finance": finance,
+        "series": series,
+    }
+
+
+# ---------------- تقویم مدیریتی (حضور/مرخصی) ----------------
+
+ATTENDANCE_STATUS = ("present", "leave", "off")
+
+
+@router.get("/institute/attendance")
+async def get_attendance(
+    date_from: str = "",
+    date_to: str = "",
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """وضعیت حضور اپراتورها در بازه (پیش‌فرض: هفته جاری)."""
+    _require_institute_manager(user)
+    from app.models.institute import OperatorAttendance
+    from datetime import date as _date, timedelta as _td
+
+    today = datetime.now(timezone.utc).date()
+    # هفته جاری از شنبه (Iran week starts Saturday)
+    weekday = (today.weekday() + 1) % 7  # Saturday=0
+    start = today - _td(days=weekday)
+    end = start + _td(days=6)
+    try:
+        if date_from:
+            start = _date.fromisoformat(date_from)
+        if date_to:
+            end = _date.fromisoformat(date_to)
+    except ValueError:
+        raise HTTPException(400, "تاریخ نامعتبر است")
+
+    rows = (
+        (
+            await db.execute(
+                select(OperatorAttendance).where(
+                    OperatorAttendance.institute_id == user.institute_id,
+                    OperatorAttendance.day >= start,
+                    OperatorAttendance.day <= end,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "operatorId": r.operator_id,
+            "day": r.day.isoformat(),
+            "status": r.status,
+            "leaveFrom": r.leave_from,
+            "leaveTo": r.leave_to,
+            "note": r.note,
+        }
+        for r in rows
+    ]
+
+
+class AttendanceIn(BaseModel):
+    operatorId: int
+    day: str          # YYYY-MM-DD
+    status: str       # present | leave | off
+    note: str = ""
+    leaveFrom: str | None = None   # مرخصی ساعتی: از (مثلا "09")
+    leaveTo: str | None = None     # مرخصی ساعتی: تا (مثلا "12")
+
+
+@router.post("/institute/attendance")
+async def set_attendance(
+    body: AttendanceIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """ثبت/تغییر وضعیت یک روز از یک اپراتور (upsert).
+
+    leave = مرخصی → اپراتور آن روز در موسسه نیست و آزاد است کار شخصی بگیرد.
+    """
+    _require_institute_manager(user)
+    from app.models.institute import OperatorAttendance
+    from datetime import date as _date
+
+    if body.status not in ATTENDANCE_STATUS:
+        raise HTTPException(400, "وضعیت نامعتبر است")
+    member = await db.get(User, body.operatorId)
+    if member is None or member.institute_id != user.institute_id:
+        raise HTTPException(404, "عضو یافت نشد")
+    try:
+        day = _date.fromisoformat(body.day)
+    except ValueError:
+        raise HTTPException(400, "تاریخ نامعتبر است")
+
+    # مرخصی ساعتی: ساعت شروع/پایان اختیاری
+    leave_from = (body.leaveFrom or "").strip()[:5] or None
+    leave_to = (body.leaveTo or "").strip()[:5] or None
+    if leave_from and leave_to and leave_from >= leave_to:
+        raise HTTPException(400, "ساعت شروع مرخصی باید قبل از ساعت پایان باشد")
+
+    row = await db.scalar(
+        select(OperatorAttendance).where(
+            OperatorAttendance.operator_id == body.operatorId,
+            OperatorAttendance.day == day,
+        )
+    )
+    if row is None:
+        row = OperatorAttendance(
+            operator_id=body.operatorId,
+            institute_id=user.institute_id,
+            day=day,
+            status=body.status,
+            leave_from=leave_from if body.status == "leave" else None,
+            leave_to=leave_to if body.status == "leave" else None,
+            note=(body.note or "").strip()[:300],
+        )
+        db.add(row)
+    else:
+        row.status = body.status
+        row.leave_from = leave_from if body.status == "leave" else None
+        row.leave_to = leave_to if body.status == "leave" else None
+        row.note = (body.note or "").strip()[:300]
+    await db.commit()
+    return {"ok": True}

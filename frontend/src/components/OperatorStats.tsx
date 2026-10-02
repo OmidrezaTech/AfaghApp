@@ -5,12 +5,13 @@ import { api } from "@/lib/api";
 import { Empty, Spinner, Stars } from "@/components/ui";
 import { money } from "@/lib/types";
 import Icon, { type IconName } from "@/components/Icon";
+import TrendChart from "@/components/TrendChart";
 
 export interface OperatorStatsData {
   total: number;
   byStatus: Record<string, string | number>;
   byCategory: { name: string; total: number; completed: number; earned: number }[];
-  monthly: { month: string; count: number }[];
+  monthly: { month: string; count: number; earned?: number }[];
   avgRating: number;
   ratingCount: number;
 }
@@ -116,6 +117,15 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
         <Empty text="هنوز کاری انجام نداده است" />
       ) : (
         <>
+          {/* دید کلی: میله (تعداد) + خط (درآمد) */}
+          <TrendChart
+            points={stats.monthly.map((m) => ({
+              label: jalaliMonthLabel(m.month),
+              count: m.count,
+              earned: m.earned ?? 0,
+            }))}
+          />
+
           {/* مهارت‌ها: دسته‌بندی کارها */}
           {stats.byCategory.length > 0 && (
             <div className="card p-5">
@@ -155,31 +165,6 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
               </p>
             </div>
           )}
-
-          {/* روند ۶ ماه اخیر */}
-          <div className="card p-5">
-            <h3 className="mb-4 flex items-center gap-2 text-xs font-bold text-muted">
-              <Icon name="clock" size={14} className="text-brand" />
-              روند کاری ۶ ماه اخیر
-            </h3>
-            <div className="flex h-32 items-end justify-between gap-2 rounded-xl bg-panel2/50 p-3">
-              {stats.monthly.map((m, i) => (
-                <div key={m.month} className="flex flex-1 flex-col items-center justify-end gap-1.5">
-                  <span className={`text-[10px] font-black ${m.count ? "text-brand" : "text-transparent"}`}>
-                    {m.count.toLocaleString("fa-IR")}
-                  </span>
-                  <div
-                    className={`w-full max-w-9 rounded-t-lg transition-all ${
-                      m.count ? "bg-gradient-to-t from-brand/50 to-brand" : "bg-line/40"
-                    }`}
-                    style={{ height: `${Math.max(6, (m.count / maxMonth) * 90)}px` }}
-                    title={`${jalaliMonthLabel(m.month)}: ${m.count.toLocaleString("fa-IR")} کار`}
-                  />
-                  <span className="text-[9px] leading-3 text-muted">{jalaliMonthLabel(m.month)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
 
           {/* وضعیت کارها */}
           <div className="card p-4">

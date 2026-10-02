@@ -43,7 +43,6 @@ class OperatorSignup(BaseModel):
     nationalId: str
     address: str
     postalCode: str
-    instituteName: str = ""  # اگر خالی باشد اپراتور آزاد است
 
 
 def normalize_phone(phone: str) -> str:
@@ -125,13 +124,12 @@ async def register_operator(
     nationalId: str = Form(...),
     address: str = Form(...),
     postalCode: str = Form(...),
-    instituteName: str = Form(""),
     ownershipDoc: UploadFile = File(...),       # اجاره‌نامه یا سند مالکیت (اجباری)
     nationalCard: UploadFile = File(...),        # کارت ملی (اجباری)
     technicalDocs: list[UploadFile] = File(default=[]),  # مدارک فنی/سابقه (حداقل یکی، چندتایی)
     db: AsyncSession = Depends(get_db),
 ):
-    """ثبت‌نام اپراتور/موسسه با فرم و مدارک.
+    """ثبت‌نام اپراتور با فرم و مدارک (تاسیس موسسه فقط از پروفایل انجام می‌شود).
 
     otpToken: توکن دریافتی از verify-otp (ثبت‌نام روی همان شماره‌ای است که OTP گرفته).
     """
@@ -155,9 +153,8 @@ async def register_operator(
     if not address.strip():
         raise HTTPException(400, "آدرس الزامی است")
 
-    # نقش هدف
-    is_institute = bool(instituteName.strip())
-    new_role = UserRole.INSTITUTE_MANAGER if is_institute else UserRole.OPERATOR
+    # نقش همیشه اپراتور؛ تاسیس موسسه فقط از پروفایل انجام می‌شود
+    new_role = UserRole.OPERATOR
 
     if user.role != UserRole.CUSTOMER:
         raise HTTPException(400, "این شماره قبلاً با نقش دیگری ثبت شده است")
@@ -200,20 +197,11 @@ async def register_operator(
                 )
             )
 
-    # موسسه
-    if is_institute:
-        from app.models.user import Institute
-
-        inst = Institute(name=instituteName.strip(), manager_id=user.id, status=AccountStatus.PENDING)
-        db.add(inst)
-        await db.flush()
-        user.institute_id = inst.id
-
     await db.commit()
     await db.refresh(user)
 
     token = create_access_token(user)
-    logger.info("📝 ثبت‌نام %s  phone=%s  institute=%s", new_role.value, user.phone, bool(is_institute))
+    logger.info("📝 ثبت‌نام %s  phone=%s", new_role.value, user.phone)
     return {
         "token": token,
         "user": _user_dict(user),

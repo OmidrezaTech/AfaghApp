@@ -9,6 +9,7 @@ import OperatorStats from "@/components/OperatorStats";
 import { Alert, Spinner, Stars } from "@/components/ui";
 import Icon from "@/components/Icon";
 import JalaliDatePicker from "@/components/JalaliDatePicker";
+import { money } from "@/lib/types";
 import type { User } from "@/lib/types";
 
 interface InstituteInfo {
@@ -23,6 +24,17 @@ interface PendingInvite {
   id: number;
   code: string;
   instituteName: string | null;
+  managerName?: string | null;
+  managerPhone?: string | null;
+  payType?: string;
+  commissionPercent?: number | null;
+  fixedSalary?: number | null;
+  benefits?: string;
+  workingHours?: string;
+  legalTerms?: string;
+  durationMonths?: number | null;
+  trialDays?: number | null;
+  monthlyLeaveDays?: number | null;
 }
 
 export default function ProfilePage() {
@@ -325,18 +337,77 @@ export default function ProfilePage() {
                   <div className="space-y-2">
                     <div className="text-xs text-muted">دعوت‌نامه‌های در انتظار پاسخ شما:</div>
                     {invites.map((inv) => (
-                      <div key={inv.id} className="flex items-center justify-between rounded-xl border border-brand/40 bg-brand/5 p-3">
-                        <span className="text-sm">
-                          موسسه «{inv.instituteName}» به شما دعوت کرده است
-                        </span>
-                        <span className="flex gap-2">
-                          <button className="btn-primary !py-1.5 text-xs" onClick={() => respondInvite(inv.id, true)}>
-                            بله، می‌پیوندم
+                      <div key={inv.id} className="space-y-3 rounded-2xl border border-brand/40 bg-brand/5 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-black">
+                              پیشنهاد همکاری از موسسه «{inv.instituteName}»
+                            </div>
+                            {inv.managerName && (
+                              <div className="text-xs text-muted">
+                                مدیر: {inv.managerName} <span dir="ltr">({inv.managerPhone})</span>
+                              </div>
+                            )}
+                          </div>
+                          <span className="badge bg-brand/10 text-brand">در انتظار پاسخ شما</span>
+                        </div>
+
+                        {/* شرایط قرارداد */}
+                        <div className="grid gap-x-4 gap-y-1.5 rounded-xl bg-panel2 p-3 text-xs sm:grid-cols-2">
+                          <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                            <span className="text-muted">نوع همکاری</span>
+                            <span className="font-bold">
+                              {inv.payType === "commission"
+                                ? `کارمزد ${inv.commissionPercent ?? "—"}٪ از هر کار`
+                                : `حقوق ثابت ${inv.fixedSalary ? money(inv.fixedSalary) + " تومان" : "—"}`}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                            <span className="text-muted">ساعت کاری موسسه</span>
+                            <span className="font-bold">{inv.workingHours || "—"}</span>
+                          </div>
+                          {inv.durationMonths != null && (
+                            <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                              <span className="text-muted">مدت قرارداد</span>
+                              <span className="font-bold">{inv.durationMonths.toLocaleString("fa-IR")} ماه</span>
+                            </div>
+                          )}
+                          {inv.trialDays != null && (
+                            <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                              <span className="text-muted">دوره آزمایشی</span>
+                              <span className="font-bold">{inv.trialDays.toLocaleString("fa-IR")} روز</span>
+                            </div>
+                          )}
+                          {inv.monthlyLeaveDays != null && (
+                            <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                              <span className="text-muted">مرخصی ماهانه</span>
+                              <span className="font-bold">{inv.monthlyLeaveDays.toLocaleString("fa-IR")} روز</span>
+                            </div>
+                          )}
+                          {inv.benefits && (
+                            <div className="flex justify-between gap-2 border-b border-line/40 py-1">
+                              <span className="text-muted">مزایا</span>
+                              <span className="text-left font-bold">{inv.benefits}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {inv.legalTerms && (
+                          <details className="text-xs">
+                            <summary className="cursor-pointer text-muted hover:text-ink">مواد قانونی قرارداد (قانون کار)</summary>
+                            <p className="mt-2 whitespace-pre-wrap rounded-xl bg-panel2 p-3 leading-6 text-muted">{inv.legalTerms}</p>
+                          </details>
+                        )}
+
+                        <div className="flex gap-2">
+                          <button className="btn-primary flex-1 !py-2 text-xs" onClick={() => respondInvite(inv.id, true)}>
+                            <Icon name="check" size={14} />
+                            می‌پذیرم و قرارداد فعال می‌شود
                           </button>
-                          <button className="btn-ghost !py-1.5 text-xs" onClick={() => respondInvite(inv.id, false)}>
-                            خیر
+                          <button className="btn-ghost !py-2 text-xs" onClick={() => respondInvite(inv.id, false)}>
+                            رد پیشنهاد
                           </button>
-                        </span>
+                        </div>
                       </div>
                     ))}
                   </div>

@@ -36,7 +36,7 @@ const NAV: Record<Role, { href: string; label: string; icon: string }[]> = {
   institute_manager: [
     { href: "/institute", label: "خانه", icon: "home" },
     { href: "/operator", label: "دریافت کار", icon: "online" },
-    { href: "/institute/team", label: "تیم من", icon: "users" },
+    { href: "/institute/team", label: "مدیریت موسسه من", icon: "users" },
     { href: "/operator/jobs", label: "کارهای من", icon: "box" },
     { href: "/operator/wallet", label: "کیف پول", icon: "wallet" },
     { href: "/support-center", label: "پشتیبانی", icon: "headset" },
