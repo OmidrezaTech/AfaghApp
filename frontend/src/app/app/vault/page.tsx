@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Empty, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
+import VaultPicker from "@/components/VaultPicker";
 import { faDate } from "@/lib/types";
 
 interface VaultItem {
@@ -35,6 +36,8 @@ export default function VaultPage() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // بانک مدارک دو بخش است: متن‌های مهم و فایل‌های مهم
+  const [section, setSection] = useState<"texts" | "files">("texts");
 
   // فرم افزودن/ویرایش
   const [editing, setEditing] = useState<number | null>(null);
@@ -44,9 +47,6 @@ export default function VaultPage() {
 
   // ارسال به گفتگوی سفارش
   const [shareOpen, setShareOpen] = useState(false);
-  const [orders, setOrders] = useState<{ id: number; title: string }[]>([]);
-  const [orderId, setOrderId] = useState("");
-  const [picked, setPicked] = useState<number[]>([]);
 
   const load = useCallback(
     () =>
@@ -69,22 +69,36 @@ export default function VaultPage() {
   }, [load]);
 
   const all = useMemo(() => (groups ?? []).flatMap((g) => g.items), [groups]);
+  const texts = useMemo(() => all.filter((i) => i.kind === "info"), [all]);
+  const files = useMemo(() => all.filter((i) => i.kind === "file"), [all]);
 
   const shown = useMemo(() => {
-    let list = all;
+    let list = section === "files" ? files : texts;
     if (group) list = list.filter((i) => i.groupName === group);
     if (q.trim()) {
       const s = q.trim();
       list = list.filter((i) => i.label.includes(s) || i.value.includes(s));
     }
     return list;
-  }, [all, group, q]);
+  }, [section, texts, files, group, q]);
+
+  const groupsOfSection = useMemo(
+    () => Array.from(new Set((section === "files" ? files : texts).map((i) => i.groupName))),
+    [section, texts, files],
+  );
 
   const resetForm = () => {
     setEditing(null);
     setForm({ label: "", value: "", groupName: groups?.[0]?.name ?? "" });
     setFile(null);
     if (fileRef.current) fileRef.current.value = "";
+  };
+
+  /** تعویض بخش بانک مدارک — فرم پایین هم متناسب با بخش انتخابی عوض می‌شود */
+  const switchSection = (next: "texts" | "files") => {
+    setSection(next);
+    setGroup("");
+    if (next === "texts" && file) resetForm();
   };
 
   const save = async () => {
@@ -131,50 +145,15 @@ export default function VaultPage() {
 
   const startEdit = (it: VaultItem) => {
     if (it.kind === "file") return;
+    setSection("texts");
     setEditing(it.id);
     setForm({ label: it.label, value: it.value, groupName: it.groupName });
     setFile(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  /** باز کردن فرستادن به اپراتور */
-  const openShare = async () => {
-    setShareOpen(true);
-    setPicked([]);
-    try {
-      const list = await api.get<any[]>("/api/orders/mine");
-      setOrders(
-        (list ?? []).map((o) => ({
-          id: o.id,
-          title: `#${o.id} — ${o.serviceTypeName ?? o.title ?? "سفارش"}`,
-        }))
-      );
-    } catch {
-      setOrders([]);
-    }
-  };
-
-  const share = async () => {
-    if (!orderId || !picked.length) {
-      setErr("سفارش و حداقل یک قلم را انتخاب کنید");
-      return;
-    }
-    setBusy(true);
-    setErr("");
-    try {
-      const r = await api.post<{ sent: number }>("/api/vault/share", {
-        orderId: Number(orderId),
-        itemIds: picked,
-      });
-      setMsg(`${r.sent.toLocaleString("fa-IR")} قلم برای اپراتور ارسال شد`);
-      setShareOpen(false);
-      load();
-    } catch (e: any) {
-      setErr(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  /** باز کردن فرستادن به اپراتور (مودال بانک مدارک با انتخاب سفارش) */
+  const openShare = () => setShareOpen(true);
 
   return (
     <div className="space-y-5">
@@ -194,6 +173,31 @@ export default function VaultPage() {
         </button>
       </header>
 
+      {/* دو بخش بانک مدارک */}
+      <div className="card flex flex-wrap gap-2 p-3">
+        <button
+          onClick={() => switchSection("texts")}
+          className={`chip ${section === "texts" ? "chip-active" : ""}`}
+        >
+          <Icon name="tag" size={13} />
+          متن‌های مهم
+          <span className="opacity-60">{texts.length.toLocaleString("fa-IR")}</span>
+        </button>
+        <button
+          onClick={() => switchSection("files")}
+          className={`chip ${section === "files" ? "chip-active" : ""}`}
+        >
+          <Icon name="doc" size={13} />
+          فایل‌های مهم
+          <span className="opacity-60">{files.length.toLocaleString("fa-IR")}</span>
+        </button>
+        <p className="ms-auto self-center text-[10px] leading-5 text-muted">
+          {section === "texts"
+            ? "متن‌های ثابت شما (کد ملی، شماره‌حساب، ...) که با عنوان و مقدار نگه‌داری می‌شوند."
+            : "فایل‌های آپلودشده (تصویر کارت ملی، ...) که بدون آپلود دوباره فرستاده می‌شوند."}
+        </p>
+      </div>
+
       {msg && <Alert tone="success">{msg}</Alert>}
       {err && <Alert>{err}</Alert>}
 
@@ -209,24 +213,28 @@ export default function VaultPage() {
               />
               <input
                 className="input pr-9"
-                placeholder="جستجو در بانک مدارک…"
+                placeholder={section === "texts" ? "جستجو در متن‌های مهم…" : "جستجو در فایل‌های مهم…"}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
             </div>
-            {(groups?.length ?? 0) > 0 && (
+            {groupsOfSection.length > 1 && (
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => setGroup("")} className={`chip ${!group ? "chip-active" : ""}`}>
-                  همه ({all.length.toLocaleString("fa-IR")})
+                  همه ({(section === "files" ? files : texts).length.toLocaleString("fa-IR")})
                 </button>
-                {groups!.map((g) => (
+                {groupsOfSection.map((g) => (
                   <button
-                    key={g.name}
-                    onClick={() => setGroup(group === g.name ? "" : g.name)}
-                    className={`chip ${group === g.name ? "chip-active" : ""}`}
+                    key={g}
+                    onClick={() => setGroup(group === g ? "" : g)}
+                    className={`chip ${group === g ? "chip-active" : ""}`}
                   >
-                    {g.name}
-                    <span className="opacity-60">{g.count.toLocaleString("fa-IR")}</span>
+                    {g}
+                    <span className="opacity-60">
+                      {(section === "files" ? files : texts)
+                        .filter((i) => i.groupName === g)
+                        .length.toLocaleString("fa-IR")}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -236,7 +244,13 @@ export default function VaultPage() {
           {groups === null ? (
             <Spinner />
           ) : shown.length === 0 ? (
-            <Empty text="هنوز چیزی در بانک مدارک ثبت نشده است" />
+            <Empty
+              text={
+                section === "texts"
+                  ? "هنوز متن مهمی ثبت نکرده‌اید — از فرم کنار صفحه اولین قلم را بنویسید"
+                  : "هنوز فایلی آپلود نکرده‌اید — از فرم کنار صفحه مدرک اضافه کنید"
+              }
+            />
           ) : (
             <div className="space-y-4">
               {Array.from(new Set(shown.map((i) => i.groupName))).map((gname) => (
@@ -302,8 +316,12 @@ export default function VaultPage() {
         <aside className="lg:sticky lg:top-4 lg:self-start">
           <div className="card space-y-3 p-4">
             <h2 className="flex items-center gap-2 text-xs font-black">
-              <Icon name={editing ? "pencil" : "plus"} size={15} className="text-accent" />
-              {editing ? "ویرایش قلم" : "افزودن به بانک مدارک"}
+              <Icon name={editing ? "pencil" : section === "files" ? "doc" : "tag"} size={15} className="text-accent" />
+              {editing
+                ? "ویرایش قلم"
+                : section === "files"
+                  ? "افزودن فایل مهم"
+                  : "افزودن متن مهم"}
             </h2>
 
             <div>
@@ -329,56 +347,62 @@ export default function VaultPage() {
               <label className="label">عنوان</label>
               <input
                 className="input"
-                placeholder="مثلا: کد ملی"
+                placeholder={section === "files" ? "مثلا: تصویر کارت ملی" : "مثلا: کد ملی"}
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
               />
             </div>
 
-            <div>
-              <label className="label">مقدار</label>
-              <textarea
-                className="input min-h-[80px]"
-                placeholder="مثلا: ۰۰۱۲۳۴۵۶۷۸"
-                value={form.value}
-                onChange={(e) => setForm({ ...form, value: e.target.value })}
-              />
-            </div>
-
-            <div className="divider" />
-
-            <div>
-              <label className="label">یا بارگذاری فایل مدرک</label>
-              <input
-                ref={fileRef}
-                type="file"
-                className="input py-2 text-[12px]"
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null);
-                  if (e.target.files?.[0]) setForm({ ...form, label: form.label || e.target.files[0].name });
-                }}
-              />
-              {file && (
-                <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
-                  <Icon name="doc" size={13} />
-                  <span className="truncate">{file.name}</span>
-                  <button
-                    className="text-danger"
-                    onClick={() => {
-                      setFile(null);
-                      if (fileRef.current) fileRef.current.value = "";
-                    }}
-                  >
-                    حذف
-                  </button>
-                </div>
-              )}
-            </div>
+            {/* در بخش فایل‌ها فقط آپلود؛ در بخش متن‌ها فقط مقدار */}
+            {section === "files" ? (
+              <div>
+                <label className="label">فایل مدرک</label>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  className="input py-2 text-[12px]"
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0] ?? null);
+                    if (e.target.files?.[0]) setForm({ ...form, label: form.label || e.target.files[0].name });
+                  }}
+                />
+                {file && (
+                  <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
+                    <Icon name="doc" size={13} />
+                    <span className="truncate">{file.name}</span>
+                    <button
+                      className="text-danger"
+                      onClick={() => {
+                        setFile(null);
+                        if (fileRef.current) fileRef.current.value = "";
+                      }}
+                    >
+                      حذف
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label className="label">مقدار</label>
+                <textarea
+                  className="input min-h-[80px]"
+                  placeholder="مثلا: ۰۰۱۲۳۴۵۶۷۸"
+                  value={form.value}
+                  onChange={(e) => setForm({ ...form, value: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="flex gap-2">
               <button
                 className="btn-primary flex-1"
-                disabled={busy || (!file && form.label.trim().length < 2)}
+                disabled={
+                  busy ||
+                  (section === "files"
+                    ? !file || form.label.trim().length < 2
+                    : form.label.trim().length < 2)
+                }
                 onClick={save}
               >
                 <Icon name="check" size={15} />
@@ -398,80 +422,16 @@ export default function VaultPage() {
       </div>
 
       {/* ================= فرستادن به اپراتور ================= */}
-      {shareOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 backdrop-blur-sm sm:items-center">
-          <div className="card max-h-[85vh] w-full max-w-lg overflow-y-auto p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-black">
-                <Icon name="send" size={16} className="text-accent" />
-                فرستادن به اپراتور
-              </h2>
-              <button className="btn-ghost btn-icon" onClick={() => setShareOpen(false)}>
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="label">سفارش مقصد</label>
-                {orders.length === 0 ? (
-                  <p className="text-[11px] text-muted">هنوز سفارشی ندارید؛ اول یک سفارش ثبت کنید.</p>
-                ) : (
-                  <select className="input" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-                    <option value="">— انتخاب سفارش —</option>
-                    {orders.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div>
-                <span className="label">قلم‌هایی که ارسال می‌شوند</span>
-                <div className="nav-scroll max-h-56 space-y-1 rounded-xl border border-line p-2">
-                  {all.length === 0 && <p className="p-2 text-[11px] text-muted">بانک مدارک خالی است</p>}
-                  {all.map((it) => (
-                    <label
-                      key={it.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[12px] hover:bg-ink/[0.04]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={picked.includes(it.id)}
-                        onChange={(e) =>
-                          setPicked((p) => (e.target.checked ? [...p, it.id] : p.filter((x) => x !== it.id)))
-                        }
-                      />
-                      <Icon
-                        name={it.kind === "file" ? "doc" : "tag"}
-                        size={14}
-                        className="shrink-0 text-muted"
-                      />
-                      <span className="truncate font-bold">{it.label}</span>
-                      <span className="mr-auto shrink-0 text-[10px] text-muted">{it.groupName}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  className="btn-primary flex-1"
-                  disabled={busy || !orderId || !picked.length}
-                  onClick={share}
-                >
-                  ارسال {picked.length ? `(${picked.length.toLocaleString("fa-IR")} قلم)` : ""}
-                </button>
-                <button className="btn-ghost" onClick={() => setShareOpen(false)}>
-                  انصراف
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <VaultPicker
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        onSent={(messages) => {
+          setMsg(
+            `${messages.length.toLocaleString("fa-IR")} قلم با عنوان و مشخصات برای طرف سفارش ارسال شد`,
+          );
+          load();
+        }}
+      />
     </div>
   );
 }

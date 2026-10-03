@@ -57,6 +57,9 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
     ("service_items", "description", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     ("conversations", "is_closed", "BOOLEAN DEFAULT FALSE NOT NULL", "BOOLEAN DEFAULT 0 NOT NULL"),
     ("messages", "file_name", "VARCHAR(255)", "VARCHAR(255)"),
+    # عنوان و منبع پیام (برای ارسال قلم‌های بانک مدارک)
+    ("messages", "title", "VARCHAR(160)", "VARCHAR(160)"),
+    ("messages", "meta", "VARCHAR(160)", "VARCHAR(160)"),
     ("invoices", "operator_amount", "BIGINT DEFAULT 0", "BIGINT DEFAULT 0"),
     ("invoices", "note", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     ("invoice_items", "note", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),

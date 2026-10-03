@@ -70,7 +70,7 @@ class Complaint(Base, TimestampMixin):
     resolved_by: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    # دفاعیه طرف مقابل (اپراتور یا موسسه) — فقط یکی، هر بار قابل ویرایش
+    # دفاعیه طرف مقابل (اپراتور یا موسسه) — فقط یک‌بار ثبت می‌شود و پس از آن قفل است
     defense_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     defense_by: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

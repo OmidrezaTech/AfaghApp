@@ -6,6 +6,7 @@ import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
 import { faDate, type ChatMessage } from "@/lib/types";
 import Icon from "@/components/Icon";
+import VaultPicker from "@/components/VaultPicker";
 
 export default function ChatBox({
   orderId,
@@ -21,7 +22,14 @@ export default function ChatBox({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [vaultOpen, setVaultOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const push = (list: ChatMessage[]) =>
+    setMessages((prev) => {
+      const known = new Set(prev.map((m) => m.id));
+      return [...prev, ...list.filter((m) => !known.has(m.id))];
+    });
 
   useEffect(() => {
     api.get<ChatMessage[]>(`/api/orders/${orderId}/chat`).then(setMessages).catch(() => {});
@@ -54,7 +62,7 @@ export default function ChatBox({
       const form = new FormData();
       form.append("body", text);
       const msg = await api.postForm<ChatMessage>(`/api/orders/${orderId}/chat`, form);
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      push([msg]);
       setText("");
     } catch (e: any) {
       setError(e.message);
@@ -71,7 +79,7 @@ export default function ChatBox({
       const form = new FormData();
       form.append("file", f);
       const msg = await api.postForm<ChatMessage>(`/api/orders/${orderId}/chat`, form);
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      push([msg]);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -125,6 +133,17 @@ export default function ChatBox({
                 {!mine && m.kind !== "system" && (
                   <div className="mb-1 text-[11px] text-muted">کاربر #{m.senderId}</div>
                 )}
+                {m.title && (
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13px] font-black">{m.title}</span>
+                    {m.meta && (
+                      <span className="badge bg-accent/10 text-accent">
+                        <Icon name="archive" size={11} />
+                        {m.meta}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
                 {m.fileUrl && (
                   <a
@@ -147,9 +166,12 @@ export default function ChatBox({
       {!isStaff && (
         <div className="border-t border-line p-3">
           {error && <div className="mb-2 text-xs text-danger">{error}</div>}
-          <div className="flex items-center gap-2">
-            <label className="btn-ghost cursor-pointer !px-3" title="ارسال فوری فایل">
-              <Icon name="clip" size={17} />
+
+          {/* نوار سنجاق: آپلود فایل تازه یا برداشتن قلم آماده از بانک مدارک */}
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <label className="btn-ghost cursor-pointer !px-3" title="ارسال فایل تازه">
+              <Icon name="clip" size={16} />
+              <span className="text-[12px]">فایل تازه</span>
               <input
                 type="file"
                 className="hidden"
@@ -160,6 +182,20 @@ export default function ChatBox({
                 }}
               />
             </label>
+            <button
+              className="btn-accent"
+              onClick={() => setVaultOpen(true)}
+              title="ارسال اطلاعات و مدارک ذخیره‌شده، بدون آپلود دوباره"
+            >
+              <Icon name="archive" size={16} />
+              <span className="text-[12px]">از بانک مدارک</span>
+            </button>
+            <span className="text-[10px] leading-5 text-muted">
+              اطلاعات تکراری را از بانک مدارک بفرستید — بدون تایپ یا آپلود دوباره.
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
             <input
               className="input flex-1"
               placeholder="پیام خود را بنویسید..."
@@ -174,6 +210,13 @@ export default function ChatBox({
           {sending && <div className="mt-2 text-xs text-muted">در حال ارسال...</div>}
         </div>
       )}
+
+      <VaultPicker
+        open={vaultOpen}
+        orderId={orderId}
+        onClose={() => setVaultOpen(false)}
+        onSent={(list) => push(list as ChatMessage[])}
+      />
     </div>
   );
 }

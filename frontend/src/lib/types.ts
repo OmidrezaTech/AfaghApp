@@ -104,6 +104,10 @@ export interface ChatMessage {
   conversationId: number;
   senderId: number;
   body: string;
+  /** عنوان پیام (مثلاً برچسب قلم بانک مدارک) */
+  title: string | null;
+  /** منبع/دسته پیام (مثلاً «بانک مدارک · اطلاعات هویتی») */
+  meta: string | null;
   fileUrl: string | null;
   fileName: string | null;
   kind: string;

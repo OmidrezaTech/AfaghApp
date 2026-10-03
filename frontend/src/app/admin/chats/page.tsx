@@ -33,6 +33,8 @@ interface AdminMessage {
   senderName: string | null;
   senderRole: string | null;
   body: string;
+  title: string | null;
+  meta: string | null;
   fileUrl: string | null;
   fileName: string | null;
   kind: string;
@@ -260,6 +262,17 @@ export default function AdminChatsPage() {
                       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${bubbleClass}`}>
                         {!isSystem && (
                           <span className="mb-0.5 block text-[10px] font-bold opacity-70">{sideLabel}</span>
+                        )}
+                        {m.title && (
+                          <span className="mb-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[13px] font-black">{m.title}</span>
+                            {m.meta && (
+                              <span className="badge bg-accent/10 text-accent">
+                                <Icon name="archive" size={11} />
+                                {m.meta}
+                              </span>
+                            )}
+                          </span>
                         )}
                         {m.body && <p className="whitespace-pre-wrap leading-6">{m.body}</p>}
                         {m.fileUrl && (

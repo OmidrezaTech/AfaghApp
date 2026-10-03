@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user
@@ -139,6 +139,9 @@ def _can_defend(user: User, complaint: Complaint, order: Order | None, member_id
     """
     if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED):
         return False
+    # دفاعیه فقط یک‌بار ثبت می‌شود؛ بعد از آن مرحلهٔ دفاع این پرونده بسته می‌شود
+    if complaint.defense_text:
+        return False
     # شاکی دفاعیه نمی‌نویسد
     if complaint.filed_by == user.id:
         return False
@@ -206,6 +209,7 @@ async def list_my_complaints(
                 "defenseById": c.defense_by,
                 "defenseByName": defender.full_name if defender else None,
                 "defenseAt": c.defense_at.isoformat() if c.defense_at else None,
+                "defenseLocked": bool(c.defense_text),
                 "verdict": dispute.verdict if dispute else None,
                 "outcome": dispute.outcome if dispute else None,
                 "outcomeFa": OUTCOME_FA.get(dispute.outcome) if dispute and dispute.outcome else None,
@@ -228,7 +232,7 @@ async def submit_defense(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """دفاعیه اپراتور یا موسسه در برابر شکایت (قابل ویرایش تا قبل از رأی)."""
+    """دفاعیه طرف مقابل در برابر شکایت — فقط یک‌بار؛ پس از ثبت، پرونده بسته می‌شود."""
     text = (body.text or "").strip()
     if len(text) < 10:
         raise HTTPException(400, "متن دفاعیه را کامل بنویسید (حداقل ۱۰ کاراکتر)")
@@ -236,6 +240,9 @@ async def submit_defense(
     complaint = await db.get(Complaint, complaint_id)
     if complaint is None:
         raise HTTPException(404, "شکایت یافت نشد")
+    if complaint.defense_text:
+        raise HTTPException(400, "دفاعیه این پرونده قبلاً ثبت شده و امکان ثبت یا ویرایش دوباره نیست")
+
     order = await db.get(Order, complaint.order_id)
 
     member_ids: set[int] = set()
@@ -248,11 +255,21 @@ async def submit_defense(
     if not _can_defend(user, complaint, order, member_ids):
         raise HTTPException(403, "شما امکان ثبت دفاعیه در این پرونده را ندارید")
 
-    complaint.defense_text = text
-    complaint.defense_by = user.id
     from datetime import datetime, timezone
 
-    complaint.defense_at = datetime.now(timezone.utc)
+    # ثبت شرطی: اگر هم‌زمان کسی دفاعیه را ثبت کرده باشد، این درخواست نادیده گرفته می‌شود
+    result = await db.execute(
+        update(Complaint)
+        .where(Complaint.id == complaint_id, Complaint.defense_text.is_(None))
+        .values(
+            defense_text=text,
+            defense_by=user.id,
+            defense_at=datetime.now(timezone.utc),
+        )
+    )
+    if not result.rowcount:
+        await db.rollback()
+        raise HTTPException(400, "دفاعیه این پرونده قبلاً ثبت شده و امکان ثبت یا ویرایش دوباره نیست")
     await db.commit()
 
     # اطلاع به تیم داوری و شاکی که دفاعیه ثبت شد

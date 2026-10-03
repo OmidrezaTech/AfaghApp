@@ -39,6 +39,10 @@ class Message(Base, TimestampMixin):
     )
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     body: Mapped[str] = mapped_column(Text, default="")
+    # عنوان پیام (مثلاً برچسب قلم بانک مدارک) که بالای متن نمایش داده می‌شود
+    title: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    # توضیح کوتاه منبع/دسته (مثلاً «بانک مدارک · اطلاعات هویتی»)
+    meta: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
     file_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="text")  # text|file|system

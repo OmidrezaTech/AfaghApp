@@ -25,6 +25,7 @@ export interface ComplaintRow {
   defenseText: string | null;
   defenseByName: string | null;
   defenseAt: string | null;
+  defenseLocked: boolean;
   verdict: string | null;
   outcome: string | null;
   outcomeFa: string | null;
@@ -66,6 +67,13 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
   };
   useEffect(load, []);
 
+  // ثبت دفاعیه توسط طرف مقابل → پرونده از نظر دفاع بسته می‌شود و فرم باید حذف شود
+  useEffect(() => {
+    const onDefense = () => load();
+    window.addEventListener("afagh:complaint:defense", onDefense);
+    return () => window.removeEventListener("afagh:complaint:defense", onDefense);
+  }, []);
+
   const counts = useMemo(() => {
     const open = rows?.filter((r) => r.status === "open" || r.status === "under_review").length ?? 0;
     return { open, total: rows?.length ?? 0 };
@@ -106,7 +114,7 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
       </div>
 
       <Alert tone="info">
-        هر شکایت پس از ثبت به پشتیبانی ارجاع می‌شود. طرف مقابل می‌تواند دفاعیه ثبت کند و رأی نهایی به همه طرفین اطلاع داده می‌شود.
+        هر شکایت پس از ثبت به پشتیبانی ارجاع می‌شود. طرف مقابل فقط یک‌بار می‌تواند دفاعیه ثبت کند و پس از ثبت، امکان ویرایش یا ثبت دوباره بسته می‌شود. رأی نهایی به همه طرفین اطلاع داده می‌شود.
       </Alert>
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -161,8 +169,9 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
 
               {c.defenseText && (
                 <div className="rounded-xl border border-brand/30 bg-accent/5 p-3">
-                  <div className="mb-1 text-[11px] font-bold text-accent">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-accent">
                     دفاعیه {c.defenseByName} · {faDate(c.defenseAt)}
+                    <span className="badge bg-line/60 text-muted">نهایی · قابل ویرایش نیست</span>
                   </div>
                   <p className="whitespace-pre-wrap text-sm leading-7">{c.defenseText}</p>
                 </div>
@@ -178,15 +187,13 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
                 </div>
               )}
 
-              {c.canDefend && !c.outcome && (
+              {c.canDefend && !c.defenseText && !c.outcome && (
                 <div className="space-y-2 rounded-xl border border-line p-3">
-                  <div className="text-[11px] font-bold">
-                    {c.defenseText ? "ویرایش دفاعیه شما" : "ثبت دفاعیه"}
-                  </div>
+                  <div className="text-[11px] font-bold">ثبت دفاعیه (فقط یک‌بار)</div>
                   <textarea
                     className="input min-h-[90px]"
                     placeholder="توضیح دهید کار چگونه انجام شده و چرا شکایت را وارد نمی‌دانید..."
-                    value={draft[c.id] ?? c.defenseText ?? ""}
+                    value={draft[c.id] ?? ""}
                     onChange={(e) => setDraft((d) => ({ ...d, [c.id]: e.target.value }))}
                   />
                   <button

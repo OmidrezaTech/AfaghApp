@@ -41,6 +41,12 @@ def _item_dict(it: VaultItem) -> dict:
     }
 
 
+def _counts(items: list[VaultItem]) -> dict:
+    """شمار دو بخش بانک مدارک: متن‌های مهم و فایل‌های مهم."""
+    texts = sum(1 for it in items if it.kind == "info")
+    return {"texts": texts, "files": len(items) - texts}
+
+
 def _grouped(items: list[VaultItem]) -> list[dict]:
     """فهرست گروه‌بندی‌شده برای نمایش (ترتیب گروه‌ها: پرکاربردترین اول)."""
     groups: dict[str, list[VaultItem]] = {}
@@ -82,7 +88,11 @@ async def list_vault(user: User = Depends(get_current_user), db: AsyncSession = 
         .scalars()
         .all()
     )
-    return {"items": [_item_dict(r) for r in rows], "groups": _grouped(list(rows))}
+    return {
+        "items": [_item_dict(r) for r in rows],
+        "groups": _grouped(list(rows)),
+        "counts": _counts(list(rows)),
+    }
 
 
 @router.post("/api/vault")
@@ -173,7 +183,40 @@ async def delete_item(
 
 class ShareIn(BaseModel):
     orderId: int
-    itemIds: list[int]
+    itemIds: list[int] = []
+    # قلم‌های تازه: همان لحظه در بانک مدارک ذخیره و ارسال می‌شوند (بدون نیاز به آپلود)
+    newItems: list[VaultItemIn] = []
+
+
+def _vault_message(conv: Conversation, user: User, it: VaultItem) -> Message:
+    """پیام حاوی یک قلم بانک مدارک — عنوان، گروه و مقدار همه با هم می‌رود."""
+    group = (it.group_name or DEFAULT_GROUP).strip() or DEFAULT_GROUP
+    return Message(
+        conversation_id=conv.id,
+        sender_id=user.id,
+        # عنوان و گروه جدا از متن تا حباب پیام ساختارمند باشد
+        title=(it.label or "").strip()[:160] or None,
+        meta=f"بانک مدارک · {group}",
+        body=(it.value or "").strip()[:2000],
+        file_url=it.file_url,
+        file_name=it.file_name,
+        kind="file" if it.file_url else "text",
+    )
+
+
+def _message_dict(m: Message) -> dict:
+    return {
+        "id": m.id,
+        "conversationId": m.conversation_id,
+        "senderId": m.sender_id,
+        "body": m.body,
+        "title": m.title,
+        "meta": m.meta,
+        "fileUrl": m.file_url,
+        "fileName": m.file_name,
+        "kind": m.kind,
+        "createdAt": m.created_at.isoformat() if m.created_at else None,
+    }
 
 
 @router.post("/api/vault/share")
@@ -182,7 +225,10 @@ async def share_to_chat(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """فرستادن قلم‌های بانک مدارک به گفتگوی سفارش — بدون تایپ دوباره."""
+    """فرستادن قلم‌های بانک مدارک به گفتگوی سفارش — بدون تایپ دوباره.
+
+    هم قلم‌های موجود و هم قلم‌های تازه (که همین‌جا ساخته می‌شوند) با عنوان و گروه ارسال می‌شوند.
+    """
     order = await db.get(Order, body.orderId)
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
@@ -190,19 +236,36 @@ async def share_to_chat(
         raise HTTPException(403, "فقط طرفین سفارش دسترسی دارند")
 
     ids = [i for i in dict.fromkeys(body.itemIds)][:20]
-    if not ids:
-        raise HTTPException(400, "قلمی انتخاب نشده است")
-    rows = (
-        (
-            await db.execute(
-                select(VaultItem).where(VaultItem.user_id == user.id, VaultItem.id.in_(ids))
+    rows: list[VaultItem] = []
+    if ids:
+        rows = list(
+            (
+                await db.execute(
+                    select(VaultItem).where(VaultItem.user_id == user.id, VaultItem.id.in_(ids))
+                )
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
+
+    # قلم‌های تازه: اول در بانک مدارک ذخیره می‌شوند، بعد همان لحظه ارسال
+    for new in body.newItems[:10]:
+        label = (new.label or "").strip()[:120]
+        if len(label) < 2:
+            continue
+        it = VaultItem(
+            user_id=user.id,
+            label=label,
+            value=(new.value or "").strip()[:2000],
+            group_name=(new.groupName or DEFAULT_GROUP).strip()[:60] or DEFAULT_GROUP,
+        )
+        db.add(it)
+        await db.flush()
+        await db.refresh(it)
+        rows.append(it)
+
     if not rows:
-        raise HTTPException(404, "قلمی یافت نشد")
+        raise HTTPException(400, "قلمی انتخاب نشده است")
 
     conv = await db.scalar(select(Conversation).where(Conversation.order_id == body.orderId))
     if conv is None:
@@ -211,41 +274,26 @@ async def share_to_chat(
         raise HTTPException(403, "ارسال فقط از طرفین گفتگو")
 
     sent = []
-    for it in rows:
-        # پیام: برای فایل، فایل همان فایل بانک است؛ برای فیلد، متن «عنوان: مقدار»
-        body_text = it.value if it.file_url else f"{it.label}: {it.value}"
-        msg = Message(
-            conversation_id=conv.id,
-            sender_id=user.id,
-            body=body_text.strip()[:2000],
-            file_url=it.file_url,
-            file_name=it.file_name,
-            kind="file" if it.file_url else "text",
-        )
+    # دیکشنری قلم‌ها همین حالا و پیش از هر flush بعدی ساخته می‌شود؛ چون پس از flush
+    # صفت‌های ORM ممکن است expire شوند و خواندنشان نیاز به IO در بیرون از حلقه دارد.
+    item_dicts = [_item_dict(r) for r in rows]
+    for it, meta in zip(rows, item_dicts):
+        msg = _vault_message(conv, user, it)
         db.add(msg)
         it.is_shared = True
+        meta["isShared"] = True
         await db.flush()
         await db.refresh(msg)
-        sent.append(
-            {
-                "message": {
-                    "id": msg.id,
-                    "conversationId": conv.id,
-                    "senderId": user.id,
-                    "body": msg.body,
-                    "fileUrl": msg.file_url,
-                    "fileName": msg.file_name,
-                    "kind": msg.kind,
-                    "createdAt": msg.created_at.isoformat() if msg.created_at else None,
-                },
-                "label": it.label,
-            }
-        )
+        sent.append(_message_dict(msg))
 
     await db.commit()
-    for s in sent:
-        await notify.emit_message_new(body.orderId, s["message"])
-    return {"sent": len(sent)}
+    for data in sent:
+        await notify.emit_message_new(body.orderId, data)
+    return {
+        "sent": len(sent),
+        "messages": sent,
+        "items": item_dicts,
+    }
 
 
 # ----------------------------- مالک -----------------------------
@@ -281,4 +329,5 @@ async def admin_user_vault(
         },
         "items": [_item_dict(r) for r in rows],
         "groups": _grouped(list(rows)),
+        "counts": _counts(list(rows)),
     }

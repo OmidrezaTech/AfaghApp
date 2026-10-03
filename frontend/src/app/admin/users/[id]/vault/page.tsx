@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Empty, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -29,12 +29,15 @@ interface Payload {
   user: { id: number; fullName: string; phone: string; role: string };
   items: VaultItem[];
   groups: Group[];
+  counts?: { texts: number; files: number };
 }
 
 /** مالک: مشاهده بانک مدارک مشتری — فقط خواندنی، برای پشتیبانی و داوری */
 export default function AdminUserVaultPage({ params }: { params: { id: string } }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
+  // بانک مدارک دو بخش است: متن‌های مهم و فایل‌های مهم
+  const [section, setSection] = useState<"texts" | "files">("texts");
 
   useEffect(() => {
     api
@@ -42,6 +45,24 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
       .then(setData)
       .catch((e) => setError(e.message));
   }, [params.id]);
+
+  // فقط گروه‌های بخش انتخاب‌شده
+  const groups = useMemo(() => {
+    const list = data?.groups ?? [];
+    const want = section === "files" ? "file" : "info";
+    const counts = new Map<string, number>();
+    (data?.items ?? []).forEach((i) => {
+      if (i.kind !== want) return;
+      counts.set(i.groupName, (counts.get(i.groupName) ?? 0) + 1);
+    });
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({
+        name,
+        count,
+        items: list.flatMap((g) => (g.name === name ? g.items.filter((i) => i.kind === want) : [])),
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fa"));
+  }, [data, section]);
 
   return (
     <div className="space-y-5">
@@ -69,6 +90,30 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
         )}
       </header>
 
+      {/* دو بخش بانک مدارک */}
+      <div className="card flex flex-wrap gap-2 p-3">
+        <button
+          onClick={() => setSection("texts")}
+          className={`chip ${section === "texts" ? "chip-active" : ""}`}
+        >
+          <Icon name="tag" size={13} />
+          متن‌های مهم
+          <span className="opacity-60">
+            {(data?.counts?.texts ?? data?.items.filter((i) => i.kind === "info").length ?? 0).toLocaleString("fa-IR")}
+          </span>
+        </button>
+        <button
+          onClick={() => setSection("files")}
+          className={`chip ${section === "files" ? "chip-active" : ""}`}
+        >
+          <Icon name="doc" size={13} />
+          فایل‌های مهم
+          <span className="opacity-60">
+            {(data?.counts?.files ?? data?.items.filter((i) => i.kind === "file").length ?? 0).toLocaleString("fa-IR")}
+          </span>
+        </button>
+      </div>
+
       <Alert tone="info">
         این اطلاعات فقط برای پشتیبانی، رسیدگی به شکایت و بررسی‌های مالی قابل مشاهده است — دست‌نخورده باقی
         می‌ماند و قابل ویرایش نیست.
@@ -78,11 +123,17 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
 
       {data === null ? (
         <Spinner />
-      ) : data.items.length === 0 ? (
-        <Empty text="این کاربر چیزی در بانک مدارک ثبت نکرده است" />
+      ) : groups.length === 0 ? (
+        <Empty
+          text={
+            section === "texts"
+              ? "این کاربر هیچ متن مهمی ثبت نکرده است"
+              : "این کاربر هیچ فایلی در بانک مدارک ثبت نکرده است"
+          }
+        />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          {data.groups.map((g) => (
+          {groups.map((g) => (
             <section key={g.name} className="card overflow-hidden p-0">
               <header className="flex items-center justify-between border-b border-line bg-panel2 px-4 py-3">
                 <span className="text-xs font-black">{g.name}</span>

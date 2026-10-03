@@ -97,8 +97,9 @@ export default function ComplaintsPage() {
                 {/* دفاعیه طرف مقابل — برای داوری لازم است */}
                 {c.defenseText && (
                   <div className="rounded-xl border border-accent/30 bg-accent/5 p-3">
-                    <div className="mb-1 text-[11px] font-bold text-accent">
+                    <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-accent">
                       دفاعیه {c.defenseByName} · {faDate(c.defenseAt)}
+                      <span className="badge bg-line/60 text-muted">نهایی · یک‌بار ثبت شده</span>
                     </div>
                     <p className="whitespace-pre-wrap text-sm leading-7">{c.defenseText}</p>
                   </div>
