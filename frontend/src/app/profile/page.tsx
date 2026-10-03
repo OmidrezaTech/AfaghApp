@@ -240,7 +240,7 @@ export default function ProfilePage() {
         <div className="card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold">مشخصات شخصی</h2>
-            <button className="text-sm text-brand" onClick={() => setEditing(!editing)}>
+            <button className="text-sm text-accent" onClick={() => setEditing(!editing)}>
               {editing ? "انصراف" : "ویرایش"}
             </button>
           </div>
@@ -337,7 +337,7 @@ export default function ProfilePage() {
                   <div className="space-y-2">
                     <div className="text-xs text-muted">دعوت‌نامه‌های در انتظار پاسخ شما:</div>
                     {invites.map((inv) => (
-                      <div key={inv.id} className="space-y-3 rounded-2xl border border-brand/40 bg-brand/5 p-4">
+                      <div key={inv.id} className="space-y-3 rounded-2xl border border-brand/40 bg-accent/5 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <div className="text-sm font-black">
@@ -349,7 +349,7 @@ export default function ProfilePage() {
                               </div>
                             )}
                           </div>
-                          <span className="badge bg-brand/10 text-brand">در انتظار پاسخ شما</span>
+                          <span className="badge bg-accent/10 text-accent">در انتظار پاسخ شما</span>
                         </div>
 
                         {/* شرایط قرارداد */}
@@ -441,7 +441,7 @@ export default function ProfilePage() {
                   </button>
                 ) : (
                   <div className="space-y-3 rounded-xl border border-line p-4">
-                    <div className="text-xs font-bold text-brand">فرم تاسیس موسسه — همه فیلدها و مدارک اجباری است</div>
+                    <div className="text-xs font-bold text-accent">فرم تاسیس موسسه — همه فیلدها و مدارک اجباری است</div>
                     <div>
                       <label className="label">نام موسسه *</label>
                       <input className="input" value={instName} onChange={(e) => setInstName(e.target.value)} />
@@ -490,7 +490,7 @@ export default function ProfilePage() {
                           {owners.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {owners.map((o) => (
-                                <span key={o} className="badge bg-brand/10 text-brand">
+                                <span key={o} className="badge bg-accent/10 text-accent">
                                   {o}
                                   <button className="text-danger" onClick={() => setOwners((p) => p.filter((x) => x !== o))}>
                                     <Icon name="x" size={11} />
@@ -576,7 +576,7 @@ export default function ProfilePage() {
         {isOperator && (
           <div className="card space-y-4 p-5">
             <h2 className="flex items-center gap-2 text-sm font-bold">
-              <Icon name="dashboard" size={16} className="text-brand" />
+              <Icon name="dashboard" size={16} className="text-accent" />
               نمودار عملکرد من
             </h2>
             <OperatorStats endpoint="/api/users/me/stats" />
@@ -641,7 +641,7 @@ function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr
 
 function RoleBadge({ role }: { role: string }) {
   const map: Record<string, { label: string; cls: string }> = {
-    customer: { label: "مشتری", cls: "bg-brand/10 text-brand" },
+    customer: { label: "مشتری", cls: "bg-accent/10 text-accent" },
     operator: { label: "اپراتور", cls: "bg-success/10 text-success" },
     institute_manager: { label: "مدیر موسسه", cls: "bg-success/10 text-success" },
     support: { label: "پشتیبان", cls: "bg-warn/10 text-warn" },

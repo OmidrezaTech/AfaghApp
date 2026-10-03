@@ -105,7 +105,7 @@ export default function OperatorHome() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="card p-4 text-center">
-            <div className="flex justify-center text-brand">
+            <div className="flex justify-center text-accent">
               <Icon name={s.icon} size={22} />
             </div>
             <div className="mt-1 text-sm font-black">{s.value}</div>

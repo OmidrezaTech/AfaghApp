@@ -161,7 +161,7 @@ export default function RateCardPage() {
                 /* نمایش کارت */
                 <>
                   <div className="mb-2 flex items-start gap-2 pl-8">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/10 text-brand">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/10 text-accent">
                       <Icon name="box" size={20} />
                     </span>
                     <div className="flex-1">

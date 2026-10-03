@@ -95,7 +95,7 @@ export default function AdminInstitutesPage() {
   return (
     <div className="space-y-4">
       <h1 className="flex items-center gap-2 text-xl font-black">
-        <Icon name="badge" size={22} className="text-brand" />
+        <Icon name="badge" size={22} className="text-accent" />
         مدیریت موسسات
       </h1>
 
@@ -127,8 +127,8 @@ export default function AdminInstitutesPage() {
 
                 {/* فرم ویرایش جزئیات توسط مالک (مثلا پس از تماس با پشتیبانی) */}
                 {editingId === i.id && (
-                  <div className="space-y-3 rounded-xl border border-brand/30 bg-brand/5 p-4">
-                    <div className="text-xs font-bold text-brand">ویرایش جزئیات موسسه</div>
+                  <div className="space-y-3 rounded-xl border border-brand/30 bg-accent/5 p-4">
+                    <div className="text-xs font-bold text-accent">ویرایش جزئیات موسسه</div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="label">نام موسسه</label>

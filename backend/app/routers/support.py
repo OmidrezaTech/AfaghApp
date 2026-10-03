@@ -360,6 +360,8 @@ async def list_complaints(
     out = []
     for c in rows:
         order = await db.get(Order, c.order_id)
+        # دفاعیه طرف مقابل برای داوری ضروری است
+        defender = await db.get(User, c.defense_by) if c.defense_by else None
         out.append(
             {
                 "id": c.id,
@@ -370,6 +372,9 @@ async def list_complaints(
                 "status": c.status.value,
                 "orderStatus": order.status.value if order else None,
                 "orderAmount": order.amount if order else 0,
+                "defenseText": c.defense_text,
+                "defenseByName": defender.full_name if defender else None,
+                "defenseAt": c.defense_at.isoformat() if c.defense_at else None,
                 "createdAt": c.created_at.isoformat() if c.created_at else None,
             }
         )

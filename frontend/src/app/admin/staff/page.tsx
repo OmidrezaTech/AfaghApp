@@ -145,7 +145,7 @@ export default function AdminStaff() {
               <div>
                 <div className="flex items-center gap-2 text-sm font-bold">
                   {s.fullName}
-                  <span className="badge bg-brand/10 text-brand">
+                  <span className="badge bg-accent/10 text-accent">
                     {s.role === "admin" ? "مالک" : "پشتیبان"}
                   </span>
                   <StatusBadge status={s.status} />

@@ -34,6 +34,10 @@ from app.routers import (
     wallet,
     support,
     admin,
+    complaints,
+    content,
+    announcements,
+    vault,
     settings as settings_router,
     services as services_router,
 )
@@ -110,6 +114,10 @@ core_app.include_router(payments.router)
 core_app.include_router(wallet.router)
 core_app.include_router(support.router)
 core_app.include_router(admin.router)
+core_app.include_router(complaints.router)
+core_app.include_router(content.router)
+core_app.include_router(announcements.router)
+core_app.include_router(vault.router)
 core_app.include_router(services_router.router)
 core_app.include_router(settings_router.router)
 

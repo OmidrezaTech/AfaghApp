@@ -122,7 +122,7 @@ export default function AdminPayments() {
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-sm transition-colors ${
-              tab === t.key ? "bg-brand font-bold text-white" : "text-muted hover:bg-white/5"
+              tab === t.key ? "bg-brand font-bold text-bg" : "text-muted hover:bg-white/5"
             }`}
           >
             <Icon name={t.icon} size={15} />
@@ -130,7 +130,7 @@ export default function AdminPayments() {
             {counts[t.key] != null && counts[t.key]! > 0 && (
               <span
                 className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-black ${
-                  tab === t.key ? "bg-white/20 text-white" : "bg-brand/15 text-brand"
+                  tab === t.key ? "bg-white/20 text-white" : "bg-accent/15 text-accent"
                 }`}
               >
                 {counts[t.key]}

@@ -63,6 +63,20 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
     ("invoices", "status", "VARCHAR(20) DEFAULT 'issued' NOT NULL", "VARCHAR(20) DEFAULT 'issued' NOT NULL"),
     ("orders", "service_type_id", "INTEGER", "INTEGER"),
     ("orders", "operator_amount", "BIGINT DEFAULT 0", "BIGINT DEFAULT 0"),
+    # دفاعیه طرف مقابل در پرونده شکایت
+    ("complaints", "defense_text", "TEXT", "TEXT"),
+    ("complaints", "defense_by", "INTEGER", "INTEGER"),
+    ("complaints", "defense_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    # وبلاگ / صفحه معرفی (SEO)
+    ("blog_posts", "slug", "VARCHAR(160)", "VARCHAR(160)"),
+    ("blog_posts", "excerpt", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
+    ("blog_posts", "cover_image", "VARCHAR(255)", "VARCHAR(255)"),
+    ("blog_posts", "seo_title", "VARCHAR(160)", "VARCHAR(160)"),
+    ("blog_posts", "seo_description", "VARCHAR(300)", "VARCHAR(300)"),
+    ("blog_posts", "author_name", "VARCHAR(80) DEFAULT 'آفاق‌اپ' NOT NULL", "VARCHAR(80) DEFAULT 'آفاق‌اپ' NOT NULL"),
+    ("blog_posts", "category", "VARCHAR(40) DEFAULT 'عمومی' NOT NULL", "VARCHAR(40) DEFAULT 'عمومی' NOT NULL"),
+    ("blog_posts", "is_published", "BOOLEAN DEFAULT FALSE NOT NULL", "INTEGER DEFAULT 0 NOT NULL"),
+    ("blog_posts", "published_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
 ]
 
 

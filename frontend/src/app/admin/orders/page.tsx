@@ -96,7 +96,7 @@ export default function AdminOrders() {
                   <td className="p-3"><StatusBadge status={o.status} /></td>
                   <td className="p-3 text-xs text-muted">{faDate(o.createdAt)}</td>
                   <td className="p-3">
-                    <button className="text-xs text-brand" onClick={() => openChat(o.id)}>مشاهده</button>
+                    <button className="text-xs text-accent" onClick={() => openChat(o.id)}>مشاهده</button>
                   </td>
                 </tr>
               ))}
@@ -125,7 +125,7 @@ export default function AdminOrders() {
                     </div>
                     <p className="whitespace-pre-wrap">{m.body}</p>
                     {m.fileUrl && (
-                      <a href={fileUrl(m.fileUrl) ?? "#"} target="_blank" className="text-xs text-brand underline">
+                      <a href={fileUrl(m.fileUrl) ?? "#"} target="_blank" className="text-xs text-accent underline">
                         📎 فایل
                       </a>
                     )}

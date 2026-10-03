@@ -820,3 +820,188 @@ async def list_conversations(
         except ValueError:
             pass
     return out
+
+
+# ---------- بازرسی و داوری (مالک) ----------
+
+
+async def _arbitration_payload(c: Complaint, db: AsyncSession) -> dict:
+    """یک پرونده شکایت به‌همراه طرفین، سفارش، دفاعیه و رأی — برای پنل داوری."""
+    order = await db.get(Order, c.order_id)
+    filer = await db.get(User, c.filed_by)
+    against = await db.get(User, c.against_user_id) if c.against_user_id else None
+    defender = await db.get(User, c.defense_by) if c.defense_by else None
+    resolver = await db.get(User, c.resolved_by) if c.resolved_by else None
+    dispute = await db.scalar(select(Dispute).where(Dispute.complaint_id == c.id))
+    customer = await db.get(User, order.customer_id) if order and order.customer_id else None
+    operator = await db.get(User, order.operator_id) if order and order.operator_id else None
+
+    # تعداد پیام‌های گفتگوی همین سفارش — برای نشان‌دادن حجم مدرک
+    message_count = 0
+    if order is not None:
+        message_count = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(Message)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(Conversation.order_id == order.id)
+            )
+            or 0
+        )
+
+    return {
+        "id": c.id,
+        "orderId": c.order_id,
+        "orderTitle": order.title if order else None,
+        "orderStatus": order.status.value if order else None,
+        "orderAmount": order.amount if order else 0,
+        "operatorAmount": order.operator_amount if order else 0,
+        "commission": order.commission if order else 0,
+        "reason": c.reason,
+        "status": c.status.value,
+        "filedById": c.filed_by,
+        "filedByName": filer.full_name if filer else None,
+        "filedByRole": filer.role.value if filer else None,
+        "filedByPhone": filer.phone if filer else None,
+        "againstUserId": c.against_user_id,
+        "againstName": against.full_name if against else None,
+        "againstRole": against.role.value if against else None,
+        "againstPhone": against.phone if against else None,
+        "customerId": customer.id if customer else None,
+        "customerName": customer.full_name if customer else None,
+        "customerPhone": customer.phone if customer else None,
+        "operatorId": operator.id if operator else None,
+        "operatorName": operator.full_name if operator else None,
+        "operatorPhone": operator.phone if operator else None,
+        "defenseText": c.defense_text,
+        "defenseById": c.defense_by,
+        "defenseByName": defender.full_name if defender else None,
+        "defenseAt": c.defense_at.isoformat() if c.defense_at else None,
+        "verdict": dispute.verdict if dispute else None,
+        "outcome": dispute.outcome if dispute else None,
+        "decidedByName": (await db.get(User, dispute.decided_by)).full_name
+        if dispute and dispute.decided_by
+        else None,
+        "decidedAt": dispute.decided_at.isoformat() if dispute and dispute.decided_at else None,
+        "resolvedByName": resolver.full_name if resolver else None,
+        "messageCount": message_count,
+        "createdAt": c.created_at.isoformat() if c.created_at else None,
+    }
+
+
+@router.get("/arbitration")
+async def arbitration_list(
+    status: str = "",
+    q: str = "",
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """فهرست پرونده‌های شکایت برای مالک — با طرفین، دفاعیه، رأی و تعداد پیام‌ها."""
+    rows = (await db.execute(select(Complaint).order_by(Complaint.id.desc()))).scalars().all()
+    out = []
+    for c in rows:
+        d = await _arbitration_payload(c, db)
+        if status and d["status"] != status:
+            continue
+        needle = q.strip()
+        if needle:
+            haystack = " ".join(
+                str(x or "")
+                for x in (
+                    d["orderId"],
+                    d["orderTitle"],
+                    d["reason"],
+                    d["filedByName"],
+                    d["againstName"],
+                    d["customerName"],
+                    d["operatorName"],
+                )
+            )
+            if needle not in haystack:
+                continue
+        out.append(d)
+    return out
+
+
+@router.get("/arbitration/{complaint_id}/messages")
+async def arbitration_messages(
+    complaint_id: int,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """پیام‌های گفتگوی سفارشِ شکایتی — مدرک اصلی داوری (فقط‌خواندنی)."""
+    complaint = await db.get(Complaint, complaint_id)
+    if complaint is None:
+        raise HTTPException(404, "شکایت یافت نشد")
+
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == complaint.order_id))
+    if conv is None:
+        return []
+    rows = (
+        (
+            await db.execute(
+                select(Message).where(Message.conversation_id == conv.id).order_by(Message.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    sender_ids = {m.sender_id for m in rows if m.sender_id}
+    senders: dict[int, User] = {}
+    if sender_ids:
+        senders = {
+            u.id: u
+            for u in (
+                (await db.execute(select(User).where(User.id.in_(sender_ids)))).scalars().all()
+            )
+        }
+    return [
+        {
+            "id": m.id,
+            "senderId": m.sender_id,
+            "senderName": senders[m.sender_id].full_name if m.sender_id in senders else None,
+            "senderRole": senders[m.sender_id].role.value if m.sender_id in senders else None,
+            "body": m.body,
+            "fileUrl": m.file_url,
+            "fileName": m.file_name,
+            "kind": m.kind,
+            "createdAt": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in rows
+    ]
+
+
+class ArbitrationReview(BaseModel):
+    """تغییر وضعیت پرونده توسط بازرس."""
+
+    action: str  # start | reject
+
+
+@router.post("/arbitration/{complaint_id}/review")
+async def arbitration_review(
+    complaint_id: int,
+    body: ArbitrationReview,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """بازرس پرونده را «در حال بررسی» می‌کند یا رد می‌کند (بدون صدور رأی مالی)."""
+    complaint = await db.get(Complaint, complaint_id)
+    if complaint is None:
+        raise HTTPException(404, "شکایت یافت نشد")
+    if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED):
+        raise HTTPException(400, "این پرونده بسته شده است")
+
+    if body.action == "start":
+        complaint.status = ComplaintStatus.UNDER_REVIEW
+    elif body.action == "reject":
+        complaint.status = ComplaintStatus.REJECTED
+        complaint.resolved_by = admin.id
+    else:
+        raise HTTPException(400, "اقدام نامعتبر")
+
+    await db.commit()
+    await notify.emit_to_staff(
+        "complaint:status",
+        {"complaintId": complaint.id, "status": complaint.status.value},
+    )
+    return {"ok": True, "status": complaint.status.value}

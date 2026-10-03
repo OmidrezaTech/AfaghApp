@@ -91,6 +91,14 @@ export default function OrderDetailPage() {
   const isOperator = user?.id === order.operatorId;
   const isStaff = user?.role === "admin" || user?.role === "support";
 
+  // شکایت فقط مخصوص مشتری نیست: هر دو طرف سفارش و مدیر موسسه هم می‌توانند شکایت ثبت کنند.
+  // پرونده وقتی باز می‌شود که کار وارد مرحله تعامل شده باشد (نه قبل از پذیرش/فاکتور).
+  const COMPLAINT_STATUSES = ["accepted", "invoiced", "paid", "in_progress", "delivered", "completed"];
+  const canComplain =
+    !isStaff &&
+    COMPLAINT_STATUSES.includes(order.status) &&
+    (isCustomer || isOperator || user?.role === "institute_manager");
+
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
@@ -183,7 +191,7 @@ export default function OrderDetailPage() {
           <a
             href={fileUrl(order.attachmentUrl) ?? "#"}
             target="_blank"
-            className="mt-3 inline-flex text-sm text-brand underline"
+            className="mt-3 inline-flex text-sm text-accent underline"
           >
             📎 فایل پیوست درخواست
           </a>
@@ -198,7 +206,7 @@ export default function OrderDetailPage() {
         <div className="card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-bold">
-              <Icon name="clip" size={15} className="text-brand" />
+              <Icon name="clip" size={15} className="text-accent" />
               فاکتور
             </h2>
             <span className="text-xs text-muted">#{order.invoice.id}</span>
@@ -298,16 +306,26 @@ export default function OrderDetailPage() {
           >
             تایید دریافت و آزادسازی پول
           </button>
-          <button className="btn-danger w-full" onClick={() => {
-            const reason = prompt("دلیل شکایت را کامل بنویسید (حداقل ۱۰ کاراکتر):");
-            if (reason && reason.trim().length >= 10) {
-              act(() => api.post(`/api/orders/${order.id}/complaint`, { reason }));
-            }
-          }}>
-            <Icon name="bell" size={15} />
-            ثبت شکایت
-          </button>
         </div>
+      )}
+
+      {/* ثبت شکایت — برای هر دو طرف سفارش (مشتری، اپراتور و مدیر موسسه) */}
+      {canComplain && order.status !== "disputed" && (
+        <button
+          className="btn-danger w-full"
+          disabled={busy}
+          onClick={() => {
+            const reason = prompt(
+              "دلیل شکایت را کامل بنویسید (حداقل ۱۰ کاراکتر).\nطرف مقابل می‌تواند دفاعیه بنویسد و سپس تیم داوری رسیدگی می‌کند.",
+            );
+            if (reason && reason.trim().length >= 10) {
+              act(() => api.post(`/api/orders/${order.id}/complaint`, { reason: reason.trim() }));
+            }
+          }}
+        >
+          <Icon name="badge" size={15} />
+          ثبت شکایت
+        </button>
       )}
 
       {order.status === "disputed" && (
@@ -439,7 +457,7 @@ function WalletPayment({
         </button>
         {showCard && (
           <div className="mt-3 space-y-3">
-            <div className="rounded-lg border border-brand/40 bg-brand/5 p-3 text-sm">
+            <div className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-sm">
               <div className="mb-1 text-xs text-muted">واریز کنید به کارت ادمین:</div>
               <CardNumber />
             </div>
@@ -531,7 +549,7 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
   return (
     <div className="card space-y-3 p-5">
       <h2 className="flex items-center gap-2 text-sm font-bold">
-        <Icon name="clip" size={15} className="text-brand" />
+        <Icon name="clip" size={15} className="text-accent" />
         صدور فاکتور — انتخاب زیرخدمت از نرخنامه
       </h2>
       <p className="text-xs text-muted">قیمت هر زیرخدمت از نرخنامه محاسبه می‌شود؛ برای هرکدام توضیح بنویسید.</p>
@@ -551,7 +569,7 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
                     onClick={() => toggle(si)}
                     className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
                       active
-                        ? "border-brand bg-brand/15 font-bold text-brand"
+                        ? "border-brand bg-accent/15 font-bold text-accent"
                         : "border-line text-muted hover:border-muted"
                     }`}
                   >
@@ -569,7 +587,7 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
       {picked.map((p) => {
         const found = allItems.find((a) => a.id === p.serviceItemId);
         return (
-          <div key={p.serviceItemId} className="rounded-xl border border-brand/40 bg-brand/5 p-3">
+          <div key={p.serviceItemId} className="rounded-xl border border-brand/40 bg-accent/5 p-3">
             <div className="mb-1.5 flex items-center justify-between text-sm">
               <span className="font-bold">{found?.name}</span>
               <span className="text-warn">{money(found?.basePrice ?? 0)}</span>

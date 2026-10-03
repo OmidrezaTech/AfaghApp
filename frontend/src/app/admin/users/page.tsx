@@ -115,7 +115,7 @@ export default function AdminUsers() {
           <button
             key={v}
             onClick={() => setRole(v)}
-            className={`badge border ${role === v ? "border-brand bg-brand/10 text-brand" : "border-line text-muted"}`}
+            className={`badge border ${role === v ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"}`}
           >
             {l}
           </button>
@@ -159,9 +159,21 @@ export default function AdminUsers() {
                     <StatusBadge status={u.status} />
                   </td>
                   <td className="p-3">
-                    <Link href={`/admin/users/${u.id}`} className="badge bg-brand/10 text-brand">
-                      جزئیات ←
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link href={`/admin/users/${u.id}`} className="badge bg-accent/10 text-accent">
+                        جزئیات
+                      </Link>
+                      {u.role === "customer" && (
+                        <Link
+                          href={`/admin/users/${u.id}/vault`}
+                          className="badge bg-ink/[0.06] text-muted hover:text-accent"
+                          title="مشاهده بانک مدارک مشتری"
+                        >
+                          <Icon name="archive" size={12} />
+                          بانک مدارک
+                        </Link>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

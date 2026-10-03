@@ -122,10 +122,10 @@ export default function AdminChatsPage() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <h1 className="flex items-center gap-2 text-xl font-black">
-          <Icon name="chat" size={22} className="text-brand" />
+          <Icon name="chat" size={22} className="text-accent" />
           تمام گفتگوها
         </h1>
-        {rows && <span className="badge bg-brand/10 text-brand">{total.toLocaleString("fa-IR")} گفتگو</span>}
+        {rows && <span className="badge bg-accent/10 text-accent">{total.toLocaleString("fa-IR")} گفتگو</span>}
       </div>
 
       {/* سرچ + فیلتر تاریخ شمسی */}
@@ -253,7 +253,7 @@ export default function AdminChatsPage() {
                   const bubbleClass = isCustomer
                     ? "border border-line bg-card text-ink"
                     : isOperator && !isSystem
-                      ? "border border-brand/30 bg-brand/15 text-ink"
+                      ? "border border-brand/30 bg-accent/15 text-ink"
                       : "bg-line/40 text-muted";
                   return (
                     <div key={m.id} className={`flex ${alignClass}`}>
@@ -267,7 +267,7 @@ export default function AdminChatsPage() {
                             href={fileUrl(m.fileUrl) ?? "#"}
                             target="_blank"
                             rel="noreferrer"
-                            className="mt-1 text-xs text-brand underline"
+                            className="mt-1 text-xs text-accent underline"
                           >
                             📎 {m.fileName || "فایل"}
                           </a>

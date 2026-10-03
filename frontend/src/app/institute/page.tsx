@@ -240,7 +240,7 @@ export default function InstituteHome() {
                       <OnlineDot id={m.id} fallback={m.isOnline} />
                     </td>
                     <td className="p-3">
-                      <Link href={`/institute/team?member=${m.id}`} className="text-xs text-brand">
+                      <Link href={`/institute/team?member=${m.id}`} className="text-xs text-accent">
                         جزئیات
                       </Link>
                     </td>

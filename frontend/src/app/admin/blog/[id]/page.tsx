@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import PostEditor from "../PostEditor";
+
+export const metadata: Metadata = { title: "ویرایش مطلب | پنل مدیریت" };
+
+/** صفحه مستقل ویرایش یک مطلب */
+export default function EditPostPage({ params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+  return <PostEditor postId={id} />;
+}

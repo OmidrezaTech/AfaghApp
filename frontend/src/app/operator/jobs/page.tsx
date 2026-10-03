@@ -94,7 +94,7 @@ export default function OperatorJobs() {
         <button
           onClick={() => setTab("active")}
           className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors ${
-            tab === "active" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted hover:bg-white/5"
+            tab === "active" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted hover:bg-white/5"
           }`}
         >
           <Icon name="chat" size={16} />
@@ -103,7 +103,7 @@ export default function OperatorJobs() {
         <button
           onClick={() => setTab("archive")}
           className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors ${
-            tab === "archive" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted hover:bg-white/5"
+            tab === "archive" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted hover:bg-white/5"
           }`}
         >
           <Icon name="archive" size={16} />
@@ -123,7 +123,7 @@ export default function OperatorJobs() {
             >
               <div
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                  tab === "active" ? "bg-brand/10 text-brand" : "bg-success/10 text-success"
+                  tab === "active" ? "bg-accent/10 text-accent" : "bg-success/10 text-success"
                 }`}
               >
                 <Icon name={tab === "active" ? "box" : "archive"} size={18} />

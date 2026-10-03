@@ -162,6 +162,41 @@ export default function RealtimeLayer() {
       }
     };
 
+    // ---------- تقویم حضور/مرخصی (اعلام مدیر موسسه به اپراتور) ----------
+    const onAttendanceUpdated = (d: {
+      day?: string;
+      status?: string;
+      leaveFrom?: string | null;
+      leaveTo?: string | null;
+      instituteName?: string | null;
+      title?: string;
+      tone?: string;
+      message?: string;
+    }) => {
+      emitLocal("attendance:updated", d);
+      beep();
+      notify(
+        d.title ?? "تقویم حضور به‌روز شد",
+        `${d.instituteName ? `موسسه ${d.instituteName}: ` : ""}${d.message ?? ""}`.trim(),
+        (d.tone as "info" | "warn" | "success") ?? "info",
+        "/operator"
+      );
+    };
+    socket.on("attendance:updated", onAttendanceUpdated);
+
+    // ---------- دفاعیه در پرونده شکایت ----------
+    const onComplaintDefense = (d: { complaintId?: number; orderId?: number; defenderName?: string }) => {
+      emitLocal("complaint:defense", d);
+      beep();
+      notify(
+        "دفاعیه ثبت شد",
+        `${d.defenderName ?? "طرف مقابل"} در پرونده شکایت سفارش #${d.orderId ?? ""} دفاعیه نوشت`,
+        "info",
+        "/app/complaints"
+      );
+    };
+    socket.on("complaint:defense", onComplaintDefense);
+
     // ---------- حضور آنلاین/آفلاین ----------
     const onPresence = (d: { userId: number; isOnline: boolean }) => {
       usePresence.getState().setPresence(d.userId, d.isOnline);
@@ -211,6 +246,7 @@ export default function RealtimeLayer() {
     socket.on("wallet:charge-rejected", onChargeRejected);
     socket.on("settlement:paid", onSettlementPaid);
     socket.on("settlement:rejected", onSettlementRejected);
+    socket.on("complaint:defense", onComplaintDefense);
 
     return () => {
       socket.off("order:new", onOrderNew);
@@ -226,6 +262,8 @@ export default function RealtimeLayer() {
       socket.off("wallet:charge-rejected", onChargeRejected);
       socket.off("settlement:paid", onSettlementPaid);
       socket.off("settlement:rejected", onSettlementRejected);
+      socket.off("attendance:updated", onAttendanceUpdated);
+      socket.off("complaint:defense", onComplaintDefense);
       socket.off("user:presence", onPresence);
       for (const ev of staffEvents) {
         if (staffHandlers[ev]) socket.off(ev, staffHandlers[ev]);

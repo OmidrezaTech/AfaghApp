@@ -23,7 +23,7 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
       aria-label={dark ? "حالت روشن" : "حالت تاریک"}
       className={
         compact
-          ? "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/10 hover:text-brand"
+          ? "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/10 hover:text-accent"
           : "btn-ghost w-full"
       }
     >

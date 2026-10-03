@@ -1047,6 +1047,7 @@ async def institute_reports(
 # ---------------- تقویم مدیریتی (حضور/مرخصی) ----------------
 
 ATTENDANCE_STATUS = ("present", "leave", "off")
+ATTENDANCE_STATUS_FA = {"present": "حاضر", "leave": "مرخصی", "off": "تعطیل"}
 
 
 @router.get("/institute/attendance")
@@ -1128,6 +1129,8 @@ async def set_attendance(
     member = await db.get(User, body.operatorId)
     if member is None or member.institute_id != user.institute_id:
         raise HTTPException(404, "عضو یافت نشد")
+    institute = await db.get(Institute, user.institute_id)
+    institute_name = institute.name if institute else None
     try:
         day = _date.fromisoformat(body.day)
     except ValueError:
@@ -1145,6 +1148,7 @@ async def set_attendance(
             OperatorAttendance.day == day,
         )
     )
+    previous_status = row.status if row else None
     if row is None:
         row = OperatorAttendance(
             operator_id=body.operatorId,
@@ -1162,4 +1166,38 @@ async def set_attendance(
         row.leave_to = leave_to if body.status == "leave" else None
         row.note = (body.note or "").strip()[:300]
     await db.commit()
+
+    # اعلام وضعیت به خود اپراتور: وقتی مدیر برایش مرخصی ثبت یا لغو می‌کند،
+    # اپراتور باید بی‌درنگ بفهمد آن روز مرخصی است یا سر کار برگشته.
+    if body.status != previous_status:
+        leave_window = (
+            f" از ساعت {leave_from} تا {leave_to}" if body.status == "leave" and leave_from and leave_to else ""
+        )
+        if body.status == "leave":
+            title, tone, msg = "مرخصی ثبت شد", "warn", (
+                f"مدیر موسسه برای شما در {day.isoformat()} مرخصی ثبت کرد{leave_window}. "
+                "آن روز در دسترس سفارش‌های شخصی نیستید."
+            )
+        elif previous_status == "leave":
+            title, tone, msg = "بازگشت به کار", "success", (
+                f"مدیر موسسه مرخصی شما در {day.isoformat()} را برداشت؛ آن روز سر کار هستید."
+            )
+        else:
+            title, tone, msg = "تقویم حضور به‌روز شد", "info", (
+                f"وضعیت شما برای {day.isoformat()} به «{ATTENDANCE_STATUS_FA.get(body.status, body.status)}» تغییر کرد."
+            )
+        await notify.emit_to_user(
+            body.operatorId,
+            "attendance:updated",
+            {
+                "day": day.isoformat(),
+                "status": body.status,
+                "leaveFrom": leave_from,
+                "leaveTo": leave_to,
+                "instituteName": institute_name,
+                "title": title,
+                "tone": tone,
+                "message": msg,
+            },
+        )
     return {"ok": True}

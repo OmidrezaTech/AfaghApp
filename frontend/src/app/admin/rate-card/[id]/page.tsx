@@ -82,7 +82,7 @@ export default function ServiceItemsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="flex items-center gap-2 text-xl font-black">
-          <Icon name="box" size={20} className="text-brand" />
+          <Icon name="box" size={20} className="text-accent" />
           {t.name}
         </h1>
         <button className="btn-ghost text-sm" onClick={() => router.push("/admin/rate-card")}>→ بازگشت</button>
@@ -208,7 +208,7 @@ export default function ServiceItemsPage() {
                   <span className="text-sm font-black text-warn">{money(it.basePrice)}</span>
                   {/* ویرایش */}
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-brand transition-colors hover:bg-brand/10"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-accent transition-colors hover:bg-accent/10"
                     title="ویرایش"
                     onClick={() => {
                       setEditId(it.id);

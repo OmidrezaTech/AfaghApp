@@ -114,7 +114,7 @@ export default function WalletView() {
       {!isEarner && (
         <div className="card space-y-3 p-5">
           <h2 className="text-sm font-bold">شارژ کیف پول (کارت‌به‌کارت)</h2>
-          <div className="rounded-xl border border-brand/40 bg-brand/5 p-3 text-sm">
+          <div className="rounded-xl border border-brand/40 bg-accent/5 p-3 text-sm">
             <div className="mb-1 text-xs text-muted">واریز کنید به کارت:</div>
             <AdminCard />
           </div>

@@ -49,7 +49,7 @@ function SummaryCard({
   icon,
   value,
   label,
-  tone = "text-brand",
+  tone = "text-accent",
 }: {
   icon: IconName;
   value: React.ReactNode;
@@ -130,7 +130,7 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
           {stats.byCategory.length > 0 && (
             <div className="card p-5">
               <h3 className="mb-4 flex items-center gap-2 text-xs font-bold text-muted">
-                <Icon name="badge" size={14} className="text-brand" />
+                <Icon name="badge" size={14} className="text-accent" />
                 مهارت‌ها — توزیع کارها بر اساس دسته‌بندی
               </h3>
               <div className="space-y-3.5">
@@ -140,7 +140,7 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
                       <span className="flex items-center gap-1.5 font-bold">
                         <span className={`inline-block h-2 w-2 rounded-full ${i === 0 ? "bg-brand" : "bg-muted/50"}`} />
                         {c.name}
-                        {i === 0 && <span className="badge bg-brand/10 text-brand">تخصص اصلی</span>}
+                        {i === 0 && <span className="badge bg-accent/10 text-accent">تخصص اصلی</span>}
                       </span>
                       <span className="text-muted">
                         <b className="text-ink">{c.total.toLocaleString("fa-IR")}</b> کار
@@ -169,7 +169,7 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
           {/* وضعیت کارها */}
           <div className="card p-4">
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-muted">
-              <Icon name="archive" size={14} className="text-brand" />
+              <Icon name="archive" size={14} className="text-accent" />
               وضعیت کارها
             </h3>
             <div className="flex flex-wrap gap-1.5">

@@ -111,9 +111,9 @@ export default function ChatBox({
                   m.kind === "system"
                     ? "rounded-xl bg-line/40 text-muted"
                     : mine
-                    ? "rounded-2xl rounded-br-md text-white"
+                    ? "rounded-2xl rounded-br-md"
                     : "rounded-2xl rounded-bl-md border border-line bg-panel2"
-                } ${m.kind === "system" ? "" : mine ? "shadow-sm shadow-brand/25" : ""}`}
+                } ${m.kind === "system" ? "" : mine ? "border border-line/60" : ""}`}
                 style={
                   m.kind === "system"
                     ? undefined

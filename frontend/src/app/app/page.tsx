@@ -78,7 +78,7 @@ export default function CustomerHome() {
     <div className="space-y-5 pb-24">
       {/* هدر */}
       <div className="card flex items-center gap-3 p-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
           <Icon name="user" size={22} />
         </div>
         <div className="flex-1">
@@ -114,7 +114,7 @@ export default function CustomerHome() {
                 href={`/app/orders/${o.id}`}
                 className="flex items-center gap-3 p-4 transition-colors hover:bg-white/5"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
                   <Icon name="box" size={20} />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -189,7 +189,7 @@ export default function CustomerHome() {
       {/* دکمه شناور کار جدید — سمت چپ */}
       <Link
         href="/app/new"
-        className="fixed bottom-20 left-4 z-30 flex items-center gap-2 rounded-full bg-brand px-5 py-3.5 font-bold text-white shadow-lg shadow-brand/30 transition-transform hover:scale-105 active:scale-95 md:bottom-8 md:left-8"
+        className="fixed bottom-20 left-4 z-30 flex items-center gap-2 rounded-full bg-accent px-5 py-3.5 font-bold text-white shadow-lg shadow-accent/20 transition-transform hover:scale-105 active:scale-95 md:bottom-8 md:left-8"
       >
         <Icon name="plus" size={18} />
         کار جدید

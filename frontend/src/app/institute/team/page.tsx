@@ -82,7 +82,7 @@ function ReportsTab() {
             key={k}
             onClick={() => setRange(k)}
             className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              range === k ? "border-brand bg-brand/10 text-brand" : "border-line text-muted hover:border-brand/40"
+              range === k ? "border-brand bg-accent/10 text-accent" : "border-line text-muted hover:border-brand/40"
             }`}
           >
             {label}
@@ -109,11 +109,11 @@ function ReportsTab() {
           {/* مالی */}
           <section>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-muted">
-              <Icon name="card" size={14} className="text-brand" />
+              <Icon name="card" size={14} className="text-accent" />
               گزارش مالی
             </h3>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              <MiniStat label="مجموع فاکتورها" value={money(data.finance.invoiced)} tone="text-brand" />
+              <MiniStat label="مجموع فاکتورها" value={money(data.finance.invoiced)} tone="text-accent" />
               <MiniStat label="درآمد اپراتورها" value={money(data.finance.operatorEarned)} tone="text-success" />
               <MiniStat label="کمیسیون پلتفرم" value={money(data.finance.commission)} tone="text-warn" />
               <MiniStat label="کار تکمیل‌شده" value={data.finance.completed.toLocaleString("fa-IR")} tone="text-success" />
@@ -128,7 +128,7 @@ function ReportsTab() {
           {/* کارمندان */}
           <section>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-muted">
-              <Icon name="users" size={14} className="text-brand" />
+              <Icon name="users" size={14} className="text-accent" />
               گزارش کارمندان
             </h3>
             {data.employees.length === 0 || data.employees.every((e) => e.orders === 0 && (e.leaveDays ?? 0) === 0) ? (
@@ -166,7 +166,7 @@ function ReportsTab() {
           {/* خدمت‌ها */}
           <section>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-muted">
-              <Icon name="tag" size={14} className="text-brand" />
+              <Icon name="tag" size={14} className="text-accent" />
               گزارش خدمت‌ها (دسته‌بندی)
             </h3>
             {data.services.length === 0 ? (
@@ -185,7 +185,7 @@ function ReportsTab() {
                     </div>
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-line/40">
                       <div
-                        className={`h-full rounded-full ${i === 0 ? "bg-brand" : "bg-brand/50"}`}
+                        className={`h-full rounded-full ${i === 0 ? "bg-brand" : "bg-accent/50"}`}
                         style={{ width: `${Math.max(5, (s.count / maxService) * 100)}%` }}
                       />
                     </div>
@@ -324,9 +324,9 @@ function ContractCard({ c }: { c: ContractData }) {
   ];
   const statusFa: Record<string, string> = { active: "فعال", pending: "در انتظار", rejected: "ردشده", terminated: "فسخ‌شده" };
   return (
-    <div className="rounded-2xl border border-brand/25 bg-brand/5 p-4">
+    <div className="rounded-2xl border border-brand/25 bg-accent/5 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h4 className="flex items-center gap-1.5 text-xs font-black text-brand">
+        <h4 className="flex items-center gap-1.5 text-xs font-black text-accent">
           <Icon name="badge" size={14} />
           شرایط قرارداد {statusFa[c.status] ? `(${statusFa[c.status]})` : ""}
         </h4>
@@ -391,14 +391,14 @@ function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }
               <div className="flex min-w-0 items-center gap-3">
                 <span
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black ${
-                    m.role === "institute_manager" ? "bg-brand/10 text-brand" : "bg-panel2 text-muted"
+                    m.role === "institute_manager" ? "bg-accent/10 text-accent" : "bg-panel2 text-muted"
                   }`}
                 >
                   {(m.fullName || "؟").trim().charAt(0)}
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-bold">
-                    {m.fullName} {m.role === "institute_manager" && <span className="badge bg-brand/10 text-brand">مدیر</span>}
+                    {m.fullName} {m.role === "institute_manager" && <span className="badge bg-accent/10 text-accent">مدیر</span>}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span dir="ltr">{m.phone}</span>
@@ -409,7 +409,7 @@ function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-muted transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-muted transition-colors hover:border-brand hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => toggle(m.id)}
                 >
                   {openId === m.id ? "بستن جزئیات" : "جزئیات و عملکرد"}
@@ -531,7 +531,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
       {/* فرم دعوت + قرارداد */}
       <div className="space-y-4 rounded-2xl border border-line p-5">
         <h3 className="flex items-center gap-2 text-sm font-bold">
-          <Icon name="plus" size={15} className="text-brand" />
+          <Icon name="plus" size={15} className="text-accent" />
           دعوت اپراتور و تنظیم قرارداد
         </h3>
 
@@ -565,7 +565,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
             <button
               onClick={() => setPayType("commission")}
               className={`flex-1 cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                payType === "commission" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted"
+                payType === "commission" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"
               }`}
             >
               درصدی از هر کار (کارمزد)
@@ -573,7 +573,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
             <button
               onClick={() => setPayType("salary")}
               className={`flex-1 cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                payType === "salary" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted"
+                payType === "salary" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"
               }`}
             >
               حقوق ثابت ماهانه
@@ -593,7 +593,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 onChange={(e) => setCommissionPercent(e.target.value)}
                 className="h-2 flex-1 cursor-pointer"
               />
-              <span className="w-14 rounded-lg bg-brand/10 py-1 text-center text-sm font-black text-brand">
+              <span className="w-14 rounded-lg bg-accent/10 py-1 text-center text-sm font-black text-accent">
                 {commissionPercent}٪
               </span>
             </div>
@@ -673,7 +673,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
 
         {/* پیش‌نمایش زنده قرارداد */}
         <button
-          className="cursor-pointer text-xs font-bold text-brand hover:underline focus:outline-none"
+          className="cursor-pointer text-xs font-bold text-accent hover:underline focus:outline-none"
           onClick={() => setShowPreview(!showPreview)}
         >
           {showPreview ? "بستن پیش‌نمایش قرارداد ▲" : "پیش‌نمایش قرارداد قبل از ارسال ▼"}
@@ -960,7 +960,7 @@ function CalendarTab({ team }: { team: Member[] }) {
             <tr className="bg-panel2/60 text-[11px] text-muted">
               <th className="p-2.5 text-right first:rounded-tr-xl">اپراتور</th>
               {days.map((d, i) => (
-                <th key={i} className={`p-2.5 text-center ${isoDay(d) === todayIso ? "text-brand" : ""}`}>
+                <th key={i} className={`p-2.5 text-center ${isoDay(d) === todayIso ? "text-accent" : ""}`}>
                   {WEEK_DAYS[i]}
                   <div className="text-[9px] opacity-70">{faDate(d.toISOString()).split("،")[0]}</div>
                 </th>

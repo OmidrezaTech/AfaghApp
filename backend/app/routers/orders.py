@@ -683,6 +683,36 @@ class ComplaintIn(BaseModel):
     reason: str
 
 
+async def _complaint_actor(
+    order: Order, user: User, db: AsyncSession
+) -> tuple[int, int]:
+    """تعیین «شاکی» و «طرف مقابل» برای ثبت شکایت.
+
+    شکایت فقط مخصوص مشتری نیست: اپراتور و مدیر موسسه هم می‌توانند علیه طرف مقابل
+    شکایت ثبت کنند. مدیر موسسه به‌نمایندگی از اعضای موسسه‌اش شکایت می‌کند.
+
+    خروجی: (شناسه شاکی که فیلد filed_by می‌گیرد، شناسه طرف مقابل).
+    """
+    if user.id in (order.customer_id, order.operator_id):
+        against = order.operator_id if user.id == order.customer_id else order.customer_id
+        return user.id, against
+
+    # مدیر موسسه: اگر یکی از اعضای موسسه طرف این سفارش باشد، شکایت به‌نام خود مدیر ثبت می‌شود
+    if user.role == UserRole.INSTITUTE_MANAGER and user.institute_id:
+        member_ids = (
+            (await db.execute(select(User.id).where(User.institute_id == user.institute_id)))
+            .scalars()
+            .all()
+        )
+        member_ids = set(member_ids) | {user.id}
+        if order.customer_id in member_ids:
+            return user.id, order.operator_id
+        if order.operator_id in member_ids:
+            return user.id, order.customer_id
+
+    raise HTTPException(403, "فقط طرفین سفارش (یا مدیر موسسه‌ای که عضو آن طرف سفارش است) می‌توانند شکایت ثبت کنند")
+
+
 @router.post("/{order_id}/complaint")
 async def file_complaint(
     order_id: int,
@@ -690,25 +720,51 @@ async def file_complaint(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """ثبت شکایت روی سفارش — مشتری، اپراتور یا مدیر موسسه (طرف مقابلِ پرونده)."""
     order = await _get_order_for_operator_or_customer(order_id, user, db)
-    if user.id not in (order.customer_id, order.operator_id):
-        raise HTTPException(403, "فقط طرفین سفارش")
-    if len(body.reason.strip()) < 10:
+    if user.role in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(403, "تیم داوری خودش طرف شکایت نمی‌شود")
+
+    filed_by, against = await _complaint_actor(order, user, db)
+    reason = body.reason.strip()
+    if len(reason) < 10:
         raise HTTPException(400, "دلیل شکایت را کامل بنویسید")
 
-    against = order.operator_id if user.id == order.customer_id else order.customer_id
+    # یک نفر نمی‌تواند دو شکایت باز روی یک سفارش ثبت کند
+    existing = await db.scalar(
+        select(Complaint).where(
+            Complaint.order_id == order.id,
+            Complaint.filed_by == filed_by,
+            Complaint.status.in_((ComplaintStatus.OPEN, ComplaintStatus.UNDER_REVIEW)),
+        )
+    )
+    if existing is not None:
+        raise HTTPException(400, "شما برای این سفارش یک شکایت بازِ دیگر دارید")
+
     complaint = Complaint(
         order_id=order.id,
-        filed_by=user.id,
+        filed_by=filed_by,
         against_user_id=against,
-        reason=body.reason.strip(),
+        reason=reason,
         status=ComplaintStatus.OPEN,
     )
     db.add(complaint)
     order.status = OrderStatus.DISPUTED
     await db.commit()
+    await db.refresh(complaint)
 
     await notify.emit_to_staff("complaint:new", {"orderId": order.id, "complaintId": complaint.id})
+    # طرف مقابل از ثبت شکایت باخبر می‌شود تا بتواند دفاعیه بنویسد
+    if against:
+        await notify.emit_to_user(
+            against,
+            "complaint:new",
+            {
+                "complaintId": complaint.id,
+                "orderId": order.id,
+                "filerName": user.full_name,
+            },
+        )
     return {"ok": True, "complaintId": complaint.id}
 
 

@@ -57,7 +57,7 @@ export default function AdminDashboard() {
           </Link>
         )}
         {d.alerts.openTickets > 0 && (
-          <Link href="/support" className="card border-brand/40 p-4 text-sm text-brand">
+          <Link href="/support" className="card border-brand/40 p-4 text-sm text-accent">
             {d.alerts.openTickets} تیکت بی‌پاسخ
           </Link>
         )}
@@ -84,7 +84,7 @@ export default function AdminDashboard() {
 function Stat({ label, value, icon }: { label: string; value: string; icon: IconName }) {
   return (
     <div className="card p-4 text-center">
-      <div className="flex justify-center text-brand">
+      <div className="flex justify-center text-accent">
         <Icon name={icon} size={22} />
       </div>
       <div className="mt-1 text-sm font-black">{value}</div>

@@ -142,6 +142,15 @@ export default function AdminUserDetail() {
             <div className="mt-1 text-sm text-muted" dir="ltr">{d.phone}</div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {d.role === "customer" && (
+              <button
+                className="btn-ghost text-sm"
+                onClick={() => router.push(`/admin/users/${d.id}/vault`)}
+                title="مشاهده بانک مدارک مشتری (فقط خواندنی)"
+              >
+                <Icon name="archive" size={15} /> بانک مدارک
+              </button>
+            )}
             <button className="btn-ghost text-sm" onClick={() => setEditOpen(!editOpen)}>
               <Icon name="pencil" size={15} /> ویرایش اطلاعات
             </button>
@@ -219,7 +228,7 @@ export default function AdminUserDetail() {
       {(d.role === "operator" || d.role === "institute_manager") && (
         <div className="card space-y-4 p-5">
           <h2 className="flex items-center gap-2 text-sm font-bold">
-            <Icon name="dashboard" size={16} className="text-brand" />
+            <Icon name="dashboard" size={16} className="text-accent" />
             نمودار عملکرد و مهارت‌ها
           </h2>
           <OperatorStats endpoint={`/api/admin/users/${d.id}/stats`} />

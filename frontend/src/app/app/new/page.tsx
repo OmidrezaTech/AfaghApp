@@ -64,9 +64,9 @@ export default function NewOrderPage() {
               key={t.id}
               disabled={busyId !== null}
               onClick={() => pick(t)}
-              className="card group flex flex-col items-center gap-2 p-6 text-center transition-all hover:border-brand/60 hover:bg-brand/5 active:scale-95 disabled:opacity-50"
+              className="card group flex flex-col items-center gap-2 p-6 text-center transition-all hover:border-brand/60 hover:bg-accent/5 active:scale-95 disabled:opacity-50"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/10 text-brand transition-transform group-hover:scale-110">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent transition-transform group-hover:scale-110">
                 <Icon name="gear" size={26} />
               </span>
               <span className="text-sm font-black leading-6">{t.name}</span>
@@ -76,7 +76,7 @@ export default function NewOrderPage() {
                   {Math.min(...t.items.map((i) => i.basePrice)).toLocaleString("fa-IR")} تومان
                 </span>
               )}
-              {busyId === t.id && <span className="text-[11px] text-brand">در حال ثبت...</span>}
+              {busyId === t.id && <span className="text-[11px] text-accent">در حال ثبت...</span>}
             </button>
           ))}
         </div>

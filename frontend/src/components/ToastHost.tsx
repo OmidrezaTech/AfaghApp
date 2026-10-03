@@ -4,14 +4,14 @@ import { useRouter } from "next/navigation";
 import { useToasts } from "@/lib/toast";
 
 const TONE_CLS: Record<string, string> = {
-  info: "border-brand/50 bg-panel",
+  info: "border-accent/50 bg-panel",
   success: "border-success/50 bg-panel",
   warn: "border-warn/50 bg-panel",
   danger: "border-danger/50 bg-panel",
 };
 
 const TONE_BAR: Record<string, string> = {
-  info: "bg-brand",
+  info: "bg-accent",
   success: "bg-success",
   warn: "bg-warn",
   danger: "bg-danger",

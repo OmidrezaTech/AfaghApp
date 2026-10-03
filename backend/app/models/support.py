@@ -70,6 +70,12 @@ class Complaint(Base, TimestampMixin):
     resolved_by: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # دفاعیه طرف مقابل (اپراتور یا موسسه) — فقط یکی، هر بار قابل ویرایش
+    defense_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    defense_by: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    defense_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Dispute(Base, TimestampMixin):

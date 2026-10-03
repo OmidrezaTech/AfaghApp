@@ -1,0 +1,134 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, fileUrl } from "@/lib/api";
+import { Alert, Empty, Spinner } from "@/components/ui";
+import Icon from "@/components/Icon";
+import { faDate } from "@/lib/types";
+
+interface VaultItem {
+  id: number;
+  groupName: string;
+  label: string;
+  value: string;
+  fileUrl: string | null;
+  fileName: string | null;
+  kind: "info" | "file";
+  isShared: boolean;
+  updatedAt: string | null;
+}
+
+interface Group {
+  name: string;
+  count: number;
+  items: VaultItem[];
+}
+
+interface Payload {
+  user: { id: number; fullName: string; phone: string; role: string };
+  items: VaultItem[];
+  groups: Group[];
+}
+
+/** مالک: مشاهده بانک مدارک مشتری — فقط خواندنی، برای پشتیبانی و داوری */
+export default function AdminUserVaultPage({ params }: { params: { id: string } }) {
+  const [data, setData] = useState<Payload | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api
+      .get<Payload>(`/api/admin/vault/${params.id}`)
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, [params.id]);
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link href="/admin/users" className="btn-ghost btn-icon" aria-label="بازگشت به کاربران">
+            <Icon name="back" size={17} />
+          </Link>
+          <div>
+            <h1 className="page-title flex items-center gap-2">
+              <Icon name="archive" size={20} className="text-accent" />
+              بانک مدارک {data?.user.fullName ?? ""}
+            </h1>
+            {data && (
+              <p className="mt-0.5 text-[11px] text-muted" dir="ltr">
+                {data.user.phone}
+              </p>
+            )}
+          </div>
+        </div>
+        {data && (
+          <span className="badge bg-ink/[0.06] text-muted">
+            {data.items.length.toLocaleString("fa-IR")} قلم
+          </span>
+        )}
+      </header>
+
+      <Alert tone="info">
+        این اطلاعات فقط برای پشتیبانی، رسیدگی به شکایت و بررسی‌های مالی قابل مشاهده است — دست‌نخورده باقی
+        می‌ماند و قابل ویرایش نیست.
+      </Alert>
+
+      {error && <Alert>{error}</Alert>}
+
+      {data === null ? (
+        <Spinner />
+      ) : data.items.length === 0 ? (
+        <Empty text="این کاربر چیزی در بانک مدارک ثبت نکرده است" />
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {data.groups.map((g) => (
+            <section key={g.name} className="card overflow-hidden p-0">
+              <header className="flex items-center justify-between border-b border-line bg-panel2 px-4 py-3">
+                <span className="text-xs font-black">{g.name}</span>
+                <span className="badge bg-ink/[0.06] text-muted">
+                  {g.count.toLocaleString("fa-IR")}
+                </span>
+              </header>
+              <ul className="divide-y divide-line">
+                {g.items.map((it) => (
+                  <li key={it.id} className="flex items-center gap-3 p-3.5">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-muted">
+                      <Icon name={it.kind === "file" ? "doc" : "tag"} size={15} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-bold">{it.label}</span>
+                        {it.isShared && (
+                          <span className="badge bg-success/10 text-success">ارسال‌شده به اپراتور</span>
+                        )}
+                      </div>
+                      {it.kind === "file" ? (
+                        <a
+                          href={fileUrl(it.fileUrl!) || "#"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block truncate text-[11px] text-accent hover:underline"
+                          dir="ltr"
+                        >
+                          {it.fileName}
+                        </a>
+                      ) : (
+                        <p className="truncate text-[11px] text-muted" dir="auto">
+                          {it.value || "—"}
+                        </p>
+                      )}
+                    </div>
+                    {it.updatedAt && (
+                      <span className="shrink-0 text-[10px] text-muted">{faDate(it.updatedAt)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

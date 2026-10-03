@@ -115,7 +115,7 @@ export default function SupportChat({
               <div key={m.id} className={`flex ${mine ? "justify-start" : "justify-end"}`}>
                 <div
                   className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-6 ${
-                    mine ? "bg-brand text-white" : "bg-panel border border-line"
+                    mine ? "bg-accent text-white" : "bg-panel border border-line"
                   }`}
                 >
                   <div className="mb-1 text-[11px] opacity-70">

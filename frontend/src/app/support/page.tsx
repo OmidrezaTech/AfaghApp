@@ -69,7 +69,7 @@ export default function SupportInbox() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-black">گفتگوهای پشتیبانی</h1>
-        {user?.role === "admin" && <span className="badge bg-brand/10 text-brand">دسترسی کامل مالک</span>}
+        {user?.role === "admin" && <span className="badge bg-accent/10 text-accent">دسترسی کامل مالک</span>}
       </div>
 
       {error && <Alert>{error}</Alert>}

@@ -15,6 +15,9 @@ interface Complaint {
   status: string;
   orderStatus: string | null;
   orderAmount: number;
+  defenseText: string | null;
+  defenseByName: string | null;
+  defenseAt: string | null;
   createdAt: string | null;
 }
 
@@ -65,7 +68,7 @@ export default function ComplaintsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-black">شکایات و داوری</h1>
-        {isAdmin && <span className="badge bg-brand/10 text-brand">اجرای مستقیم رأی</span>}
+        {isAdmin && <span className="badge bg-accent/10 text-accent">اجرای مستقیم رأی</span>}
       </div>
 
       {error && <Alert>{error}</Alert>}
@@ -91,6 +94,16 @@ export default function ComplaintsPage() {
                   ثبت‌کننده: کاربر #{c.filedBy} · مبلغ سفارش: {money(c.orderAmount)} · {faDate(c.createdAt)}
                 </div>
 
+                {/* دفاعیه طرف مقابل — برای داوری لازم است */}
+                {c.defenseText && (
+                  <div className="rounded-xl border border-accent/30 bg-accent/5 p-3">
+                    <div className="mb-1 text-[11px] font-bold text-accent">
+                      دفاعیه {c.defenseByName} · {faDate(c.defenseAt)}
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-7">{c.defenseText}</p>
+                  </div>
+                )}
+
                 {isOpen && (
                   <div className="space-y-2 border-t border-line pt-3">
                     <div className="grid gap-2 sm:grid-cols-3">
@@ -99,7 +112,7 @@ export default function ComplaintsPage() {
                           key={k}
                           onClick={() => setVerdict({ ...verdict, [c.id]: { ...v, outcome: k } })}
                           className={`rounded-xl border px-3 py-2 text-xs ${
-                            v.outcome === k ? "border-brand bg-brand/10 text-brand" : "border-line text-muted"
+                            v.outcome === k ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"
                           }`}
                         >
                           {l}

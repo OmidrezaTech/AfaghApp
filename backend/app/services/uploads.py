@@ -20,7 +20,9 @@ SAFE_NAME = re.compile(r"[^\w.\-آ-ی]", re.UNICODE)
 
 
 def _safe_name(name: str) -> str:
+    # پسوند جدا می‌شود تا فایل با پسوند تکراری ذخیره نشود (مثلا name.png.png)
     base = os.path.basename(name or "file")
+    base = os.path.splitext(base)[0] or base
     base = SAFE_NAME.sub("_", base)[:80]
     if not base:
         base = "file"
