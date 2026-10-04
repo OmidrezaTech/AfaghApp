@@ -72,9 +72,21 @@ const ROLE_FA: Record<string, string> = {
 };
 
 const OUTCOMES: { key: string; label: string; hint: string }[] = [
-  { key: "refund_customer", label: "برگشت مبلغ به مشتری", hint: "سفارش لغو و مبلغ به کیف پول مشتری برمی‌گردد" },
-  { key: "release_operator", label: "پرداخت به اپراتور", hint: "سفارش تکمیل و مبلغ به اپراتور/موسسه واریز می‌شود" },
-  { key: "split", label: "تقسیم مبلغ بین طرفین", hint: "نصف‌نیم؛ سفارش تکمیل می‌شود" },
+  {
+    key: "refund_customer",
+    label: "برگشت مبلغ به مشتری",
+    hint: "سفارش لغو و مبلغ به کیف پول مشتری برمی‌گردد",
+  },
+  {
+    key: "release_operator",
+    label: "پرداخت به اپراتور",
+    hint: "سفارش تکمیل و مبلغ به اپراتور/موسسه واریز می‌شود",
+  },
+  {
+    key: "split",
+    label: "تقسیم مبلغ بین طرفین",
+    hint: "نصف‌نیم؛ سفارش تکمیل می‌شود",
+  },
 ];
 
 const FILTERS: { key: string; label: string }[] = [
@@ -152,7 +164,7 @@ export default function AdminArbitrationPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-black">
+          <h1 className="page-title flex items-center gap-2">
             <Icon name="badge" size={22} className="text-accent" />
             بازرسی و داوری
           </h1>
@@ -179,13 +191,16 @@ export default function AdminArbitrationPage() {
             >
               {f.label}
               {counts[f.key] ? (
-                <span className="opacity-60">({counts[f.key].toLocaleString("fa-IR")})</span>
+                <span className="opacity-60">
+                  ({counts[f.key].toLocaleString("fa-IR")})
+                </span>
               ) : null}
             </button>
           ))}
         </div>
         <div className="relative">
           <input
+            aria-label="جستجو"
             className="input pr-9"
             placeholder="جستجو: شماره پرونده، نام طرفین، عنوان سفارش…"
             value={q}
@@ -240,7 +255,11 @@ function CaseCard({
     }
     setBusy(true);
     await onAct(
-      () => api.post(`/api/support/complaints/${c.id}/verdict`, { outcome, verdict: text.trim() }),
+      () =>
+        api.post(`/api/support/complaints/${c.id}/verdict`, {
+          outcome,
+          verdict: text.trim(),
+        }),
       "رأی صادر و اجرا شد",
     );
     setText("");
@@ -256,9 +275,13 @@ function CaseCard({
       >
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-black">پرونده #{c.id}</span>
-            <span className="badge bg-line/60 text-muted">سفارش #{c.orderId}</span>
-            <span className={`badge ${scoreTone(c.status)}`}>{STATUS_FA[c.status] ?? c.status}</span>
+            <span className="text-sm font-semibold">پرونده #{c.id}</span>
+            <span className="badge bg-line/60 text-muted">
+              سفارش #{c.orderId}
+            </span>
+            <span className={`badge ${scoreTone(c.status)}`}>
+              {STATUS_FA[c.status] ?? c.status}
+            </span>
             {c.messageCount > 0 && (
               <span className="badge bg-accent/10 text-accent">
                 {c.messageCount.toLocaleString("fa-IR")} پیام
@@ -269,11 +292,15 @@ function CaseCard({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
             <span>
               شاکی: <span className="text-ink">{c.filedByName ?? "—"}</span>
-              <span className="opacity-70"> ({ROLE_FA[c.filedByRole ?? ""] ?? c.filedByRole})</span>
+              <span className="opacity-70">
+                {" "}
+                ({ROLE_FA[c.filedByRole ?? ""] ?? c.filedByRole})
+              </span>
             </span>
             <span className="text-line">|</span>
             <span>
-              طرف مقابل: <span className="text-ink">{c.againstName ?? "—"}</span>
+              طرف مقابل:{" "}
+              <span className="text-ink">{c.againstName ?? "—"}</span>
             </span>
             <span className="text-line">|</span>
             <span>{money(c.orderAmount)}</span>
@@ -345,13 +372,20 @@ function CaseCard({
           </div>
 
           {/* پیام‌های گفتگوی سفارش شکایتی */}
-          <ChatEvidence complaintId={c.id} customerId={c.customerId} operatorId={c.operatorId} />
+          <ChatEvidence
+            complaintId={c.id}
+            customerId={c.customerId}
+            operatorId={c.operatorId}
+          />
 
           {/* رأی */}
           {closed ? (
             <div className="card space-y-1.5 border-success/40 bg-success/5 p-4">
               <span className="text-xs font-bold text-success">
-                رأی صادر شده{c.outcome ? `: ${OUTCOMES.find((o) => o.key === c.outcome)?.label ?? c.outcome}` : ""}
+                رأی صادر شده
+                {c.outcome
+                  ? `: ${OUTCOMES.find((o) => o.key === c.outcome)?.label ?? c.outcome}`
+                  : ""}
               </span>
               {c.verdict && <p className="text-xs leading-6">{c.verdict}</p>}
               <span className="text-[11px] text-muted">
@@ -368,7 +402,10 @@ function CaseCard({
                       className="btn-ghost !py-1.5 text-[11px]"
                       onClick={() =>
                         onAct(
-                          () => api.post(`/api/admin/arbitration/${c.id}/review`, { action: "start" }),
+                          () =>
+                            api.post(`/api/admin/arbitration/${c.id}/review`, {
+                              action: "start",
+                            }),
                           "پرونده به وضعیت «در حال بررسی» رفت",
                         )
                       }
@@ -381,7 +418,10 @@ function CaseCard({
                     onClick={() => {
                       if (confirm("این پرونده رد شود؟")) {
                         onAct(
-                          () => api.post(`/api/admin/arbitration/${c.id}/review`, { action: "reject" }),
+                          () =>
+                            api.post(`/api/admin/arbitration/${c.id}/review`, {
+                              action: "reject",
+                            }),
                           "پرونده رد شد",
                         );
                       }
@@ -404,18 +444,25 @@ function CaseCard({
                     }`}
                   >
                     <div className="text-xs font-bold">{o.label}</div>
-                    <div className="mt-1 text-[10px] leading-5 text-muted">{o.hint}</div>
+                    <div className="mt-1 text-[10px] leading-5 text-muted">
+                      {o.hint}
+                    </div>
                   </button>
                 ))}
               </div>
 
               <textarea
+                aria-label="متن رأی"
                 className="input min-h-[90px] text-[13px]"
                 placeholder="توضیح و استدلال رأی… (این متن برای طرفین پرونده قابل مشاهده است)"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button className="btn-primary w-full" disabled={busy} onClick={submit}>
+              <button
+                className="btn-primary w-full"
+                disabled={busy}
+                onClick={submit}
+              >
                 <Icon name="check" size={16} />
                 صدور و اجرای رأی
               </button>
@@ -454,14 +501,22 @@ function PartyCard({
       className={`card p-4 ${tone === "danger" ? "border-danger/30 bg-danger/[0.03]" : "border-accent/30 bg-accent/[0.03]"}`}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className={`text-[11px] font-bold ${tone === "danger" ? "text-danger" : "text-accent"}`}>
+        <span
+          className={`text-[11px] font-bold ${tone === "danger" ? "text-danger" : "text-accent"}`}
+        >
           {title}
         </span>
-        <span className="badge bg-line/50 text-muted">{ROLE_FA[role ?? ""] ?? role ?? "—"}</span>
+        <span className="badge bg-line/50 text-muted">
+          {ROLE_FA[role ?? ""] ?? role ?? "—"}
+        </span>
       </div>
-      <div className="text-sm font-black">{name ?? "کاربر حذف‌شده"}</div>
+      <div className="text-sm font-semibold">{name ?? "کاربر حذف‌شده"}</div>
       {phone && (
-        <a href={`tel:${phone}`} dir="ltr" className="text-[11px] text-muted hover:text-accent">
+        <a
+          href={`tel:${phone}`}
+          dir="ltr"
+          className="text-[11px] text-muted hover:text-accent"
+        >
           {phone}
         </a>
       )}
@@ -521,10 +576,14 @@ function ChatEvidence({
 
       {err && <Alert>{err}</Alert>}
       {msgs === null && !err && (
-        <p className="py-4 text-center text-[11px] text-muted">در حال بارگذاری گفتگو…</p>
+        <p className="py-4 text-center text-[11px] text-muted">
+          در حال بارگذاری گفتگو…
+        </p>
       )}
       {msgs && msgs.length === 0 && (
-        <p className="py-4 text-center text-[11px] text-muted">برای این سفارش پیامی ثبت نشده است.</p>
+        <p className="py-4 text-center text-[11px] text-muted">
+          برای این سفارش پیامی ثبت نشده است.
+        </p>
       )}
       {msgs && msgs.length > 0 && (
         <ul className="max-h-[420px] space-y-2 overflow-y-auto pl-1">
@@ -537,15 +596,25 @@ function ChatEvidence({
               >
                 <div
                   className={`max-w-[85%] rounded-lg border px-3 py-2 ${
-                    fromCustomer ? "border-line bg-panel" : "border-accent/30 bg-accent/5"
+                    fromCustomer
+                      ? "border-line bg-panel"
+                      : "border-accent/30 bg-accent/5"
                   }`}
                 >
                   <div className="mb-1 flex items-center gap-1.5 text-[10px] text-muted">
-                    <span className="font-bold text-ink">{m.senderName ?? "—"}</span>
-                    <span className="opacity-70">{ROLE_FA[m.senderRole ?? ""] ?? m.senderRole}</span>
+                    <span className="font-bold text-ink">
+                      {m.senderName ?? "—"}
+                    </span>
+                    <span className="opacity-70">
+                      {ROLE_FA[m.senderRole ?? ""] ?? m.senderRole}
+                    </span>
                     <span className="opacity-60">{faDate(m.createdAt)}</span>
                   </div>
-                  {m.body && <p className="whitespace-pre-wrap text-[12px] leading-6">{m.body}</p>}
+                  {m.body && (
+                    <p className="whitespace-pre-wrap text-[12px] leading-6">
+                      {m.body}
+                    </p>
+                  )}
                   {m.fileUrl && (
                     <a
                       href={fileUrl(m.fileUrl) ?? "#"}
@@ -564,7 +633,8 @@ function ChatEvidence({
         </ul>
       )}
       <p className="text-[10px] text-muted">
-        این گفتگو فقط‌خواندنی است و هیچ پیامی حذف نمی‌شود؛ همان سندی است که داوری بر اساس آن انجام می‌شود.
+        این گفتگو فقط‌خواندنی است و هیچ پیامی حذف نمی‌شود؛ همان سندی است که
+        داوری بر اساس آن انجام می‌شود.
       </p>
     </div>
   );

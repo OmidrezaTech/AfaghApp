@@ -1,9 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { Alert, Spinner, Stars, StatusBadge } from "@/components/ui";
+import {
+  Alert,
+  Spinner,
+  Stars,
+  StatusBadge,
+  PageHeader,
+  FilterTabs,
+  Pagination,
+} from "@/components/ui";
 import Icon from "@/components/Icon";
 import { faDate } from "@/lib/types";
 
@@ -32,17 +40,25 @@ export default function AdminUsers() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<"newest" | "name" | "rating">("newest");
+  const requestId = useRef(0);
 
   const load = (q = search) => {
     const p = new URLSearchParams();
     if (role) p.set("role", role);
     if (status) p.set("status", status);
     if (q.trim()) p.set("search", q.trim());
+    const id = ++requestId.current;
+    setError("");
     setRows(null);
     api
       .get<Row[]>(`/api/admin/users?${p.toString()}`)
-      .then(setRows)
+      .then((data) => {
+        if (id === requestId.current) setRows(data);
+      })
       .catch((e) => {
+        if (id !== requestId.current) return;
         setError(e.message);
         setRows([]);
       });
@@ -52,140 +68,239 @@ export default function AdminUsers() {
     const t = setTimeout(() => load(search), 350); // debounce سرچ زنده
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, status]);
+  }, [role, status, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [role, status, search, sort]);
 
   // real-time: آنلاین/آفلاین شدن کاربران → بروزرسانی محلی نقطه وضعیت (بدون refetch)
   useEffect(() => {
     const onPresence = (e: Event) => {
-      const d = (e as CustomEvent<{ userId: number; isOnline: boolean }>).detail;
+      const d = (e as CustomEvent<{ userId: number; isOnline: boolean }>)
+        .detail;
       if (!d) return;
-      setRows((prev) =>
-        prev?.map((r) => (r.id === d.userId ? { ...r, isOnline: d.isOnline } : r)) ?? prev
+      setRows(
+        (prev) =>
+          prev?.map((r) =>
+            r.id === d.userId ? { ...r, isOnline: d.isOnline } : r,
+          ) ?? prev,
       );
     };
     window.addEventListener("afagh:presence", onPresence);
     return () => window.removeEventListener("afagh:presence", onPresence);
   }, []);
 
+  const sorted = useMemo(
+    () =>
+      [...(rows ?? [])].sort((a, b) =>
+        sort === "name"
+          ? (a.fullName || "").localeCompare(b.fullName || "", "fa")
+          : sort === "rating"
+            ? b.avgRating - a.avgRating
+            : (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+      ),
+    [rows, sort],
+  );
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(sorted.length / 20)),
+  );
+  const shown = sorted.slice((currentPage - 1) * 20, currentPage * 20);
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-black">مدیریت کاربران</h1>
-        <Link href="/admin/staff" className="btn-ghost text-sm">
-          👔 حساب‌های کارمندی
-        </Link>
-      </div>
-
-      {/* جست‌وجو */}
-      <div className="card flex flex-col gap-2 p-4 sm:flex-row">
-        <div className="relative flex-1">
-          <input
-            className="input pr-9"
-            placeholder="جست‌وجو بر اساس نام یا شماره موبایل..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              const t = setTimeout(() => load(e.target.value), 350);
-              return () => clearTimeout(t);
-            }}
-            onKeyDown={(e) => e.key === "Enter" && load()}
+    <div className="space-y-5">
+      <PageHeader
+        title="کاربران"
+        description="حساب‌ها، نقش‌ها و وضعیت دسترسی کاربران آفاق را مدیریت کنید."
+        actions={
+          <Link href="/admin/staff" className="btn-ghost btn-sm">
+            <Icon name="briefcase" size={15} />
+            حساب‌های کارمندی
+          </Link>
+        }
+      />
+      <FilterTabs
+        value={role}
+        onChange={setRole}
+        label="فیلتر نقش کاربران"
+        items={[
+          { value: "", label: "همه کاربران" },
+          { value: "customer", label: "مشتریان" },
+          { value: "operator", label: "اپراتورها" },
+          { value: "institute_manager", label: "مؤسسات" },
+          { value: "support", label: "پشتیبان‌ها" },
+          { value: "admin", label: "مالکان" },
+        ]}
+      />
+      <div className="filter-bar">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Icon
+            name="search"
+            size={16}
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
           />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">
-            <Icon name="user" size={16} />
-          </span>
+          <input
+            className="input !pr-9"
+            aria-label="جستجوی کاربران"
+            placeholder="جستجوی نام یا شماره موبایل..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && load()}
+          />
         </div>
-        <select className="input sm:w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select
+          className="input !w-auto flex-1 sm:flex-none"
+          aria-label="وضعیت حساب"
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+        >
           <option value="">همه وضعیت‌ها</option>
           <option value="active">فعال</option>
           <option value="pending">در انتظار</option>
-          <option value="suspended">معلوق</option>
+          <option value="suspended">تعلیق‌شده</option>
           <option value="rejected">رد شده</option>
         </select>
+        <select
+          className="input !w-auto flex-1 sm:flex-none"
+          aria-label="مرتب‌سازی کاربران"
+          value={sort}
+          onChange={(event) => setSort(event.target.value as typeof sort)}
+        >
+          <option value="newest">جدیدترین عضویت</option>
+          <option value="name">نام کاربر</option>
+          <option value="rating">بیشترین امتیاز</option>
+        </select>
+        <button
+          type="button"
+          className="btn-ghost btn-icon"
+          aria-label="تازه‌سازی کاربران"
+          onClick={() => load()}
+        >
+          <Icon name="refresh" size={16} />
+        </button>
       </div>
-
-      <div className="flex gap-2 overflow-x-auto">
-        {[
-          ["", "همه"],
-          ["customer", "مشتریان"],
-          ["operator", "اپراتورها"],
-          ["institute_manager", "موسسات"],
-          ["support", "پشتیبان‌ها"],
-          ["admin", "مالکان"],
-        ].map(([v, l]) => (
+      {error && (
+        <Alert>
+          {error}{" "}
           <button
-            key={v}
-            onClick={() => setRole(v)}
-            className={`badge border ${role === v ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"}`}
+            type="button"
+            className="mr-2 underline"
+            onClick={() => load()}
           >
-            {l}
+            تلاش دوباره
           </button>
-        ))}
-      </div>
-
-      {error && <Alert>{error}</Alert>}
-
+        </Alert>
+      )}
       {!rows ? (
         <Spinner />
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
-                <th className="p-3 text-right">کاربر</th>
-                <th className="p-3 text-right">نقش</th>
-                <th className="p-3 text-right">تاریخ و زمان عضویت</th>
-                <th className="p-3 text-right">امتیاز</th>
-                <th className="p-3 text-right">وضعیت</th>
-                <th className="p-3 text-right"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((u) => (
-                <tr key={u.id} className="border-b border-line/50 last:border-0 hover:bg-white/5">
-                  <td className="p-3">
-                    <div className="font-bold">
-                      {u.fullName || "—"} {u.isOnline && <span className="text-xs text-success">● آنلاین</span>}
-                    </div>
-                    <div className="text-xs text-muted" dir="ltr">{u.phone}</div>
-                  </td>
-                  <td className="p-3 text-muted">{ROLE_FA[u.role] ?? u.role}</td>
-                  <td className="p-3 text-xs text-muted" title={u.createdAt ?? ""}>
-                    {faDate(u.createdAt)}
-                  </td>
-                  <td className="p-3">
-                    <Stars value={u.avgRating} size="text-xs" />
-                  </td>
-                  <td className="p-3">
-                    <StatusBadge status={u.status} />
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Link href={`/admin/users/${u.id}`} className="badge bg-accent/10 text-accent">
-                        جزئیات
-                      </Link>
-                      {u.role === "customer" && (
-                        <Link
-                          href={`/admin/users/${u.id}/vault`}
-                          className="badge bg-ink/[0.06] text-muted hover:text-accent"
-                          title="مشاهده بانک مدارک مشتری"
-                        >
-                          <Icon name="archive" size={12} />
-                          بانک مدارک
-                        </Link>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 && (
+        <div className="table-surface">
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="جدول کاربران"
+            tabIndex={0}
+          >
+            <table className="data-table min-w-[740px]">
+              <caption className="sr-only">فهرست کاربران و وضعیت حساب</caption>
+              <thead>
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-muted">
-                    کاربری یافت نشد
-                  </td>
+                  <th scope="col">کاربر</th>
+                  <th scope="col">نقش</th>
+                  <th scope="col">عضویت</th>
+                  <th scope="col">امتیاز</th>
+                  <th scope="col">وضعیت</th>
+                  <th scope="col">
+                    <span className="sr-only">عملیات</span>
+                  </th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.map((user) => (
+                  <tr key={user.id}>
+                    <td>
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-panel2 text-xs font-medium text-muted">
+                          {(user.fullName || "؟").charAt(0)}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2 font-medium">
+                            {user.fullName || "—"}
+                            {user.isOnline && (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-success"
+                                title="آنلاین"
+                              />
+                            )}
+                          </div>
+                          <bdi
+                            className="block text-[11px] text-muted"
+                            dir="ltr"
+                          >
+                            {user.phone}
+                          </bdi>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="text-xs text-muted">
+                      {ROLE_FA[user.role] ?? user.role}
+                    </td>
+                    <td
+                      className="text-xs text-muted"
+                      title={user.createdAt ?? ""}
+                    >
+                      {faDate(user.createdAt)}
+                    </td>
+                    <td>
+                      <Stars value={user.avgRating} size="text-xs" />
+                    </td>
+                    <td>
+                      <StatusBadge status={user.status} />
+                    </td>
+                    <td>
+                      <div className="flex items-center justify-end gap-1">
+                        <Link
+                          href={`/admin/users/${user.id}`}
+                          className="btn-quiet btn-sm"
+                        >
+                          جزئیات
+                          <Icon name="forward" size={12} />
+                        </Link>
+                        {user.role === "customer" && (
+                          <Link
+                            href={`/admin/users/${user.id}/vault`}
+                            className="btn-quiet btn-icon"
+                            aria-label={`بانک مدارک ${user.fullName}`}
+                            title="بانک مدارک"
+                          >
+                            <Icon name="archive" size={15} />
+                          </Link>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!shown.length && (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="flex flex-col items-center gap-2 py-12 text-center">
+                        <Icon name="search" size={24} className="text-muted" />
+                        <p className="text-sm font-medium">کاربری یافت نشد</p>
+                        <p className="text-xs text-muted">
+                          عبارت جستجو یا فیلترها را تغییر دهید.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={currentPage}
+            total={sorted.length}
+            onChange={setPage}
+          />
         </div>
       )}
     </div>

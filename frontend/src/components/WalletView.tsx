@@ -2,8 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
-import { Alert, Empty, Spinner, StatusBadge } from "@/components/ui";
-import { faDate, money, WALLET_KIND_FA, type WalletCharge, type WalletInfo } from "@/lib/types";
+import {
+  Alert,
+  Empty,
+  Spinner,
+  StatusBadge,
+  PageHeader,
+  ErrorState,
+} from "@/components/ui";
+import {
+  faDate,
+  money,
+  WALLET_KIND_FA,
+  type WalletCharge,
+  type WalletInfo,
+} from "@/lib/types";
 import { useAuth } from "@/lib/store";
 import Icon from "@/components/Icon";
 
@@ -19,13 +32,25 @@ export default function WalletView() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
-  const isEarner = user?.role === "operator" || user?.role === "institute_manager";
+  const isEarner =
+    user?.role === "operator" || user?.role === "institute_manager";
 
   const load = () => {
-    api.get<WalletInfo>("/api/wallet").then(setW).catch(() => setW(null));
+    setLoadError("");
+    api
+      .get<WalletInfo>("/api/wallet")
+      .then(setW)
+      .catch((e) => setLoadError(e.message));
     if (!isEarner) {
-      api.get<WalletCharge[]>("/api/wallet/charges").then(setCharges).catch(() => setCharges([]));
+      api
+        .get<WalletCharge[]>("/api/wallet/charges")
+        .then(setCharges)
+        .catch((e) => {
+          setError(e.message);
+          setCharges([]);
+        });
     }
   };
   useEffect(() => {
@@ -37,6 +62,7 @@ export default function WalletView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  if (loadError) return <ErrorState message={loadError} onRetry={load} />;
   if (!w) return <Spinner />;
 
   const flash = (msg: string) => {
@@ -80,7 +106,9 @@ export default function WalletView() {
     setError("");
     setOk("");
     try {
-      await api.post("/api/wallet/settlements", { amount: Number(settleAmount) });
+      await api.post("/api/wallet/settlements", {
+        amount: Number(settleAmount),
+      });
       flash("درخواست تسویه ثبت شد و به ادمین ارجاع شد");
       setSettleAmount("");
       load();
@@ -90,16 +118,21 @@ export default function WalletView() {
   };
 
   return (
-    <div className="space-y-4">
-      <h1 className="flex items-center gap-2 text-xl font-black">
-        <Icon name="wallet" size={22} />
-        {isEarner ? "کیف پول و تسویه" : "کیف پول من"}
-      </h1>
-
+    <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <PageHeader
+          title={isEarner ? "کیف پول و تسویه" : "کیف پول"}
+          description="موجودی، پرداخت‌ها و تاریخچه تراکنش‌های خود را در یک جا ببینید."
+        />
+      </div>
       {/* موجودی */}
-      <div className="card space-y-1 p-5 text-center">
-        <div className="text-xs text-muted">{isEarner ? "موجودی قابل تسویه" : "موجودی کیف پول"}</div>
-        <div className="text-3xl font-black text-success">{money(w.balance)}</div>
+      <div className="card space-y-2 !p-6 lg:col-span-2">
+        <div className="text-xs text-muted">
+          {isEarner ? "موجودی قابل تسویه" : "موجودی کیف پول"}
+        </div>
+        <div className="text-3xl font-semibold text-ink">
+          {money(w.balance)}
+        </div>
         {w.hasPendingSettlement && (
           <div className="badge mx-auto mt-2 bg-warn/10 text-warn">
             درخواست تسویه {money(w.pendingSettlementAmount)} در انتظار بررسی
@@ -107,8 +140,16 @@ export default function WalletView() {
         )}
       </div>
 
-      {error && <Alert>{error}</Alert>}
-      {ok && <Alert tone="success">{ok}</Alert>}
+      {error && (
+        <div className="lg:col-span-2">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {ok && (
+        <div className="lg:col-span-2">
+          <Alert tone="success">{ok}</Alert>
+        </div>
+      )}
 
       {/* شارژ کیف پول - فقط غیر درآمدی‌ها (مشتری/ادمین/پشتیبان) */}
       {!isEarner && (
@@ -118,36 +159,58 @@ export default function WalletView() {
             <div className="mb-1 text-xs text-muted">واریز کنید به کارت:</div>
             <AdminCard />
           </div>
-          <input
-            className="input"
-            dir="ltr"
-            inputMode="numeric"
-            placeholder="مبلغ شارژ (تومان)"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
+          <label className="field">
+            <span className="label">مبلغ شارژ (تومان)</span>
+            <input
+              className="input"
+              dir="ltr"
+              inputMode="numeric"
+              placeholder="مثلاً 500000"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </label>
           <label className="btn-ghost w-full cursor-pointer">
-            📎 {receipt ? receipt.name : "آپلود رسید واریز"}
+            {receipt ? receipt.name : "آپلود رسید واریز"}
             <input
               type="file"
               accept="image/*,.pdf"
-              className="hidden"
+              className="sr-only"
               onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
             />
           </label>
-          <button className="btn-primary w-full" disabled={busy} onClick={submitCharge}>
+          <button
+            className="btn-primary w-full"
+            disabled={busy}
+            onClick={submitCharge}
+          >
             ثبت درخواست شارژ
           </button>
 
           {charges.length > 0 && (
             <div className="mt-2 divide-y divide-line border-t border-line pt-2">
-              <div className="pb-2 text-xs font-bold text-muted">درخواست‌های شارژ من</div>
+              <div className="pb-2 text-xs font-bold text-muted">
+                درخواست‌های شارژ من
+              </div>
               {charges.slice(0, 5).map((c) => (
-                <div key={c.id} className="flex items-center justify-between py-2 text-sm">
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between py-2 text-sm"
+                >
                   <span>{money(c.amount)}</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-muted">{faDate(c.createdAt)}</span>
-                    <StatusBadge status={c.status === "approved" ? "active" : c.status === "rejected" ? "rejected" : "pending"} />
+                    <span className="text-[11px] text-muted">
+                      {faDate(c.createdAt)}
+                    </span>
+                    <StatusBadge
+                      status={
+                        c.status === "approved"
+                          ? "active"
+                          : c.status === "rejected"
+                            ? "rejected"
+                            : "pending"
+                      }
+                    />
                   </div>
                 </div>
               ))}
@@ -164,12 +227,17 @@ export default function WalletView() {
             <input
               className="input"
               dir="ltr"
+              aria-label="شماره شبا"
               placeholder="IR__________________________"
               value={sheba}
               onChange={(e) => setSheba(e.target.value)}
             />
-            <button className="btn-ghost w-full" onClick={saveSheba}>ذخیره شبا</button>
-            {w.sheba && <p className="text-xs text-success">شبای ثبت‌شده: {w.sheba}</p>}
+            <button className="btn-ghost w-full" onClick={saveSheba}>
+              ذخیره شبا
+            </button>
+            {w.sheba && (
+              <p className="text-xs text-success">شبای ثبت‌شده: {w.sheba}</p>
+            )}
           </div>
 
           <div className="card space-y-3 p-5">
@@ -178,13 +246,18 @@ export default function WalletView() {
               className="input"
               dir="ltr"
               inputMode="numeric"
+              aria-label="مبلغ تسویه به تومان"
               placeholder="مبلغ به تومان"
               value={settleAmount}
               onChange={(e) => setSettleAmount(e.target.value)}
             />
             <button
               className="btn-primary w-full"
-              disabled={!settleAmount || Number(settleAmount) <= 0 || w.hasPendingSettlement}
+              disabled={
+                !settleAmount ||
+                Number(settleAmount) <= 0 ||
+                w.hasPendingSettlement
+              }
               onClick={requestSettlement}
             >
               ثبت درخواست تسویه
@@ -194,25 +267,35 @@ export default function WalletView() {
       )}
 
       {/* تاریخچه تراکنش‌ها */}
-      <div className="card">
-        <h2 className="border-b border-line p-4 text-sm font-bold">تاریخچه تراکنش‌ها</h2>
+      <div className="card !p-0 lg:col-span-2">
+        <h2 className="border-b border-line p-4 text-sm font-bold">
+          تاریخچه تراکنش‌ها
+        </h2>
         {w.transactions.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted">تراکنشی ثبت نشده</p>
         ) : (
           <div className="divide-y divide-line">
             {w.transactions.map((t) => {
-              const negative = t.kind === "wallet_payment" || t.kind === "settlement";
+              const negative =
+                t.kind === "wallet_payment" || t.kind === "settlement";
               return (
-                <div key={t.id} className="flex items-center justify-between p-4 text-sm">
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm"
+                >
                   <div>
-                    <div className="font-bold">{WALLET_KIND_FA[t.kind] ?? t.kind}</div>
+                    <div className="font-bold">
+                      {WALLET_KIND_FA[t.kind] ?? t.kind}
+                    </div>
                     <div className="text-xs text-muted">{t.description}</div>
                     <div className="text-[11px] text-muted">
                       {faDate(t.createdAt)}
                       {t.orderId && <> · سفارش #{t.orderId}</>}
                     </div>
                   </div>
-                  <span className={`font-bold ${negative ? "text-danger" : "text-success"}`}>
+                  <span
+                    className={`font-bold ${negative ? "text-danger" : "text-success"}`}
+                  >
                     {negative ? "−" : "+"}
                     {money(t.amount)}
                   </span>
@@ -240,8 +323,12 @@ function AdminCard() {
   }, []);
   return (
     <div>
-      <div className="font-black tracking-wider" dir="ltr">{card}</div>
-      {holder && <div className="mt-1 text-xs text-muted">به نام: {holder}</div>}
+      <div className="font-semibold tracking-wider" dir="ltr">
+        {card}
+      </div>
+      {holder && (
+        <div className="mt-1 text-xs text-muted">به نام: {holder}</div>
+      )}
     </div>
   );
 }

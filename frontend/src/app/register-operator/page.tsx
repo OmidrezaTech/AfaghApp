@@ -43,7 +43,7 @@ function RegisterForm() {
     try {
       const r = await api.post<{ ok: boolean; devCode?: string }>(
         "/api/auth/request-otp",
-        { phone }
+        { phone },
       );
       setDevCode(r.devCode ?? null);
       setOtpSent(true);
@@ -62,7 +62,7 @@ function RegisterForm() {
       // فقط اعتبارسنجی کد - کاربر ساخته نمی‌شود (verify-otp کاربر جدید را می‌سازد و توکن می‌دهد)
       const r = await api.post<{ token: string; user: User }>(
         "/api/auth/verify-otp",
-        { phone, code, fullName: fullName || "اپراتور " + phone.slice(-4) }
+        { phone, code, fullName: fullName || "اپراتور " + phone.slice(-4) },
       );
       setToken(r.token);
       setStep("form");
@@ -76,12 +76,15 @@ function RegisterForm() {
   const submit = async () => {
     setError("");
     if (!fullName.trim()) return setError("نام و نام خانوادگی الزامی است");
-    if (!/^\d{10}$/.test(nationalId.trim())) return setError("کد ملی باید ۱۰ رقم باشد");
+    if (!/^\d{10}$/.test(nationalId.trim()))
+      return setError("کد ملی باید ۱۰ رقم باشد");
     if (!address.trim()) return setError("آدرس الزامی است");
-    if (!/^\d{4,}$/.test(postalCode.trim())) return setError("کد پستی معتبر وارد کنید");
+    if (!/^\d{4,}$/.test(postalCode.trim()))
+      return setError("کد پستی معتبر وارد کنید");
     if (!ownershipDoc) return setError("اجاره‌نامه یا سند مالکیت الزامی است");
     if (!nationalCard) return setError("تصویر کارت ملی الزامی است");
-    if (technicalDocs.length === 0) return setError("حداقل یک مدرک فنی/سابقه کار الزامی است");
+    if (technicalDocs.length === 0)
+      return setError("حداقل یک مدرک فنی/سابقه کار الزامی است");
 
     setLoading(true);
     try {
@@ -97,7 +100,7 @@ function RegisterForm() {
 
       const r = await api.postForm<{ token: string; user: User }>(
         "/api/auth/register-operator",
-        form
+        form,
       );
       setToken(r.token);
       setAuth(r.token, r.user);
@@ -111,10 +114,18 @@ function RegisterForm() {
   return (
     <div className="mx-auto max-w-xl space-y-4 p-6">
       <div className="flex items-center gap-3">
-        <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={44} height={44} className="rounded-xl" />
+        <Image
+          src="/afagh-logo.png"
+          alt="آفاق‌اپ"
+          width={44}
+          height={44}
+          className="rounded-xl"
+        />
         <div>
-          <h1 className="text-xl font-black">ثبت‌نام اپراتور</h1>
-          <p className="text-xs text-muted">پس از بررسی مدارک توسط ادمین، حساب شما فعال می‌شود</p>
+          <h1 className="page-title ">ثبت‌نام اپراتور</h1>
+          <p className="text-xs text-muted">
+            پس از بررسی مدارک توسط ادمین، حساب شما فعال می‌شود
+          </p>
         </div>
       </div>
 
@@ -122,18 +133,24 @@ function RegisterForm() {
       {step === "phone" && (
         <div className="card space-y-4 p-5">
           <div>
-            <label className="label">شماره موبایل</label>
-            <input
-              className="input text-center tracking-widest"
-              dir="ltr"
-              placeholder="09xxxxxxxxx"
-              inputMode="numeric"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+            <label className="field">
+              <span className="label">شماره موبایل</span>
+              <input
+                className="input text-center tracking-widest"
+                dir="ltr"
+                placeholder="09xxxxxxxxx"
+                inputMode="numeric"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </label>
           </div>
           {error && <Alert>{error}</Alert>}
-          <button className="btn-primary w-full" disabled={loading || phone.length < 10} onClick={sendOtp}>
+          <button
+            className="btn-primary w-full"
+            disabled={loading || phone.length < 10}
+            onClick={sendOtp}
+          >
             {loading ? "در حال ارسال..." : "دریافت کد تایید"}
           </button>
         </div>
@@ -143,19 +160,27 @@ function RegisterForm() {
       {step === "otp" && (
         <div className="card space-y-4 p-5">
           <div>
-            <label className="label">کد ۵ رقمی پیامک‌شده به {phone}</label>
-            <input
-              className="input text-center text-2xl tracking-[0.5em]"
-              dir="ltr"
-              inputMode="numeric"
-              maxLength={5}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-            {devCode && <p className="mt-2 text-xs text-warn">کد تست: {devCode}</p>}
+            <label className="field">
+              <span className="label">کد ۵ رقمی پیامک‌شده به {phone}</span>
+              <input
+                className="input text-center text-2xl tracking-[0.5em]"
+                dir="ltr"
+                inputMode="numeric"
+                maxLength={5}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            {devCode && (
+              <p className="mt-2 text-xs text-warn">کد تست: {devCode}</p>
+            )}
           </div>
           {error && <Alert>{error}</Alert>}
-          <button className="btn-primary w-full" disabled={loading || code.length < 5} onClick={verify}>
+          <button
+            className="btn-primary w-full"
+            disabled={loading || code.length < 5}
+            onClick={verify}
+          >
             تایید و ادامه
           </button>
         </div>
@@ -167,55 +192,86 @@ function RegisterForm() {
           <div className="card space-y-4 p-5">
             <h2 className="text-sm font-bold text-muted">۱) اطلاعات شخصی</h2>
             <div>
-              <label className="label">نام و نام خانوادگی *</label>
-              <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <label className="field">
+                <span className="label">نام و نام خانوادگی *</span>
+                <input
+                  className="input"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </label>
             </div>
             <div>
-              <label className="label">شماره ملی *</label>
-              <input
-                className="input"
-                dir="ltr"
-                inputMode="numeric"
-                maxLength={10}
-                value={nationalId}
-                onChange={(e) => setNationalId(e.target.value)}
-              />
+              <label className="field">
+                <span className="label">شماره ملی *</span>
+                <input
+                  className="input"
+                  dir="ltr"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={nationalId}
+                  onChange={(e) => setNationalId(e.target.value)}
+                />
+              </label>
             </div>
             <div>
-              <label className="label">آدرس *</label>
-              <textarea className="input min-h-[80px]" value={address} onChange={(e) => setAddress(e.target.value)} />
+              <label className="field">
+                <span className="label">آدرس *</span>
+                <textarea
+                  className="input min-h-[80px]"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
+              </label>
             </div>
             <div>
-              <label className="label">کد پستی *</label>
-              <input
-                className="input"
-                dir="ltr"
-                inputMode="numeric"
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-              />
+              <label className="field">
+                <span className="label">کد پستی *</span>
+                <input
+                  className="input"
+                  dir="ltr"
+                  inputMode="numeric"
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                />
+              </label>
             </div>
           </div>
 
           <div className="card space-y-4 p-5">
-            <h2 className="text-sm font-bold text-muted">۲) مدارک (همه اجباری)</h2>
+            <h2 className="text-sm font-bold text-muted">
+              ۲) مدارک (همه اجباری)
+            </h2>
 
             <FileField
               label="اجاره‌نامه یا سند مالکیت *"
               file={ownershipDoc}
               onFile={setOwnershipDoc}
             />
-            <FileField label="کارت ملی *" file={nationalCard} onFile={setNationalCard} />
+            <FileField
+              label="کارت ملی *"
+              file={nationalCard}
+              onFile={setNationalCard}
+            />
 
             <div>
-              <label className="label">مدارک فنی / سابقه کار * (می‌توانید چند فایل اضافه کنید)</label>
+              <label className="label">
+                مدارک فنی / سابقه کار * (می‌توانید چند فایل اضافه کنید)
+              </label>
               <div className="space-y-2">
                 {technicalDocs.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm">
-                    <span className="truncate">📎 {f.name}</span>
+                  <div
+                    key={i}
+                    className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm"
+                  >
+                    <span className="truncate">{f.name}</span>
                     <button
                       className="text-danger"
-                      onClick={() => setTechnicalDocs(technicalDocs.filter((_, j) => j !== i))}
+                      onClick={() =>
+                        setTechnicalDocs(
+                          technicalDocs.filter((_, j) => j !== i),
+                        )
+                      }
                     >
                       حذف
                     </button>
@@ -225,7 +281,7 @@ function RegisterForm() {
                   افزودن فایل
                   <input
                     type="file"
-                    className="hidden"
+                    className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) setTechnicalDocs([...technicalDocs, f]);
@@ -239,9 +295,14 @@ function RegisterForm() {
 
           {error && <Alert>{error}</Alert>}
           <p className="rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
-            برای تاسیس موسسه، پس از فعال‌سازی حساب از بخش «مدیریت موسسه من» در پروفایل اقدام کنید.
+            برای تاسیس موسسه، پس از فعال‌سازی حساب از بخش «مدیریت موسسه من» در
+            پروفایل اقدام کنید.
           </p>
-          <button className="btn-primary w-full !py-3" disabled={loading} onClick={submit}>
+          <button
+            className="btn-primary w-full !py-3"
+            disabled={loading}
+            onClick={submit}
+          >
             {loading ? "در حال ثبت..." : "ارسال برای تایید ادمین"}
           </button>
         </div>
@@ -263,11 +324,11 @@ function FileField({
     <div>
       <label className="label">{label}</label>
       <label className="btn-ghost w-full cursor-pointer">
-        📎 {file ? file.name : "انتخاب فایل"}
+        {file ? file.name : "انتخاب فایل"}
         <input
           type="file"
           accept="image/*,.pdf"
-          className="hidden"
+          className="sr-only"
           onChange={(e) => onFile(e.target.files?.[0] ?? null)}
         />
       </label>

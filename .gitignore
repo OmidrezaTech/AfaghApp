@@ -16,3 +16,6 @@ backend/uploads/
 # misc
 .DS_Store
 *.log
+
+# Local visual QA output
+frontend/.ui-review/

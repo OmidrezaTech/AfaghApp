@@ -10,6 +10,8 @@ import RealtimeLayer from "@/components/RealtimeLayer";
 import ToastHost from "@/components/ToastHost";
 import ThemeToggle from "@/components/ThemeToggle";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
+import Dialog from "@/components/Dialog";
+import { Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
 import type { Role, User } from "@/lib/types";
 
@@ -21,10 +23,20 @@ const ROLE_HOME: Record<Role, string> = {
   admin: "/admin",
 };
 
+const ROLE_FA: Record<Role, string> = {
+  customer: "پنل مشتری",
+  operator: "پنل اپراتور",
+  institute_manager: "پنل مؤسسه",
+  support: "پشتیبانی",
+  admin: "مدیریت آفاق",
+};
+
 type Item = { href: string; label: string; icon: string };
 type Entry = Item | { label: string; icon: string; children: Item[] };
 
-const isGroup = (e: Entry): e is { label: string; icon: string; children: Item[] } => "children" in e;
+const isGroup = (
+  e: Entry,
+): e is { label: string; icon: string; children: Item[] } => "children" in e;
 
 /** منوی پنل: گروه‌بندی شده تا زیرمنو جای تب را بگیرد و اسکرول‌بار کوتاه بماند */
 const NAV: Record<Role, Entry[]> = {
@@ -104,33 +116,20 @@ const NAV: Record<Role, Entry[]> = {
   ],
 };
 
-/** مسیرهایی که محتوایشان گفتگو/فرم است و نباید تا ۱۶۰۰px کش بیاید */
-const NARROW = [
-  "/app",
-  "/operator",
-  "/institute",
-  "/support",
-  "/profile",
-  "/admin/chats",
-  "/admin/arbitration",
-  "/admin/settings",
-];
-
 export default function Shell({ children }: { children: React.ReactNode }) {
   const { user, token, logout, setUser } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
-  // گروه‌های باز در سایدبار؛ گروهی که مسیر فعلی داخل آن است همیشه باز می‌ماند
-  const [openGroups, setOpenGroups] = useState<string[]>([]);
-  // منتظر hydrate شدن zustand-persist بمان تا توکنِ ذخیره‌شده از بین نرود
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [hydratedState, setHydratedState] = useState(false);
   useEffect(() => {
-    const unsub = useAuth.persist.onFinishHydration(() => setHydratedState(true));
+    const unsub = useAuth.persist.onFinishHydration(() =>
+      setHydratedState(true),
+    );
     setHydratedState(useAuth.persist.hasHydrated());
     return unsub;
   }, []);
-
   useEffect(() => {
     if (hydratedState && !token) {
       router.replace("/login");
@@ -141,9 +140,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       .get<User>("/api/auth/me")
       .then((u) => {
         setUser(u);
-        if (u.status === "pending" && pathname !== "/pending") {
+        if (u.status === "pending" && pathname !== "/pending")
           router.replace("/pending");
-        } else if (u.status === "rejected") {
+        else if (u.status === "rejected") {
           logout();
           router.replace("/login?rejected=1");
         }
@@ -154,97 +153,95 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, hydratedState]);
-
-  // کشوی موبایل با تغییر مسیر بسته شود
   useEffect(() => {
     setDrawer(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!drawer) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [drawer]);
-
   const nav = useMemo(() => (user ? (NAV[user.role] ?? []) : []), [user]);
-
-  if (!user) {
+  if (!user)
     return (
-      <div className="flex min-h-screen items-center justify-center text-muted">
-        <span className="h-6 w-6 animate-spin rounded-full border-2 border-line border-t-brand" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner label="در حال آماده‌سازی فضای کار..." />
       </div>
     );
-  }
-
   const home = ROLE_HOME[user.role];
-  // جدول‌ها و شبکه‌ها از کل عرض استفاده می‌کنند؛ گفتگو و فرم‌ها ستونی می‌مانند
-  const wide = !NARROW.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  const isOpenGroup = (label: string) => openGroups.includes(label);
-
-  const toggleGroup = (label: string) =>
-    setOpenGroups((g) => (g.includes(label) ? g.filter((x) => x !== label) : [...g, label]));
-
-  /** لینک آیتم؛ اگر مسیر فعال بود گروه والدش را باز کن */
-  const linkClass = (active: boolean, sub = false) =>
-    `flex items-center gap-3 rounded-xl text-[14px] transition-all duration-150 ${
-      sub ? "py-2.5 pr-9 text-[13.5px] " : "px-3 py-2.5 font-semibold "
-    }${active ? "bg-accent/10 text-accent" : "text-muted hover:bg-ink/[0.05] hover:text-ink"}`;
-
-  const renderNav = (onNavigate?: () => void) => (
-    <nav className="space-y-1">
-      {nav.map((e) => {
-        if (!isGroup(e)) {
-          const active = pathname === e.href || (e.href !== home && pathname.startsWith(`${e.href}/`));
+  const flat = nav.flatMap((entry) =>
+    isGroup(entry) ? entry.children : [entry],
+  );
+  const activeItem = flat
+    .filter(
+      (item) =>
+        pathname === item.href ||
+        (item.href !== home && pathname.startsWith(`${item.href}/`)),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const title =
+    pathname === "/profile"
+      ? "پروفایل من"
+      : pathname === "/app/new"
+        ? "سفارش جدید"
+        : pathname.startsWith("/app/orders/")
+          ? "جزئیات سفارش"
+          : (activeItem?.label ?? "فضای کار");
+  const formPage = ["/profile", "/app/new", "/admin/settings"].includes(
+    pathname,
+  );
+  const activeHref = activeItem?.href;
+  const renderNav = (surface: string) => (
+    <nav aria-label="منوی اصلی" className="space-y-0.5">
+      {nav.map((entry, index) => {
+        if (!isGroup(entry))
           return (
-            <Link key={e.href} href={e.href} className={linkClass(active)} onClick={onNavigate}>
-              <Icon name={e.icon} size={19} className={active ? "" : "opacity-70"} />
-              {e.label}
+            <Link
+              key={entry.href}
+              href={entry.href}
+              className="sidebar-link"
+              aria-current={activeHref === entry.href ? "page" : undefined}
+              onClick={() => setDrawer(false)}
+            >
+              <Icon name={entry.icon} size={17} />
+              <span>{entry.label}</span>
             </Link>
           );
-        }
-        // گروه: اگر یکی از فرزندان فعال باشد، گروه باز و پررنگ است
-        const childActive = e.children.some((c) => pathname === c.href || pathname.startsWith(`${c.href}/`));
-        // وقتی یک فرزند دقیقاً مطابق است، فقط همان فعال شود (مثل /admin/blog/new در برابر /admin/blog)
-        const hasExact = e.children.some((c) => pathname === c.href);
-        const open = isOpenGroup(e.label) || childActive;
+        const expanded = !collapsedGroups.includes(entry.label);
         return (
-          <div key={e.label}>
+          <div key={entry.label}>
             <button
-              onClick={() => toggleGroup(e.label)}
-              aria-expanded={open}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all duration-150 ${
-                childActive ? "text-ink" : "text-muted hover:bg-ink/[0.05] hover:text-ink"
-              }`}
+              type="button"
+              className="sidebar-group"
+              aria-expanded={expanded}
+              aria-controls={`navigation-${surface}-${index}`}
+              onClick={() =>
+                setCollapsedGroups((prev) =>
+                  prev.includes(entry.label)
+                    ? prev.filter((label) => label !== entry.label)
+                    : [...prev, entry.label],
+                )
+              }
             >
-              <Icon name={e.icon} size={19} className={childActive ? "text-accent" : "opacity-70"} />
-              <span className="flex-1 text-right">{e.label}</span>
+              <span>{entry.label}</span>
               <Icon
                 name="down"
-                size={14}
-                className={`opacity-50 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+                size={12}
+                className={`transition-transform ${expanded ? "" : "-rotate-90"}`}
               />
             </button>
-            {open && (
-              <div className="mt-1 space-y-0.5 border-r-2 border-accent/30 pr-2">
-                {e.children.map((c) => {
-                  const active = hasExact
-                    ? pathname === c.href
-                    : pathname === c.href || pathname.startsWith(`${c.href}/`);
-                  return (
-                    <Link
-                      key={c.href}
-                      href={c.href}
-                      className={linkClass(active, true)}
-                      onClick={onNavigate}
-                    >
-                      <Icon name={c.icon} size={15} className={active ? "" : "opacity-60"} />
-                      {c.label}
-                    </Link>
-                  );
-                })}
+            {expanded && (
+              <div
+                id={`navigation-${surface}-${index}`}
+                className="space-y-0.5"
+              >
+                {entry.children.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="sidebar-link"
+                    aria-current={activeHref === item.href ? "page" : undefined}
+                    onClick={() => setDrawer(false)}
+                  >
+                    <Icon name={item.icon} size={17} />
+                    <span>{item.label}</span>
+                  </Link>
+                ))}
               </div>
             )}
           </div>
@@ -252,176 +249,197 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       })}
     </nav>
   );
-
+  const avatar = user.avatarUrl ? (
+    <Image
+      src={fileUrl(user.avatarUrl)!}
+      alt=""
+      width={32}
+      height={32}
+      className="h-8 w-8 shrink-0 rounded-lg border border-line object-cover"
+    />
+  ) : (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-panel text-xs font-semibold text-muted">
+      {(user.fullName || "آ").trim().charAt(0)}
+    </span>
+  );
   const userCard = (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
-        {user.avatarUrl ? (
-          <Image
-            src={fileUrl(user.avatarUrl)!}
-            alt="عکس پروفایل"
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 rounded-full border border-line object-cover"
-          />
-        ) : (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-panel2 text-muted">
-            <Icon name="user" size={16} />
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-bold">{user.fullName}</div>
-          <div className="truncate text-[11px] text-muted" dir="ltr">
-            {user.phone}
+    <div className="space-y-3">
+      <div className="flex items-center gap-2.5">
+        <Link
+          href="/profile"
+          className="flex min-w-0 flex-1 items-center gap-2.5"
+          onClick={() => setDrawer(false)}
+        >
+          {avatar}
+          <div className="min-w-0">
+            <div className="truncate text-xs font-semibold">
+              {user.fullName || "حساب کاربری"}
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              {ROLE_FA[user.role]}
+            </div>
           </div>
-        </div>
+        </Link>
         <ThemeToggle compact />
       </div>
-      <Link
-        href="/profile"
-        onClick={() => setDrawer(false)}
-        className={`btn-ghost w-full ${pathname === "/profile" ? "!border-brand text-accent" : ""}`}
-      >
-        <Icon name="user" size={16} /> پروفایل من
-      </Link>
-      <button
-        className="btn-ghost w-full"
-        onClick={() => {
-          logout();
-          router.replace("/login");
-        }}
-      >
-        <Icon name="logout" size={16} /> خروج
-      </button>
+      <div className="flex gap-1">
+        <Link
+          href="/profile"
+          className="btn-quiet btn-sm flex-1"
+          onClick={() => setDrawer(false)}
+        >
+          <Icon name="user" size={14} />
+          پروفایل
+        </Link>
+        <button
+          type="button"
+          className="btn-quiet btn-sm flex-1"
+          onClick={() => {
+            logout();
+            router.replace("/login");
+          }}
+        >
+          <Icon name="logout" size={14} />
+          خروج
+        </button>
+      </div>
     </div>
   );
-
   return (
     <div className="flex min-h-screen">
-      {/* لایه real-time سراسری + توست‌ها */}
+      <a
+        href="#main-content"
+        className="sr-only fixed right-4 top-4 z-[100] rounded-lg bg-panel p-3 focus:not-sr-only"
+      >
+        رفتن به محتوای اصلی
+      </a>
       <RealtimeLayer />
       <ToastHost />
-
-      {/* ================= سایدبار دسکتاپ ================= */}
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col border-l border-line lg:flex">
-        <Link href={home} className="flex items-center gap-2.5 px-5 py-4">
-          <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={34} height={34} className="rounded-xl" />
-          <span className="text-[17px] font-black tracking-tight">آفاق‌اپ</span>
+      <aside className="app-sidebar sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col border-l border-line lg:flex">
+        <Link
+          href={home}
+          className="flex h-[72px] shrink-0 items-center gap-3 px-5"
+        >
+          <Image
+            src="/afagh-logo.png"
+            alt=""
+            width={30}
+            height={30}
+            className="rounded-lg"
+          />
+          <span className="text-base font-semibold">آفاق‌اپ</span>
+          <span className="mr-auto rounded border border-line bg-panel px-1.5 py-0.5 text-[10px] text-muted">
+            فضای کار
+          </span>
         </Link>
-        {/* اسکرول مستقل و نازک: منو هرچقدر بلند شد، پروفایل و خروج سر جایشان می‌مانند */}
-        <div className="nav-scroll min-h-0 flex-1 px-3 pb-2">{renderNav()}</div>
-        <div className="border-t border-line p-3">{userCard}</div>
+        <div className="nav-scroll min-h-0 flex-1 px-3 pb-5">
+          {renderNav("desktop")}
+        </div>
+        <div className="border-t border-line p-4">{userCard}</div>
       </aside>
-
-      {/* ================= محتوا ================= */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* هدر موبایل/تبلت */}
-        <header className="appbar lg:hidden">
+        <header className="appbar sm:px-6 lg:px-8">
           <button
-            onClick={() => setDrawer(true)}
+            type="button"
+            className="btn-quiet btn-icon lg:hidden"
             aria-label="باز کردن منو"
-            className="btn-ghost btn-icon -mr-1"
+            aria-expanded={drawer}
+            onClick={() => setDrawer(true)}
           >
-            <span className="flex flex-col items-start justify-center gap-[3px]">
-              <span className="block h-[2px] w-4 rounded-full bg-current" />
-              <span className="block h-[2px] w-3 rounded-full bg-current" />
-              <span className="block h-[2px] w-4 rounded-full bg-current" />
-            </span>
+            <Icon name="menu" size={20} />
           </button>
-          <Link href={home} className="flex items-center gap-2">
-            <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={26} height={26} className="rounded-lg" />
-            <span className="text-[15px] font-black">آفاق‌اپ</span>
-          </Link>
-          <div className="mr-auto flex items-center gap-1">
-            {user.avatarUrl ? (
-              <Link href="/profile" aria-label="پروفایل">
-                <Image
-                  src={fileUrl(user.avatarUrl)!}
-                  alt="پروفایل"
-                  width={30}
-                  height={30}
-                  className="h-[30px] w-[30px] rounded-full border border-line object-cover"
-                />
-              </Link>
-            ) : (
-              <Link href="/profile" aria-label="پروفایل" className="btn-ghost btn-icon">
-                <Icon name="user" size={17} />
+          <nav className="breadcrumb" aria-label="مسیر صفحه">
+            <Link href={home} className="hidden hover:text-ink sm:block">
+              {ROLE_FA[user.role]}
+            </Link>
+            <Icon name="forward" size={12} className="hidden sm:block" />
+            <span className="truncate font-medium text-ink" aria-current="page">
+              {title}
+            </span>
+          </nav>
+          <div className="mr-auto flex items-center gap-2">
+            <Link href="/" className="btn-quiet btn-sm hidden sm:inline-flex">
+              <Icon name="arrow" size={14} />
+              وب‌سایت
+            </Link>
+            {user.role === "customer" && (
+              <Link href="/app/new" className="btn-primary btn-sm">
+                <Icon name="plus" size={14} />
+                سفارش جدید
               </Link>
             )}
+            <Link href="/profile" aria-label="پروفایل من" className="lg:hidden">
+              {avatar}
+            </Link>
           </div>
         </header>
-
-        <main className="min-w-0 flex-1 pb-24 lg:pb-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 pb-24 focus:outline-none lg:pb-8"
+        >
           <div
-            className={`mx-auto w-full space-y-5 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 ${
-              wide ? "max-w-shell" : "max-w-5xl"
-            }`}
+            className={`mx-auto w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}
           >
             <AnnouncementBanner />
             {user.profileComplete === false &&
-              (user.role === "customer" || user.role === "operator" || user.role === "institute_manager") && (
+              ["customer", "operator", "institute_manager"].includes(
+                user.role,
+              ) && (
                 <Link
                   href="/profile"
-                  className="block rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs font-bold leading-6 text-warn"
+                  className="flex items-start gap-2.5 rounded-lg border border-warn/20 bg-warn/5 p-3.5 text-xs leading-6 text-warn"
                 >
-                  ⚠️ پروفایل شما کامل نیست — برای شروع کار، نام و کد ملی (و شبا برای اپراتورها) را از پروفایل تکمیل کنید.
+                  <Icon name="alert" size={16} className="mt-1" />
+                  <span>
+                    برای شروع کار، نام و کد ملی{" "}
+                    {user.role === "customer" ? "" : "و شبا "}را در پروفایل
+                    تکمیل کنید.
+                    <span className="mr-2 font-semibold underline underline-offset-4">
+                      تکمیل پروفایل
+                    </span>
+                  </span>
                 </Link>
               )}
             {children}
           </div>
         </main>
       </div>
-
-      {/* ================= کشوی موبایل ================= */}
-      {drawer && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            aria-label="بستن منو"
-            onClick={() => setDrawer(false)}
-            className="absolute inset-0 animate-fade-in bg-ink/40 backdrop-blur-sm"
-          />
-          <aside className="absolute inset-y-0 right-0 flex w-[86%] max-w-xs animate-drawer-in flex-col border-l border-line bg-bg shadow-drawer">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-              <Link href={home} className="flex items-center gap-2.5">
-                <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={30} height={30} className="rounded-lg" />
-                <span className="font-black">آفاق‌اپ</span>
-              </Link>
-              <button onClick={() => setDrawer(false)} aria-label="بستن" className="btn-ghost btn-icon">
-                <Icon name="x" size={18} />
-              </button>
-            </div>
-            <div className="nav-scroll min-h-0 flex-1 px-3 py-3">{renderNav(() => setDrawer(false))}</div>
-            <div className="border-t border-line p-3">{userCard}</div>
-          </aside>
+      <Dialog
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        drawer
+        title="آفاق‌اپ · فضای کار"
+      >
+        <div className="app-sidebar nav-scroll min-h-0 flex-1 px-3 py-4">
+          {renderNav("mobile")}
         </div>
-      )}
-
-      {/* ================= نوار پایین موبایل ================= */}
-      <nav className="tabbar lg:hidden">
-        {nav.slice(0, 3).map((e) => {
-          // برای گروه‌ها، تب به اولین زیرمن اشاره می‌کند و برچسب همان زیرمنو را می‌گیرد
-          const item = isGroup(e) ? e.children[0] : e;
-          const active =
-            pathname === item.href || (item.href !== home && pathname.startsWith(`${item.href}/`));
+        <div className="border-t border-line p-4">{userCard}</div>
+      </Dialog>
+      <nav className="tabbar lg:hidden" aria-label="دسترسی سریع">
+        {nav.slice(0, 3).map((entry) => {
+          const item = isGroup(entry) ? entry.children[0] : entry;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`tap flex flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium ${
-                active ? "text-accent" : "text-muted"
-              }`}
+              aria-current={activeHref === item.href ? "page" : undefined}
+              className={`tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium ${activeHref === item.href ? "text-accent" : "text-muted"}`}
             >
-              <Icon name={e.icon} size={21} />
+              <Icon name={item.icon} size={19} />
               <span className="max-w-full truncate px-1">{item.label}</span>
             </Link>
           );
         })}
         <button
+          type="button"
           onClick={() => setDrawer(true)}
-          className="tap flex flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-muted"
+          className="tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium text-muted"
+          aria-label="باز کردن همه بخش‌ها"
+          aria-expanded={drawer}
         >
-          <Icon name="gear" size={21} />
-          <span>منو</span>
+          <Icon name="menu" size={19} />
+          <span>بیشتر</span>
         </button>
       </nav>
     </div>

@@ -81,11 +81,16 @@ export default function ServiceItemsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="flex items-center gap-2 text-xl font-black">
+        <h1 className="page-title flex items-center gap-2">
           <Icon name="box" size={20} className="text-accent" />
           {t.name}
         </h1>
-        <button className="btn-ghost text-sm" onClick={() => router.push("/admin/rate-card")}>→ بازگشت</button>
+        <button
+          className="btn-ghost text-sm"
+          onClick={() => router.push("/admin/rate-card")}
+        >
+          → بازگشت
+        </button>
       </div>
 
       {ok && <Alert tone="success">{ok}</Alert>}
@@ -93,8 +98,13 @@ export default function ServiceItemsPage() {
 
       <div className="card divide-y divide-line">
         <div className="flex items-center justify-between p-4">
-          <span className="text-sm font-bold">زیرخدمت‌ها ({t.items.length})</span>
-          <button className="btn-primary text-sm" onClick={() => setShowAdd(!showAdd)}>
+          <span className="text-sm font-bold">
+            زیرخدمت‌ها ({t.items.length})
+          </span>
+          <button
+            className="btn-primary text-sm"
+            onClick={() => setShowAdd(!showAdd)}
+          >
             <Icon name="plus" size={15} />
             زیرخدمت جدید
           </button>
@@ -102,15 +112,17 @@ export default function ServiceItemsPage() {
 
         {/* فرم افزودن */}
         {showAdd && (
-          <div className="space-y-2 bg-white/[0.03] p-4">
+          <div className="space-y-2 bg-panel2/40 p-4">
             <div className="flex flex-wrap gap-2">
               <input
+                aria-label="نام زیرخدمت"
                 className="input flex-1 min-w-[160px]"
                 placeholder="نام زیرخدمت (مثلاً: تنظیم اظهارنامه)"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
               <input
+                aria-label="قیمت پایه (تومان)"
                 className="input w-40"
                 dir="ltr"
                 inputMode="numeric"
@@ -120,6 +132,7 @@ export default function ServiceItemsPage() {
               />
             </div>
             <input
+              aria-label="توضیحات زیرخدمت"
               className="input"
               placeholder="توضیح (اختیاری)"
               value={newDesc}
@@ -138,7 +151,7 @@ export default function ServiceItemsPage() {
                         basePrice: Number(newPrice) || 0,
                         description: newDesc,
                       }),
-                    "زیرخدمت اضافه شد"
+                    "زیرخدمت اضافه شد",
                   ).then(() => {
                     setNewName("");
                     setNewPrice("");
@@ -149,7 +162,9 @@ export default function ServiceItemsPage() {
               >
                 ذخیره
               </button>
-              <button className="btn-ghost" onClick={() => setShowAdd(false)}>انصراف</button>
+              <button className="btn-ghost" onClick={() => setShowAdd(false)}>
+                انصراف
+              </button>
             </div>
           </div>
         )}
@@ -161,8 +176,14 @@ export default function ServiceItemsPage() {
               /* ویرایش */
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
-                  <input className="input flex-1 min-w-[160px]" value={editName} onChange={(e) => setEditName(e.target.value)} />
                   <input
+                    aria-label="نام خدمت"
+                    className="input flex-1 min-w-[160px]"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                  />
+                  <input
+                    aria-label="قیمت پایه (تومان)"
                     className="input w-40"
                     dir="ltr"
                     inputMode="numeric"
@@ -170,7 +191,13 @@ export default function ServiceItemsPage() {
                     onChange={(e) => setEditPrice(e.target.value)}
                   />
                 </div>
-                <input className="input" placeholder="توضیح" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
+                <input
+                  aria-label="توضیحات خدمت"
+                  className="input"
+                  placeholder="توضیح"
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                />
                 <div className="flex gap-2">
                   <button
                     className="btn-primary flex-1"
@@ -185,27 +212,41 @@ export default function ServiceItemsPage() {
                             isActive: it.isActive,
                             sortOrder: it.sortOrder,
                           }),
-                        "ذخیره شد"
+                        "ذخیره شد",
                       ).then(() => setEditId(null))
                     }
                   >
                     ذخیره
                   </button>
-                  <button className="btn-ghost" onClick={() => setEditId(null)}>انصراف</button>
+                  <button className="btn-ghost" onClick={() => setEditId(null)}>
+                    انصراف
+                  </button>
                 </div>
               </div>
             ) : (
               /* نمایش */
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className={`text-sm font-bold ${it.isActive ? "" : "text-muted line-through"}`}>
+                  <div
+                    className={`text-sm font-bold ${it.isActive ? "" : "text-muted line-through"}`}
+                  >
                     {it.name}
-                    {!it.isActive && <span className="badge mr-2 bg-warn/10 text-warn">غیرفعال</span>}
+                    {!it.isActive && (
+                      <span className="badge mr-2 bg-warn/10 text-warn">
+                        غیرفعال
+                      </span>
+                    )}
                   </div>
-                  {it.description && <div className="mt-0.5 text-xs text-muted">{it.description}</div>}
+                  {it.description && (
+                    <div className="mt-0.5 text-xs text-muted">
+                      {it.description}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-black text-warn">{money(it.basePrice)}</span>
+                  <span className="text-sm font-semibold text-warn">
+                    {money(it.basePrice)}
+                  </span>
                   {/* ویرایش */}
                   <button
                     className="flex h-8 w-8 items-center justify-center rounded-full text-accent transition-colors hover:bg-accent/10"
@@ -233,7 +274,7 @@ export default function ServiceItemsPage() {
                             isActive: !it.isActive,
                             sortOrder: it.sortOrder,
                           }),
-                        "ذخیره شد"
+                        "ذخیره شد",
                       )
                     }
                   >
@@ -245,7 +286,10 @@ export default function ServiceItemsPage() {
                     title="حذف"
                     onClick={() => {
                       if (confirm(`زیرخدمت «${it.name}» حذف شود؟`)) {
-                        wrap(() => api.del(`/api/services/admin/items/${it.id}`), "حذف شد");
+                        wrap(
+                          () => api.del(`/api/services/admin/items/${it.id}`),
+                          "حذف شد",
+                        );
                       }
                     }}
                   >
@@ -258,7 +302,9 @@ export default function ServiceItemsPage() {
         ))}
 
         {t.items.length === 0 && !showAdd && (
-          <p className="p-6 text-center text-sm text-muted">هنوز زیرخدمتی ندارید — یکی اضافه کنید</p>
+          <p className="p-6 text-center text-sm text-muted">
+            هنوز زیرخدمتی ندارید — یکی اضافه کنید
+          </p>
         )}
       </div>
     </div>

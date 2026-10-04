@@ -47,7 +47,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
         .get<CategoryRow[]>("/api/admin/blog/categories")
         .then(setCats)
         .catch(() => setCats([])),
-    []
+    [],
   );
 
   useEffect(() => {
@@ -102,12 +102,17 @@ export default function PostEditor({ postId }: { postId?: number }) {
       setError("عنوان (۵ حرف) و متن (۲۰ حرف) الزامی است");
       return;
     }
-    const category = form.category === NEW_CAT ? freshCat.trim() : form.category;
+    const category =
+      form.category === NEW_CAT ? freshCat.trim() : form.category;
     setBusy(true);
     setError("");
     setMsg("");
     try {
-      const payload = { ...form, category, ...(publish === undefined ? {} : { isPublished: publish }) };
+      const payload = {
+        ...form,
+        category,
+        ...(publish === undefined ? {} : { isPublished: publish }),
+      };
       if (editing) await api.patch(`/api/admin/blog/${postId}`, payload);
       else await api.post("/api/admin/blog", payload);
       if (!editing) {
@@ -135,10 +140,16 @@ export default function PostEditor({ postId }: { postId?: number }) {
       {/* سربرگ */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/admin/blog" className="btn-ghost btn-icon" aria-label="بازگشت به فهرست مطالب">
+          <Link
+            href="/admin/blog"
+            className="btn-ghost btn-icon"
+            aria-label="بازگشت به فهرست مطالب"
+          >
             <Icon name="back" size={17} />
           </Link>
-          <h1 className="page-title">{editing ? "ویرایش مطلب" : "مطلب جدید"}</h1>
+          <h1 className="page-title">
+            {editing ? "ویرایش مطلب" : "مطلب جدید"}
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {editing && (
@@ -151,7 +162,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
               {form.isPublished ? "تبدیل به پیش‌نویس" : "انتشار"}
             </button>
           )}
-          <button className="btn-primary" disabled={busy} onClick={() => save()}>
+          <button
+            className="btn-primary"
+            disabled={busy}
+            onClick={() => save()}
+          >
             <Icon name="check" size={15} />
             {editing ? "ذخیره تغییرات" : "ذخیره پیش‌نویس"}
           </button>
@@ -165,8 +180,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="card space-y-4 p-5">
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-muted">عنوان مقاله</label>
+            <label className="mb-1 block text-[11px] font-bold text-muted">
+              عنوان مقاله
+            </label>
             <input
+              aria-label="عنوان"
               className="input"
               placeholder="مثلا: پرداخت امن در آفاق‌اپ چگونه کار می‌کند؟"
               value={form.title}
@@ -175,8 +193,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-muted">خلاصه کوتاه</label>
+            <label className="mb-1 block text-[11px] font-bold text-muted">
+              خلاصه کوتاه
+            </label>
             <textarea
+              aria-label="خلاصه کوتاه"
               className="input min-h-[80px]"
               placeholder="خلاصه‌ای که در فهرست مطالب و نتایج گوگل نمایش داده می‌شود"
               value={form.excerpt}
@@ -186,17 +207,26 @@ export default function PostEditor({ postId }: { postId?: number }) {
 
           <div>
             <label className="mb-1 block text-[11px] font-bold text-muted">
-              متن مقاله — با <code className="rounded bg-line/60 px-1">##</code> برای تیتر و{" "}
-              <code className="rounded bg-line/60 px-1">-</code> برای بولت
+              متن مقاله — با <code className="rounded bg-line/60 px-1">##</code>{" "}
+              برای تیتر و <code className="rounded bg-line/60 px-1">-</code>{" "}
+              برای بولت
             </label>
             <textarea
+              aria-label="متن"
               className="input min-h-[420px] font-mono text-[13px] leading-7"
-              placeholder={"مقدمه مقاله...\n\n## تیتر بخش اول\nمتن بخش اول...\n\n- نکته اول\n- نکته دوم"}
+              placeholder={
+                "مقدمه مقاله...\n\n## تیتر بخش اول\nمتن بخش اول...\n\n- نکته اول\n- نکته دوم"
+              }
               value={form.body}
               onChange={(e) => setForm({ ...form, body: e.target.value })}
             />
             <p className="mt-1 text-[10px] text-muted">
-              {form.body.trim().split(/\s+/).filter(Boolean).length.toLocaleString("fa-IR")} کلمه
+              {form.body
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .length.toLocaleString("fa-IR")}{" "}
+              کلمه
             </p>
           </div>
         </div>
@@ -204,7 +234,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
         {/* ---------- ستون کناری ---------- */}
         <div className="space-y-4">
           <div className="card space-y-3 p-4">
-            <h2 className="flex items-center gap-2 text-xs font-black">
+            <h2 className="flex items-center gap-2 text-xs font-semibold">
               <Icon name="tag" size={15} className="text-accent" />
               انتشار
             </h2>
@@ -212,14 +242,19 @@ export default function PostEditor({ postId }: { postId?: number }) {
               <input
                 type="checkbox"
                 checked={form.isPublished}
-                onChange={(e) => setForm({ ...form, isPublished: e.target.checked })}
+                onChange={(e) =>
+                  setForm({ ...form, isPublished: e.target.checked })
+                }
               />
               انتشار عمومی
             </label>
 
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-muted">دسته‌بندی</label>
+              <label className="mb-1 block text-[11px] font-bold text-muted">
+                دسته‌بندی
+              </label>
               <select
+                aria-label="دسته‌بندی مطلب"
                 className="input"
                 value={form.category || (freshCat ? NEW_CAT : "")}
                 onChange={(e) => {
@@ -238,6 +273,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
               </select>
               {form.category === NEW_CAT && (
                 <input
+                  aria-label="نام دسته جدید"
                   className="input mt-2"
                   placeholder="نام دسته جدید"
                   value={freshCat}
@@ -253,10 +289,13 @@ export default function PostEditor({ postId }: { postId?: number }) {
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-muted">نشانی صفحه (اسلاگ)</label>
+              <label className="mb-1 block text-[11px] font-bold text-muted">
+                نشانی صفحه (اسلاگ)
+              </label>
               <div className="flex items-center gap-2" dir="ltr">
                 <span className="shrink-0 text-xs text-muted">/blog/</span>
                 <input
+                  aria-label="نشانی صفحه"
                   className="input text-left"
                   placeholder="payment-guide"
                   value={form.slug}
@@ -269,7 +308,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
           {/* سئو */}
           <div className="card space-y-3 p-4">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-xs font-black">
+              <h2 className="flex items-center gap-2 text-xs font-semibold">
                 <Icon name="gauge" size={15} className="text-accent" />
                 سئو
               </h2>
@@ -281,7 +320,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
               </button>
             </div>
 
-            <button className="btn-accent w-full" disabled={analyzing} onClick={analyze}>
+            <button
+              className="btn-accent w-full"
+              disabled={analyzing}
+              onClick={analyze}
+            >
               <Icon name={analyzing ? "clock" : "gauge"} size={15} />
               {analyzing ? "در حال بررسی..." : "بررسی متن و درصد موفقیت"}
             </button>
@@ -290,45 +333,63 @@ export default function PostEditor({ postId }: { postId?: number }) {
               <div className="space-y-3 border-t border-line pt-3">
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-muted">عنوان سئو (Title)</label>
+                    <label className="text-[11px] font-bold text-muted">
+                      عنوان سئو (Title)
+                    </label>
                     <span
                       className={`text-[10px] font-bold ${
-                        form.seoTitle.length > SEO_TITLE_MAX ? "text-danger" : "text-muted"
+                        form.seoTitle.length > SEO_TITLE_MAX
+                          ? "text-danger"
+                          : "text-muted"
                       }`}
                     >
-                      {form.seoTitle.length.toLocaleString("fa-IR")} / {SEO_TITLE_MAX}
+                      {form.seoTitle.length.toLocaleString("fa-IR")} /{" "}
+                      {SEO_TITLE_MAX}
                     </span>
                   </div>
                   <input
+                    aria-label="عنوان سئو"
                     className="input"
                     placeholder="اگر خالی باشد، عنوان مقاله استفاده می‌شود"
                     value={form.seoTitle}
-                    onChange={(e) => setForm({ ...form, seoTitle: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, seoTitle: e.target.value })
+                    }
                   />
                 </div>
 
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-muted">توضیحات متا</label>
+                    <label className="text-[11px] font-bold text-muted">
+                      توضیحات متا
+                    </label>
                     <span
                       className={`text-[10px] font-bold ${
-                        form.seoDescription.length > SEO_DESC_MAX ? "text-danger" : "text-muted"
+                        form.seoDescription.length > SEO_DESC_MAX
+                          ? "text-danger"
+                          : "text-muted"
                       }`}
                     >
-                      {form.seoDescription.length.toLocaleString("fa-IR")} / {SEO_DESC_MAX}
+                      {form.seoDescription.length.toLocaleString("fa-IR")} /{" "}
+                      {SEO_DESC_MAX}
                     </span>
                   </div>
                   <textarea
+                    aria-label="توضیحات متا"
                     className="input min-h-[70px]"
                     placeholder="۷۰ تا ۱۵۵ کاراکتر"
                     value={form.seoDescription}
-                    onChange={(e) => setForm({ ...form, seoDescription: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, seoDescription: e.target.value })
+                    }
                   />
                 </div>
 
                 {/* پیش‌نمایش نتیجه گوگل */}
                 <div className="rounded-xl border border-line bg-panel2 p-3">
-                  <span className="mb-2 block text-[10px] font-bold text-muted">پیش‌نمایش نتیجه گوگل</span>
+                  <span className="mb-2 block text-[10px] font-bold text-muted">
+                    پیش‌نمایش نتیجه گوگل
+                  </span>
                   <div className="space-y-1" dir="ltr">
                     <div className="truncate text-[10px] text-success">
                       afaghapp.ir › blog › {form.slug || "…"}
@@ -337,7 +398,9 @@ export default function PostEditor({ postId }: { postId?: number }) {
                       {form.seoTitle || form.title || "عنوان مقاله"}
                     </div>
                     <div className="line-clamp-2 text-[11px] leading-5 text-muted">
-                      {form.seoDescription || form.excerpt || "توضیحات متا اینجا نمایش داده می‌شود."}
+                      {form.seoDescription ||
+                        form.excerpt ||
+                        "توضیحات متا اینجا نمایش داده می‌شود."}
                     </div>
                   </div>
                 </div>
@@ -381,11 +444,13 @@ function SeoReportView({ r }: { r: SeoReport }) {
         <div
           className={`flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-4 border-current ${tone.ring} ${tone.bg}`}
         >
-          <span className="text-xl font-black leading-none">{r.score.toLocaleString("fa-IR")}٪</span>
+          <span className="text-xl font-semibold leading-none">
+            {r.score.toLocaleString("fa-IR")}٪
+          </span>
           <span className="mt-1 text-[10px] font-bold">سئو</span>
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="text-sm font-black">
+          <div className="text-sm font-semibold">
             وضعیت: <span className={tone.ring}>{r.grade}</span>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
@@ -393,7 +458,9 @@ function SeoReportView({ r }: { r: SeoReport }) {
             <span>{r.metrics.h2.toLocaleString("fa-IR")} تیتر H2</span>
             <span>{r.metrics.bullets.toLocaleString("fa-IR")} بولت</span>
             <span>{r.metrics.links.toLocaleString("fa-IR")} لینک داخلی</span>
-            <span>~{r.metrics.readMinutes.toLocaleString("fa-IR")} دقیقه مطالعه</span>
+            <span>
+              ~{r.metrics.readMinutes.toLocaleString("fa-IR")} دقیقه مطالعه
+            </span>
           </div>
         </div>
       </div>
@@ -402,7 +469,9 @@ function SeoReportView({ r }: { r: SeoReport }) {
       <div className="space-y-1.5">
         {r.checks.map((c) => (
           <div key={c.name} className="flex items-center gap-2">
-            <span className="w-28 shrink-0 text-[10px] text-muted">{c.name}</span>
+            <span className="w-28 shrink-0 text-[10px] text-muted">
+              {c.name}
+            </span>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/60">
               <div
                 className={`h-full rounded-full ${c.percent >= 80 ? "bg-success" : c.percent >= 50 ? "bg-warn" : "bg-danger"}`}
@@ -419,13 +488,19 @@ function SeoReportView({ r }: { r: SeoReport }) {
       {/* نکات بهبود */}
       {r.tips.length > 0 && (
         <div className="space-y-1.5">
-          <span className="text-[11px] font-black">نکاتی که این درصد را بالا می‌برند:</span>
+          <span className="text-[11px] font-semibold">
+            نکاتی که این درصد را بالا می‌برند:
+          </span>
           {r.tips.map((t, i) => (
             <div
               key={i}
               className={`flex items-start gap-2 rounded-lg border p-2 text-[11px] leading-6 ${tipTone[t.level] ?? tipTone.info}`}
             >
-              <Icon name={tipIcon[t.level] ?? "tag"} size={13} className="mt-1 shrink-0" />
+              <Icon
+                name={tipIcon[t.level] ?? "tag"}
+                size={13}
+                className="mt-1 shrink-0"
+              />
               <span>{t.text}</span>
             </div>
           ))}

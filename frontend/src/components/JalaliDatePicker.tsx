@@ -26,7 +26,12 @@ function parseJalali(j: string): DateObject | undefined {
   const m = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
   if (!m) return undefined;
   try {
-    return new DateObject({ calendar: persian, year: +m[1], month: +m[2], day: +m[3] });
+    return new DateObject({
+      calendar: persian,
+      year: +m[1],
+      month: +m[2],
+      day: +m[3],
+    });
   } catch {
     return undefined;
   }
@@ -40,10 +45,34 @@ export function jalaliToIso(j: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export default function JalaliDatePicker({ value, onChange, placeholder = "انتخاب تاریخ", clearable = false }: Props) {
+export default function JalaliDatePicker({
+  value,
+  onChange,
+  placeholder = "انتخاب تاریخ",
+  clearable = false,
+}: Props) {
   return (
     <div className="relative">
       <DatePicker
+        containerClassName="w-full"
+        className="afagh-calendar"
+        render={(display, openCalendar) => (
+          <input
+            className="input cursor-pointer"
+            aria-label={placeholder}
+            aria-haspopup="dialog"
+            readOnly
+            value={display}
+            placeholder={placeholder}
+            onClick={openCalendar}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openCalendar();
+              }
+            }}
+          />
+        )}
         // null (نه undefined) تا کتابخانه مقدار اولیه نگیرد؛ onOpenPickNewDate=false
         // تا با باز شدن تقویم، امروز خودکار انتخاب و فیلتر فعال نشود
         value={parseJalali(value) ?? null}
@@ -51,7 +80,9 @@ export default function JalaliDatePicker({ value, onChange, placeholder = "ان�
         onChange={(d) => {
           if (!d) return onChange("");
           const o = Array.isArray(d) ? d[0] : d;
-          onChange(`${o.year}/${String(o.month.number).padStart(2, "0")}/${String(o.day).padStart(2, "0")}`);
+          onChange(
+            `${o.year}/${String(o.month.number).padStart(2, "0")}/${String(o.day).padStart(2, "0")}`,
+          );
         }}
         calendar={persian}
         locale={persian_fa}
@@ -66,6 +97,7 @@ export default function JalaliDatePicker({ value, onChange, placeholder = "ان�
           className="absolute left-2 top-1/2 -translate-y-1/2 text-muted hover:text-danger"
           onClick={() => onChange("")}
           title="پاک کردن"
+          aria-label="پاک کردن تاریخ"
         >
           <Icon name="x" size={15} />
         </button>

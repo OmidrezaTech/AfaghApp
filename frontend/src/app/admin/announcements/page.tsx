@@ -99,7 +99,9 @@ export default function AdminAnnouncementsPage() {
 
   const toggle = async (a: Ann) => {
     try {
-      await api.patch(`/api/admin/announcements/${a.id}`, { isPublished: !a.isPublished });
+      await api.patch(`/api/admin/announcements/${a.id}`, {
+        isPublished: !a.isPublished,
+      });
       load();
     } catch (e: any) {
       setError(e.message);
@@ -133,12 +135,13 @@ export default function AdminAnnouncementsPage() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="flex items-center gap-2 text-xl font-black">
+        <h1 className="page-title flex items-center gap-2">
           <Icon name="bell" size={22} className="text-accent" />
           اطلاعیه‌ها
         </h1>
         <p className="mt-1 text-xs leading-6 text-muted">
-          خبرهای مهم خدمات را منتشر کنید تا در بنر بالای پنل کاربران و صفحه اصلی سایت دیده شود.
+          خبرهای مهم خدمات را منتشر کنید تا در بنر بالای پنل کاربران و صفحه اصلی
+          سایت دیده شود.
         </p>
       </header>
 
@@ -147,9 +150,12 @@ export default function AdminAnnouncementsPage() {
 
       {/* فرم */}
       <div className="card space-y-3 p-5">
-        <h2 className="text-sm font-bold">{editing ? "ویرایش اطلاعیه" : "اطلاعیه جدید"}</h2>
+        <h2 className="text-sm font-bold">
+          {editing ? "ویرایش اطلاعیه" : "اطلاعیه جدید"}
+        </h2>
 
         <input
+          aria-label="عنوان"
           className="input"
           placeholder="عنوان اطلاعیه — مثلاً: «تغییر ساعت پاسخ‌گویی پشتیبانی»"
           value={form.title}
@@ -157,6 +163,7 @@ export default function AdminAnnouncementsPage() {
         />
 
         <textarea
+          aria-label="متن"
           className="input min-h-[90px]"
           placeholder="متن اطلاعیه (اختیاری) — توضیح کوتاه خبر"
           value={form.body}
@@ -164,18 +171,24 @@ export default function AdminAnnouncementsPage() {
         />
 
         <div>
-          <span className="mb-1.5 block text-[11px] font-bold text-muted">سطح اطلاعیه</span>
+          <span className="mb-1.5 block text-[11px] font-bold text-muted">
+            سطح اطلاعیه
+          </span>
           <div className="grid gap-2 sm:grid-cols-4">
             {LEVELS.map((l) => (
               <button
                 key={l.key}
                 onClick={() => setForm({ ...form, level: l.key })}
                 className={`rounded-lg border p-2.5 text-right transition-colors ${
-                  form.level === l.key ? "border-accent bg-accent/10" : "border-line hover:bg-ink/[0.02]"
+                  form.level === l.key
+                    ? "border-accent bg-accent/10"
+                    : "border-line hover:bg-ink/[0.02]"
                 }`}
               >
                 <div className="text-[11px] font-bold">{l.label}</div>
-                <div className="mt-0.5 text-[10px] leading-4 text-muted">{l.hint}</div>
+                <div className="mt-0.5 text-[10px] leading-4 text-muted">
+                  {l.hint}
+                </div>
               </button>
             ))}
           </div>
@@ -183,6 +196,7 @@ export default function AdminAnnouncementsPage() {
 
         <div className="grid gap-2 sm:grid-cols-2">
           <input
+            aria-label="نشانی لینک"
             className="input"
             placeholder="لینک مقصد (اختیاری) — مثلاً /services/amvr-maliati"
             dir="ltr"
@@ -190,6 +204,7 @@ export default function AdminAnnouncementsPage() {
             onChange={(e) => setForm({ ...form, link: e.target.value })}
           />
           <input
+            aria-label="عنوان لینک"
             className="input"
             placeholder="متن دکمه لینک (اختیاری) — مثلاً: مشاهده خدمات"
             value={form.linkLabel}
@@ -202,7 +217,9 @@ export default function AdminAnnouncementsPage() {
             <input
               type="checkbox"
               checked={form.isPublished}
-              onChange={(e) => setForm({ ...form, isPublished: e.target.checked })}
+              onChange={(e) =>
+                setForm({ ...form, isPublished: e.target.checked })
+              }
             />
             انتشار و اطلاع‌رسانی فوری
           </label>
@@ -243,7 +260,10 @@ export default function AdminAnnouncementsPage() {
       ) : (
         <div className="space-y-2">
           {rows.map((a) => (
-            <div key={a.id} className={`card space-y-2 p-4 ${!a.isPublished ? "opacity-60" : ""}`}>
+            <div
+              key={a.id}
+              className={`card space-y-2 p-4 ${!a.isPublished ? "opacity-60" : ""}`}
+            >
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold">{a.title}</span>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -252,14 +272,20 @@ export default function AdminAnnouncementsPage() {
                   </span>
                   <span
                     className={`badge ${
-                      a.isPublished ? "bg-success/10 text-success" : "bg-muted/10 text-muted"
+                      a.isPublished
+                        ? "bg-success/10 text-success"
+                        : "bg-muted/10 text-muted"
                     }`}
                   >
                     {a.isPublished ? "منتشر شده" : "پیش‌نویس"}
                   </span>
                 </div>
               </div>
-              {a.body && <p className="line-clamp-2 text-xs leading-6 text-muted">{a.body}</p>}
+              {a.body && (
+                <p className="line-clamp-2 text-xs leading-6 text-muted">
+                  {a.body}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                 <span>{faDate(a.publishedAt ?? a.createdAt)}</span>
                 <span className="flex items-center gap-2">
@@ -272,13 +298,22 @@ export default function AdminAnnouncementsPage() {
                 </span>
               </div>
               <div className="flex gap-2">
-                <button className="btn-ghost flex-1 !py-1.5 text-xs" onClick={() => startEdit(a)}>
+                <button
+                  className="btn-ghost flex-1 !py-1.5 text-xs"
+                  onClick={() => startEdit(a)}
+                >
                   ویرایش
                 </button>
-                <button className="btn-ghost flex-1 !py-1.5 text-xs" onClick={() => toggle(a)}>
+                <button
+                  className="btn-ghost flex-1 !py-1.5 text-xs"
+                  onClick={() => toggle(a)}
+                >
                   {a.isPublished ? "لغو انتشار" : "انتشار"}
                 </button>
-                <button className="btn-danger flex-1 !py-1.5 text-xs" onClick={() => remove(a)}>
+                <button
+                  className="btn-danger flex-1 !py-1.5 text-xs"
+                  onClick={() => remove(a)}
+                >
                   حذف
                 </button>
               </div>

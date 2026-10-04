@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import OrderCard from "@/components/OrderCard";
-import { Alert, Empty, Spinner, Stars } from "@/components/ui";
+import { Alert, Empty, Spinner, Stars, StatCard } from "@/components/ui";
+import RequestCard from "@/components/RequestCard";
 import Icon, { type IconName } from "@/components/Icon";
 import { money, type Order } from "@/lib/types";
 
@@ -22,8 +23,20 @@ export default function OperatorHome() {
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    api.get<Order[]>("/api/orders/available").then(setAvailable).catch(() => setAvailable([]));
-    api.get<WalletInfo>("/api/wallet").then(setWallet).catch(() => setWallet(null));
+    api
+      .get<Order[]>("/api/orders/available")
+      .then(setAvailable)
+      .catch((e) => {
+        setError(e.message);
+        setAvailable([]);
+      });
+    api
+      .get<WalletInfo>("/api/wallet")
+      .then(setWallet)
+      .catch((e) => {
+        setError(e.message);
+        setWallet(null);
+      });
   }, []);
 
   useEffect(() => {
@@ -36,7 +49,8 @@ export default function OperatorHome() {
     window.addEventListener("afagh:wallet:changed", onRefresh);
     // وقتی سوکت دوباره وصل شد و خودمان آنلاین شدیم → لیست دوباره لود شود (رفع race قطعی سوکت)
     const onPresence = (e: Event) => {
-      const d = (e as CustomEvent<{ userId?: number; isOnline?: boolean }>).detail;
+      const d = (e as CustomEvent<{ userId?: number; isOnline?: boolean }>)
+        .detail;
       if (d?.isOnline) load();
     };
     window.addEventListener("afagh:presence", onPresence);
@@ -79,22 +93,39 @@ export default function OperatorHome() {
   if (user === null) return <Spinner />;
 
   const stats = [
-    { label: "موجودی کیف پول", value: wallet ? money(wallet.balance) : "—", icon: "wallet" },
-    { label: "امتیاز", value: user.avgRating ? user.avgRating.toFixed(1) : "—", icon: "star" },
+    {
+      label: "موجودی کیف پول",
+      value: wallet ? money(wallet.balance) : "—",
+      icon: "wallet",
+    },
+    {
+      label: "امتیاز",
+      value: user.avgRating ? user.avgRating.toFixed(1) : "—",
+      icon: "star",
+    },
     { label: "نظرات", value: String(user.ratingCount), icon: "chat" },
-    { label: "وضعیت", value: user.isOnline ? "آنلاین" : "آفلاین", icon: "user" },
+    {
+      label: "وضعیت",
+      value: user.isOnline ? "آنلاین" : "آفلاین",
+      icon: "user",
+    },
   ] as { label: string; value: string; icon: IconName }[];
 
   return (
-    <div className="space-y-6">
-      <div className="card flex items-center gap-4 p-5">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="page-header items-center">
         <div className="flex-1">
-          <h1 className="text-lg font-black">{user.fullName}</h1>
+          <h1 className="page-title ">{user.fullName}</h1>
           <p className="text-sm text-muted">
-            {user.isOnline ? "در حال دریافت درخواست‌ها..." : "برای دریافت درخواست، آنلاین شوید"}
+            {user.isOnline
+              ? "در حال دریافت درخواست‌ها..."
+              : "برای دریافت درخواست، آنلاین شوید"}
           </p>
         </div>
-        <button className={user.isOnline ? "btn-danger" : "btn-primary"} onClick={toggleOnline}>
+        <button
+          className={user.isOnline ? "btn-ghost" : "btn-primary"}
+          onClick={toggleOnline}
+        >
           <Icon name={user.isOnline ? "offline" : "online"} size={17} />
           {user.isOnline ? "خاموش کردن" : "آنلاین شو"}
         </button>
@@ -104,13 +135,12 @@ export default function OperatorHome() {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="card p-4 text-center">
-            <div className="flex justify-center text-accent">
-              <Icon name={s.icon} size={22} />
-            </div>
-            <div className="mt-1 text-sm font-black">{s.value}</div>
-            <div className="text-[11px] text-muted">{s.label}</div>
-          </div>
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value}
+            icon={s.icon}
+          />
         ))}
       </div>
 
@@ -122,27 +152,16 @@ export default function OperatorHome() {
           {available === null ? (
             <Spinner />
           ) : available.length === 0 ? (
-            <Empty text={user.isOnline ? "فعلاً درخواستی نیست" : "برای دیدن درخواست‌ها آنلاین شوید"} />
+            <Empty
+              text={
+                user.isOnline
+                  ? "فعلاً درخواستی نیست"
+                  : "برای دیدن درخواست‌ها آنلاین شوید"
+              }
+            />
           ) : (
             available.map((o) => (
-              <div key={o.id} className="card p-4">
-                <div className="mb-3">
-                  <div className="mb-1 text-sm font-bold">
-                    {o.title || o.categoryName} <span className="text-xs text-muted">· #{o.id}</span>
-                  </div>
-                  <p className="line-clamp-2 text-xs leading-5 text-muted">{o.description}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button className="btn-primary flex-1" onClick={() => accept(o.id, true)}>
-                    <Icon name="check" size={16} />
-                    قبول
-                  </button>
-                  <button className="btn-ghost flex-1" onClick={() => accept(o.id, false)}>
-                    <Icon name="x" size={16} />
-                    رد
-                  </button>
-                </div>
-              </div>
+              <RequestCard key={o.id} order={o} onDecision={accept} />
             ))
           )}
         </div>

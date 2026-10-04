@@ -10,8 +10,14 @@ export default function PendingPage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
-      <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={64} height={64} className="rounded-2xl" />
-      <h1 className="text-xl font-black">در انتظار تایید ادمین</h1>
+      <Image
+        src="/afagh-logo.png"
+        alt="آفاق‌اپ"
+        width={64}
+        height={64}
+        className="rounded-xl"
+      />
+      <h1 className="page-title ">در انتظار تایید ادمین</h1>
       <p className="text-sm leading-7 text-muted">
         {user?.role === "customer"
           ? "حساب شما در حال بررسی است."

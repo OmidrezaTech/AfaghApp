@@ -1,10 +1,19 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
-import { Empty, Spinner, StatusBadge } from "@/components/ui";
+import {
+  Alert,
+  Empty,
+  Spinner,
+  StatusBadge,
+  PageHeader,
+  Pagination,
+} from "@/components/ui";
 import Icon from "@/components/Icon";
+import Dialog from "@/components/Dialog";
+import { ORDER_STATUS_FA } from "@/lib/types";
 import { faDate, money } from "@/lib/types";
 
 interface Row {
@@ -19,13 +28,27 @@ interface Row {
   createdAt: string | null;
 }
 
-export default function AdminOrders() {
+function OrdersView() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [chatOf, setChatOf] = useState<number | null>(null);
   const [chat, setChat] = useState<any[] | null>(null);
   const sp = useSearchParams();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [chatError, setChatError] = useState("");
 
-  const load = () => api.get<Row[]>("/api/admin/orders").then(setRows).catch(() => setRows([]));
+  const load = () => {
+    setError("");
+    api
+      .get<Row[]>("/api/admin/orders")
+      .then(setRows)
+      .catch((e) => {
+        setError(e.message);
+        setRows([]);
+      });
+  };
 
   useEffect(() => {
     load();
@@ -45,7 +68,11 @@ export default function AdminOrders() {
   // پیام جدید در چت سفارشِ باز → رفرش مودال چت
   useEffect(() => {
     if (chatOf === null) return;
-    const onMsg = () => api.get<any[]>(`/api/admin/orders/${chatOf}/chat`).then(setChat).catch(() => {});
+    const onMsg = () =>
+      api
+        .get<any[]>(`/api/admin/orders/${chatOf}/chat`)
+        .then(setChat)
+        .catch(() => {});
     window.addEventListener("afagh:message:new", onMsg);
     return () => window.removeEventListener("afagh:message:new", onMsg);
   }, [chatOf]);
@@ -60,82 +87,216 @@ export default function AdminOrders() {
   const openChat = async (orderId: number) => {
     setChatOf(orderId);
     setChat(null);
-    const msgs = await api.get<any[]>(`/api/admin/orders/${orderId}/chat`);
-    setChat(msgs);
+    setChatError("");
+    try {
+      setChat(await api.get<any[]>(`/api/admin/orders/${orderId}/chat`));
+    } catch (e: any) {
+      setChatError(e.message);
+      setChat([]);
+    }
   };
 
-  if (!rows) return <Spinner />;
-
+  useEffect(() => {
+    setPage(1);
+  }, [query, status]);
+  const filtered = useMemo(
+    () =>
+      (rows ?? []).filter(
+        (order) =>
+          (!status || order.status === status) &&
+          (!query.trim() ||
+            `${order.id} ${order.categoryName ?? ""} ${order.customerId} ${order.operatorId ?? ""}`.includes(
+              query.trim(),
+            )),
+      ),
+    [rows, status, query],
+  );
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filtered.length / 20)),
+  );
+  const shown = filtered.slice((currentPage - 1) * 20, currentPage * 20);
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-black">همه سفارش‌ها</h1>
-
-      {rows.length === 0 ? (
-        <Empty text="سفارشی ثبت نشده" />
+    <div className="space-y-5">
+      <PageHeader
+        title="سفارش‌ها"
+        description="پیگیری وضعیت خدمات، مبالغ و گفتگوهای هر سفارش."
+        actions={
+          <button type="button" className="btn-ghost btn-sm" onClick={load}>
+            <Icon name="refresh" size={14} />
+            تازه‌سازی
+          </button>
+        }
+      />
+      <div className="filter-bar">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Icon
+            name="search"
+            size={16}
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+          />
+          <input
+            className="input !pr-9"
+            aria-label="جستجوی سفارش"
+            placeholder="شماره سفارش، دسته یا شناسه کاربر..."
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <select
+          className="input !w-auto"
+          aria-label="وضعیت سفارش"
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+        >
+          <option value="">همه وضعیت‌ها</option>
+          {Object.entries(ORDER_STATUS_FA).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <span className="mr-auto text-xs text-muted">
+          {filtered.length.toLocaleString("fa-IR")} سفارش
+        </span>
+      </div>
+      {error && (
+        <Alert>
+          {error}
+          <button type="button" className="mr-2 underline" onClick={load}>
+            تلاش دوباره
+          </button>
+        </Alert>
+      )}
+      {!rows ? (
+        <Spinner />
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full min-w-[700px] text-sm">
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
-                <th className="p-3 text-right">#</th>
-                <th className="p-3 text-right">دسته</th>
-                <th className="p-3 text-right">مبلغ</th>
-                <th className="p-3 text-right">کمیسیون</th>
-                <th className="p-3 text-right">وضعیت</th>
-                <th className="p-3 text-right">تاریخ</th>
-                <th className="p-3 text-right">چت</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((o) => (
-                <tr key={o.id} className="border-b border-line/50 last:border-0">
-                  <td className="p-3 font-bold">{o.id}</td>
-                  <td className="p-3">{o.categoryName ?? "—"}</td>
-                  <td className="p-3">{money(o.amount)}</td>
-                  <td className="p-3 text-warn">{money(o.commission)}</td>
-                  <td className="p-3"><StatusBadge status={o.status} /></td>
-                  <td className="p-3 text-xs text-muted">{faDate(o.createdAt)}</td>
-                  <td className="p-3">
-                    <button className="text-xs text-accent" onClick={() => openChat(o.id)}>مشاهده</button>
-                  </td>
+        <div className="table-surface">
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="جدول سفارش‌ها"
+            tabIndex={0}
+          >
+            <table className="data-table min-w-[720px]">
+              <caption className="sr-only">فهرست سفارش‌ها و مبالغ</caption>
+              <thead>
+                <tr>
+                  <th scope="col">سفارش</th>
+                  <th scope="col">دسته خدمت</th>
+                  <th scope="col">مبلغ</th>
+                  <th scope="col">کمیسیون</th>
+                  <th scope="col">وضعیت</th>
+                  <th scope="col">تاریخ ثبت</th>
+                  <th scope="col">
+                    <span className="sr-only">گفتگو</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {chatOf !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setChatOf(null)}>
-          <div className="card max-h-[80vh] w-full max-w-lg overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-black">چت سفارش #{chatOf}</h2>
-              <button className="text-muted" onClick={() => setChatOf(null)}>✕</button>
-            </div>
-            {chat === null ? (
-              <Spinner />
-            ) : chat.length === 0 ? (
-              <p className="text-center text-sm text-muted">چتی وجود ندارد</p>
-            ) : (
-              <div className="space-y-2">
-                {chat.map((m) => (
-                  <div key={m.id} className="rounded-xl border border-line bg-black p-3 text-sm">
-                    <div className="mb-1 text-[11px] text-muted">
-                      کاربر #{m.senderId} · {faDate(m.createdAt)}
-                    </div>
-                    <p className="whitespace-pre-wrap">{m.body}</p>
-                    {m.fileUrl && (
-                      <a href={fileUrl(m.fileUrl) ?? "#"} target="_blank" className="text-xs text-accent underline">
-                        📎 فایل
-                      </a>
-                    )}
-                  </div>
+              </thead>
+              <tbody>
+                {shown.map((order) => (
+                  <tr key={order.id}>
+                    <td>
+                      <bdi dir="ltr" className="text-xs font-medium text-muted">
+                        #{order.id}
+                      </bdi>
+                    </td>
+                    <td className="font-medium">{order.categoryName ?? "—"}</td>
+                    <td>{money(order.amount)}</td>
+                    <td className="text-muted">{money(order.commission)}</td>
+                    <td>
+                      <StatusBadge status={order.status} />
+                    </td>
+                    <td className="text-xs text-muted">
+                      {faDate(order.createdAt)}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-quiet btn-sm"
+                        onClick={() => openChat(order.id)}
+                        aria-label={`مشاهده گفتگوی سفارش ${order.id}`}
+                      >
+                        <Icon name="chat" size={15} />
+                        گفتگو
+                      </button>
+                    </td>
+                  </tr>
                 ))}
-              </div>
-            )}
+                {!shown.length && (
+                  <tr>
+                    <td colSpan={7}>
+                      <Empty
+                        icon="box"
+                        title="سفارشی یافت نشد"
+                        text={
+                          query || status
+                            ? "جستجو یا فیلتر وضعیت را تغییر دهید."
+                            : "سفارش‌های جدید در این بخش نمایش داده می‌شوند."
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
+          <Pagination
+            page={currentPage}
+            total={filtered.length}
+            onChange={setPage}
+          />
         </div>
       )}
+      <Dialog
+        open={chatOf !== null}
+        onClose={() => setChatOf(null)}
+        title={`گفتگوی سفارش #${chatOf}`}
+      >
+        <div className="dialog-body">
+          {chatError && <Alert>{chatError}</Alert>}
+          {chat === null ? (
+            <Spinner />
+          ) : !chat.length ? (
+            <Empty icon="chat" text="هنوز پیامی در این گفتگو ثبت نشده است." />
+          ) : (
+            <div className="space-y-3">
+              {chat.map((message) => (
+                <div
+                  key={message.id}
+                  className="rounded-lg border border-line bg-bg p-3.5 text-sm"
+                >
+                  <div className="mb-1.5 text-[11px] text-muted">
+                    کاربر #{message.senderId} · {faDate(message.createdAt)}
+                  </div>
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.body}
+                  </p>
+                  {message.fileUrl && (
+                    <a
+                      href={fileUrl(message.fileUrl) ?? "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 flex items-center gap-1 text-xs text-accent underline"
+                    >
+                      <Icon name="clip" size={14} />
+                      فایل پیوست
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Dialog>
     </div>
+  );
+}
+
+export default function AdminOrders() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <OrdersView />
+    </Suspense>
   );
 }

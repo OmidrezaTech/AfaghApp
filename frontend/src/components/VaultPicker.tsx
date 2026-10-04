@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import Icon from "@/components/Icon";
+import Dialog from "@/components/Dialog";
 
 export interface VaultItemLite {
   id: number;
@@ -22,7 +23,14 @@ const SECTION_LABEL: Record<Tab, string> = {
   new: "قلم تازه",
 };
 
-const GROUP_HINTS = ["اطلاعات هویتی", "اطلاعات تماس", "اطلاعات بانکی", "اطلاعات خودرو", "مدارک", "سایر"];
+const GROUP_HINTS = [
+  "اطلاعات هویتی",
+  "اطلاعات تماس",
+  "اطلاعات بانکی",
+  "اطلاعات خودرو",
+  "مدارک",
+  "سایر",
+];
 
 /**
  * مودال «ارسال از بانک مدارک» — بانک به دو بخش تقسیم شده است:
@@ -111,7 +119,10 @@ export default function VaultPicker({
     let list = current;
     if (group) list = list.filter((i) => i.groupName === group);
     const s = q.trim();
-    if (s) list = list.filter((i) => i.label.includes(s) || (i.value ?? "").includes(s));
+    if (s)
+      list = list.filter(
+        (i) => i.label.includes(s) || (i.value ?? "").includes(s),
+      );
     return list;
   }, [current, group, q]);
 
@@ -120,7 +131,9 @@ export default function VaultPicker({
 
   const targetOrder = orderId ?? (target ? Number(target) : 0);
 
-  const share = async (newItems: { label: string; value: string; groupName: string }[] = []) => {
+  const share = async (
+    newItems: { label: string; value: string; groupName: string }[] = [],
+  ) => {
     if (!targetOrder) {
       setErr("سفارش مقصد را انتخاب کنید");
       setTab("texts");
@@ -133,11 +146,14 @@ export default function VaultPicker({
     setBusy(true);
     setErr("");
     try {
-      const r = await api.post<{ sent: number; messages: any[] }>("/api/vault/share", {
-        orderId: targetOrder,
-        itemIds: picked,
-        newItems,
-      });
+      const r = await api.post<{ sent: number; messages: any[] }>(
+        "/api/vault/share",
+        {
+          orderId: targetOrder,
+          itemIds: picked,
+          newItems,
+        },
+      );
       onSent?.(r.messages ?? []);
       onClose();
     } catch (e: any) {
@@ -158,7 +174,11 @@ export default function VaultPicker({
       return;
     }
     await share([
-      { label: draft.label.trim(), value: draft.value.trim(), groupName: draft.groupName.trim() || "عمومی" },
+      {
+        label: draft.label.trim(),
+        value: draft.value.trim(),
+        groupName: draft.groupName.trim() || "عمومی",
+      },
     ]);
   };
 
@@ -174,212 +194,240 @@ export default function VaultPicker({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 backdrop-blur-sm sm:items-center"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="card flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden p-0">
-        <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
-          <h2 className="flex items-center gap-2 text-sm font-black">
-            <Icon name="archive" size={16} className="text-accent" />
-            ارسال از بانک مدارک
-          </h2>
-          <button className="btn-ghost btn-icon" onClick={onClose} aria-label="بستن">
-            <Icon name="x" size={16} />
-          </button>
-        </header>
+    <Dialog open={open} onClose={onClose} title="ارسال از بانک مدارک">
+      <div className="dialog-body space-y-4">
+        {err && <div className="text-xs text-danger">{err}</div>}
 
-        <div className="nav-scroll flex-1 space-y-3 overflow-y-auto p-4">
-          {err && <div className="text-xs text-danger">{err}</div>}
-
-          {orderId === undefined && (
-            <div>
-              <label className="label">سفارش مقصد</label>
-              {orders.length === 0 ? (
-                <p className="text-[11px] text-muted">سفارشی برای ارسال پیدا نشد.</p>
-              ) : (
-                <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
-                  <option value="">— انتخاب سفارش —</option>
-                  {orders.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-
-          {/* دو بخش بانک مدارک */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setTab("texts")}
-              className={`chip ${tab === "texts" ? "chip-active" : ""}`}
-            >
-              <Icon name="tag" size={13} />
-              متن‌های مهم
-              <span className="opacity-60">{texts.length.toLocaleString("fa-IR")}</span>
-            </button>
-            <button
-              onClick={() => setTab("files")}
-              className={`chip ${tab === "files" ? "chip-active" : ""}`}
-            >
-              <Icon name="doc" size={13} />
-              فایل‌های مهم
-              <span className="opacity-60">{files.length.toLocaleString("fa-IR")}</span>
-            </button>
-            <button
-              onClick={() => setTab("new")}
-              className={`chip ${tab === "new" ? "chip-active" : ""}`}
-            >
-              <Icon name="plus" size={13} />
-              قلم تازه
-            </button>
-          </div>
-
-          {tab === "new" ? (
-            <div className="space-y-3 rounded-xl border border-line p-3">
-              <p className="text-[11px] leading-6 text-muted">
-                بدون آپلود فایل: عنوان و مقدار را بنویسید؛ در بانک مدارک ذخیره می‌شود و همان لحظه برای طرف
-                سفارش فرستاده می‌شود.
+        {orderId === undefined && (
+          <div>
+            <label className="label">سفارش مقصد</label>
+            {orders.length === 0 ? (
+              <p className="text-[11px] text-muted">
+                سفارشی برای ارسال پیدا نشد.
               </p>
-              <div>
-                <label className="label">گروه</label>
+            ) : (
+              <select
+                aria-label="سفارش مقصد"
+                className="input"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+              >
+                <option value="">— انتخاب سفارش —</option>
+                {orders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {/* دو بخش بانک مدارک */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setTab("texts")}
+            className={`chip ${tab === "texts" ? "chip-active" : ""}`}
+          >
+            <Icon name="tag" size={13} />
+            متن‌های مهم
+            <span className="opacity-60">
+              {texts.length.toLocaleString("fa-IR")}
+            </span>
+          </button>
+          <button
+            onClick={() => setTab("files")}
+            className={`chip ${tab === "files" ? "chip-active" : ""}`}
+          >
+            <Icon name="doc" size={13} />
+            فایل‌های مهم
+            <span className="opacity-60">
+              {files.length.toLocaleString("fa-IR")}
+            </span>
+          </button>
+          <button
+            onClick={() => setTab("new")}
+            className={`chip ${tab === "new" ? "chip-active" : ""}`}
+          >
+            <Icon name="plus" size={13} />
+            قلم تازه
+          </button>
+        </div>
+
+        {tab === "new" ? (
+          <div className="space-y-3 rounded-xl border border-line p-3">
+            <p className="text-[11px] leading-6 text-muted">
+              بدون آپلود فایل: عنوان و مقدار را بنویسید؛ در بانک مدارک ذخیره
+              می‌شود و همان لحظه برای طرف سفارش فرستاده می‌شود.
+            </p>
+            <div>
+              <label className="field">
+                <span className="label">گروه</span>
                 <input
                   className="input"
                   list="vault-picker-groups"
                   placeholder="مثلا: اطلاعات هویتی"
                   value={draft.groupName}
-                  onChange={(e) => setDraft({ ...draft, groupName: e.target.value })}
+                  onChange={(e) =>
+                    setDraft({ ...draft, groupName: e.target.value })
+                  }
                 />
-                <datalist id="vault-picker-groups">
-                  {Array.from(new Set([...groups, ...GROUP_HINTS])).map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <label className="label">عنوان</label>
+              </label>
+              <datalist id="vault-picker-groups">
+                {Array.from(new Set([...groups, ...GROUP_HINTS])).map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="field">
+                <span className="label">عنوان</span>
                 <input
                   className="input"
                   placeholder="مثلا: کد ملی"
                   value={draft.label}
-                  onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                  onChange={(e) =>
+                    setDraft({ ...draft, label: e.target.value })
+                  }
                 />
-              </div>
-              <div>
-                <label className="label">مقدار</label>
+              </label>
+            </div>
+            <div>
+              <label className="field">
+                <span className="label">مقدار</span>
                 <textarea
                   className="input min-h-[80px]"
                   placeholder="مثلا: ۰۰۱۲۳۴۵۶۷۸"
                   value={draft.value}
-                  onChange={(e) => setDraft({ ...draft, value: e.target.value })}
+                  onChange={(e) =>
+                    setDraft({ ...draft, value: e.target.value })
+                  }
                 />
-              </div>
-              <button className="btn-primary w-full" disabled={busy} onClick={sendNew}>
-                <Icon name="send" size={15} />
-                ذخیره در بانک مدارک و ارسال
-              </button>
+              </label>
             </div>
-          ) : (
-            <>
-              <div className="relative">
-                <Icon
-                  name="search"
-                  size={15}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
-                />
-                <input
-                  className="input pr-9"
-                  placeholder={`جستجو در ${SECTION_LABEL[tab]}…`}
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </div>
+            <button
+              className="btn-primary w-full"
+              disabled={busy}
+              onClick={sendNew}
+            >
+              <Icon name="send" size={15} />
+              ذخیره در بانک مدارک و ارسال
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="relative">
+              <Icon
+                name="search"
+                size={15}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+              />
+              <input
+                aria-label="جستجو"
+                className="input pr-9"
+                placeholder={`جستجو در ${SECTION_LABEL[tab]}…`}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
 
-              {groupsOf.length > 1 && (
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => setGroup("")} className={`chip ${!group ? "chip-active" : ""}`}>
-                    همه
-                  </button>
-                  {groupsOf.map((g) => (
-                    <button
-                      key={g}
-                      onClick={() => setGroup(group === g ? "" : g)}
-                      className={`chip ${group === g ? "chip-active" : ""}`}
-                    >
-                      {g}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-muted">
-                  {loading
-                    ? "در حال بارگذاری…"
-                    : `${shown.length.toLocaleString("fa-IR")} قلم در «${SECTION_LABEL[tab]}»`}
-                </span>
-                {shown.length > 0 && (
-                  <button className="btn-ghost btn-sm" onClick={toggleAll}>
-                    انتخاب همه
-                  </button>
-                )}
-              </div>
-
-              <div className="nav-scroll max-h-64 space-y-1 overflow-y-auto rounded-xl border border-line p-2">
-                {!loading && shown.length === 0 && (
-                  <p className="p-3 text-center text-[11px] text-muted">
-                    {tab === "texts"
-                      ? "هنوز متن مهمی ثبت نشده است."
-                      : "هنوز فایلی آپلود نشده است."}
-                  </p>
-                )}
-                {shown.map((it) => (
-                  <label
-                    key={it.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[12px] hover:bg-ink/[0.04]"
+            {groupsOf.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setGroup("")}
+                  className={`chip ${!group ? "chip-active" : ""}`}
+                >
+                  همه
+                </button>
+                {groupsOf.map((g) => (
+                  <button
+                    key={g}
+                    onClick={() => setGroup(group === g ? "" : g)}
+                    className={`chip ${group === g ? "chip-active" : ""}`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={picked.includes(it.id)}
-                      onChange={() => toggle(it.id)}
-                    />
-                    <Icon name={it.kind === "file" ? "doc" : "tag"} size={14} className="shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{it.label}</span>
-                      <span className="block truncate text-[10px] text-muted">
-                        {it.kind === "file" ? (
-                          <span className="block truncate text-[10px] text-accent" dir="ltr">
-                            {it.fileName}
-                          </span>
-                        ) : (
-                          <span className="block truncate text-[10px] text-muted">
-                            {(it.value || "—").slice(0, 60)}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <span className="mr-auto shrink-0 text-[10px] text-muted">{it.groupName}</span>
-                  </label>
+                    {g}
+                  </button>
                 ))}
               </div>
+            )}
 
-              <button
-                className="btn-primary w-full"
-                disabled={busy || !picked.length || !targetOrder}
-                onClick={() => share()}
-              >
-                <Icon name="send" size={15} />
-                ارسال {picked.length ? `(${picked.length.toLocaleString("fa-IR")} قلم)` : ""}
-              </button>
-              <p className="text-center text-[10px] text-muted">
-                عنوان و گروه هر قلم همراه پیام فرستاده می‌شود.
-              </p>
-            </>
-          )}
-        </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-muted">
+                {loading
+                  ? "در حال بارگذاری…"
+                  : `${shown.length.toLocaleString("fa-IR")} قلم در «${SECTION_LABEL[tab]}»`}
+              </span>
+              {shown.length > 0 && (
+                <button className="btn-ghost btn-sm" onClick={toggleAll}>
+                  انتخاب همه
+                </button>
+              )}
+            </div>
+
+            <div className="nav-scroll max-h-64 space-y-1 overflow-y-auto rounded-xl border border-line p-2">
+              {!loading && shown.length === 0 && (
+                <p className="p-3 text-center text-[11px] text-muted">
+                  {tab === "texts"
+                    ? "هنوز متن مهمی ثبت نشده است."
+                    : "هنوز فایلی آپلود نشده است."}
+                </p>
+              )}
+              {shown.map((it) => (
+                <label
+                  key={it.id}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[12px] hover:bg-ink/[0.04]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(it.id)}
+                    onChange={() => toggle(it.id)}
+                  />
+                  <Icon
+                    name={it.kind === "file" ? "doc" : "tag"}
+                    size={14}
+                    className="shrink-0 text-muted"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{it.label}</span>
+                    <span className="block truncate text-[10px] text-muted">
+                      {it.kind === "file" ? (
+                        <span
+                          className="block truncate text-[10px] text-accent"
+                          dir="ltr"
+                        >
+                          {it.fileName}
+                        </span>
+                      ) : (
+                        <span className="block truncate text-[10px] text-muted">
+                          {(it.value || "—").slice(0, 60)}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="mr-auto shrink-0 text-[10px] text-muted">
+                    {it.groupName}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <button
+              className="btn-primary w-full"
+              disabled={busy || !picked.length || !targetOrder}
+              onClick={() => share()}
+            >
+              <Icon name="send" size={15} />
+              ارسال{" "}
+              {picked.length
+                ? `(${picked.length.toLocaleString("fa-IR")} قلم)`
+                : ""}
+            </button>
+            <p className="text-center text-[10px] text-muted">
+              عنوان و گروه هر قلم همراه پیام فرستاده می‌شود.
+            </p>
+          </>
+        )}
       </div>
-    </div>
+    </Dialog>
   );
 }

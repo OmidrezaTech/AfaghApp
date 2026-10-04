@@ -53,7 +53,9 @@ export default function ProfilePage() {
   const [nationalId, setNationalId] = useState("");
 
   // موسسه
-  const [institute, setInstitute] = useState<InstituteInfo | null | undefined>(undefined);
+  const [institute, setInstitute] = useState<InstituteInfo | null | undefined>(
+    undefined,
+  );
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [joinCode, setJoinCode] = useState("");
   // فرم تاسیس موسسه
@@ -86,14 +88,24 @@ export default function ProfilePage() {
       })
       .catch(() => {});
 
-    api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute).catch(() => setInstitute(null));
-    api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites).catch(() => {});
+    api
+      .get<InstituteInfo | null>("/api/users/my-institute")
+      .then(setInstitute)
+      .catch(() => setInstitute(null));
+    api
+      .get<PendingInvite[]>("/api/users/institute/invites")
+      .then(setInvites)
+      .catch(() => {});
     // دعوت زنده موسسه → لیست دعوت‌ها بدون رفرش بروز شود
     const onInvited = () => {
-      api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites).catch(() => {});
+      api
+        .get<PendingInvite[]>("/api/users/institute/invites")
+        .then(setInvites)
+        .catch(() => {});
     };
     window.addEventListener("afagh:institute:invited", onInvited);
-    return () => window.removeEventListener("afagh:institute:invited", onInvited);
+    return () =>
+      window.removeEventListener("afagh:institute:invited", onInvited);
     // فقط با تغییر شناسه کاربر مقداردهی مجدد شود؛ وابستگی به آبجکت user باعث پرش فرم می‌شد
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
@@ -125,7 +137,10 @@ export default function ProfilePage() {
     try {
       const form = new FormData();
       form.append("file", f);
-      const r = await api.postForm<{ fileUrl: string }>("/api/users/me/avatar", form);
+      const r = await api.postForm<{ fileUrl: string }>(
+        "/api/users/me/avatar",
+        form,
+      );
       setUser({ ...user!, avatarUrl: r.fileUrl } as User);
       setOk("عکس پروفایل بروزرسانی شد");
     } catch (e: any) {
@@ -137,10 +152,15 @@ export default function ProfilePage() {
     setError("");
     setOk("");
     try {
-      const r = await api.post<{ instituteName: string }>("/api/users/institute/join", { code: joinCode });
+      const r = await api.post<{ instituteName: string }>(
+        "/api/users/institute/join",
+        { code: joinCode },
+      );
       setOk(`به موسسه «${r.instituteName}» پیوستید`);
       setJoinCode("");
-      api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute);
+      api
+        .get<InstituteInfo | null>("/api/users/my-institute")
+        .then(setInstitute);
     } catch (e: any) {
       setError(e.message);
     }
@@ -149,15 +169,27 @@ export default function ProfilePage() {
   const createInstitute = async () => {
     setError("");
     setOk("");
-    if (!instName.trim() || !instFounded.trim() || owners.length === 0 || !instCapacity || !ownershipFile || !licenseFile) {
-      setError("تمام فیلدها و مدارک (سند مالکیت/اجاره‌نامه و جواز کسب) اجباری هستند");
+    if (
+      !instName.trim() ||
+      !instFounded.trim() ||
+      owners.length === 0 ||
+      !instCapacity ||
+      !ownershipFile ||
+      !licenseFile
+    ) {
+      setError(
+        "تمام فیلدها و مدارک (سند مالکیت/اجاره‌نامه و جواز کسب) اجباری هستند",
+      );
       return;
     }
     try {
       const fd = new FormData();
       fd.append("name", instName.trim());
       fd.append("foundedAt", instFounded.trim());
-      fd.append("owners", JSON.stringify(soloOwner ? owners.slice(0, 1) : owners));
+      fd.append(
+        "owners",
+        JSON.stringify(soloOwner ? owners.slice(0, 1) : owners),
+      );
       fd.append("capacity", String(parseInt(instCapacity, 10) || 1));
       fd.append("description", instDesc.trim());
       fd.append("ownershipDoc", ownershipFile);
@@ -165,7 +197,9 @@ export default function ProfilePage() {
       await api.postForm("/api/users/institute", fd);
       setOk("موسسه با مدارک ثبت شد و در انتظار تایید ادمین است");
       setShowInstForm(false);
-      api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute);
+      api
+        .get<InstituteInfo | null>("/api/users/my-institute")
+        .then(setInstitute);
     } catch (e: any) {
       setError(e.message);
     }
@@ -177,11 +211,17 @@ export default function ProfilePage() {
     try {
       const r = await api.post<{ accepted: boolean; instituteName?: string }>(
         `/api/users/institute/invites/${inviteId}/respond?accept=${accept}`,
-        {}
+        {},
       );
-      setOk(r.accepted ? `به موسسه «${r.instituteName}» پیوستید` : "دعوت‌نامه رد شد");
+      setOk(
+        r.accepted
+          ? `به موسسه «${r.instituteName}» پیوستید`
+          : "دعوت‌نامه رد شد",
+      );
       api.get<PendingInvite[]>("/api/users/institute/invites").then(setInvites);
-      api.get<InstituteInfo | null>("/api/users/my-institute").then(setInstitute);
+      api
+        .get<InstituteInfo | null>("/api/users/my-institute")
+        .then(setInstitute);
     } catch (e: any) {
       setError(e.message);
     }
@@ -189,45 +229,59 @@ export default function ProfilePage() {
 
   if (!user) return <Spinner />;
 
-  const isOperator = user.role === "operator" || user.role === "institute_manager";
+  const isOperator =
+    user.role === "operator" || user.role === "institute_manager";
 
   return (
     <Shell>
       <div className="space-y-4">
-        <h1 className="text-xl font-black">پروفایل من</h1>
+        <h1 className="page-title ">پروفایل من</h1>
 
         {ok && <Alert tone="success">{ok}</Alert>}
         {error && <Alert>{error}</Alert>}
 
         {/* کارت هویت */}
         <div className="card flex items-center gap-4 p-5">
-          <label className="relative cursor-pointer">
+          <label
+            className="relative shrink-0 cursor-pointer"
+            title="تغییر عکس پروفایل"
+          >
             {user.avatarUrl ? (
               <Image
                 src={fileUrl(user.avatarUrl)!}
                 alt="عکس پروفایل"
                 width={64}
                 height={64}
-                className="h-16 w-16 rounded-full border border-line object-cover"
+                className="h-16 w-16 rounded-xl border border-line object-cover"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-panel text-muted">
-                <Icon name="user" size={28} />
+              <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-line bg-panel2 text-muted">
+                <span className="text-xl font-medium">
+                  {user.fullName?.trim().charAt(0) || "آ"}
+                </span>
               </div>
             )}
-            <span className="absolute -bottom-1 -left-1 rounded-full bg-brand px-1.5 py-0.5 text-[10px]">
-              ویرایش
+            <span
+              className="absolute -bottom-1 -left-1 flex h-6 w-6 items-center justify-center rounded-md border border-line bg-panel text-ink"
+              aria-hidden="true"
+            >
+              <Icon name="pencil" size={12} />
             </span>
+            <span className="sr-only">تغییر عکس پروفایل</span>
             <input
               type="file"
               accept="image/*"
-              className="hidden"
-              onChange={(e) => e.target.files?.[0] && uploadAvatar(e.target.files[0])}
+              className="sr-only"
+              onChange={(e) =>
+                e.target.files?.[0] && uploadAvatar(e.target.files[0])
+              }
             />
           </label>
           <div className="flex-1">
-            <div className="text-lg font-black">{user.fullName}</div>
-            <div className="text-sm text-muted" dir="ltr">{user.phone}</div>
+            <div className="text-lg font-semibold">{user.fullName}</div>
+            <div className="text-sm text-muted" dir="ltr">
+              {user.phone}
+            </div>
             <div className="mt-1 flex items-center gap-2 text-xs">
               <RoleBadge role={user.role} />
               <StatusBadge status={user.status} />
@@ -240,7 +294,10 @@ export default function ProfilePage() {
         <div className="card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold">مشخصات شخصی</h2>
-            <button className="text-sm text-accent" onClick={() => setEditing(!editing)}>
+            <button
+              className="text-sm text-accent"
+              onClick={() => setEditing(!editing)}
+            >
               {editing ? "انصراف" : "ویرایش"}
             </button>
           </div>
@@ -248,30 +305,51 @@ export default function ProfilePage() {
           {editing ? (
             <div className="space-y-3">
               <div>
-                <label className="label">نام و نام خانوادگی</label>
-                <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                <label className="field">
+                  <span className="label">نام و نام خانوادگی</span>
+                  <input
+                    className="input"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </label>
               </div>
               <div>
-                <label className="label">کد ملی {user.nationalId ? "(قفل‌شده)" : "* اجباری برای شروع کار"}</label>
-                <input
-                  className="input"
-                  dir="ltr"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="۱۰ رقم بدون خط تیره"
-                  value={nationalId}
-                  disabled={!!user.nationalId}
-                  onChange={(e) => setNationalId(e.target.value.replace(/[^\d]/g, ""))}
-                />
+                <label className="field">
+                  <span className="label">
+                    کد ملی{" "}
+                    {user.nationalId ? "(قفل‌شده)" : "* اجباری برای شروع کار"}
+                  </span>
+                  <input
+                    className="input"
+                    dir="ltr"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="۱۰ رقم بدون خط تیره"
+                    value={nationalId}
+                    disabled={!!user.nationalId}
+                    onChange={(e) =>
+                      setNationalId(e.target.value.replace(/[^\d]/g, ""))
+                    }
+                  />
+                </label>
                 {user.nationalId && (
                   <p className="mt-1 text-[11px] text-muted">
-                    🔒 کد ملی پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس بگیرید.
+                    کد ملی پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی
+                    تماس بگیرید.
                   </p>
                 )}
               </div>
               <div>
-                <label className="label">ایمیل</label>
-                <input className="input" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <label className="field">
+                  <span className="label">ایمیل</span>
+                  <input
+                    className="input"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </label>
               </div>
               <div>
                 <label className="label">تاریخ تولد (شمسی)</label>
@@ -283,43 +361,76 @@ export default function ProfilePage() {
                 />
               </div>
               <div>
-                <label className="label">آدرس</label>
-                <textarea className="input min-h-[70px]" value={address} onChange={(e) => setAddress(e.target.value)} />
+                <label className="field">
+                  <span className="label">آدرس</span>
+                  <textarea
+                    className="input min-h-[70px]"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+                </label>
               </div>
               <div>
-                <label className="label">کد پستی</label>
-                <input className="input" dir="ltr" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
-              </div>
-              {isOperator && (
-                <div>
-                  <label className="label">شماره شبا (برای تسویه) {user.sheba ? "(قفل‌شده)" : "* اجباری برای دریافت کار"}</label>
+                <label className="field">
+                  <span className="label">کد پستی</span>
                   <input
                     className="input"
                     dir="ltr"
-                    placeholder="IR..."
-                    value={sheba}
-                    disabled={!!user.sheba}
-                    onChange={(e) => setSheba(e.target.value)}
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
                   />
+                </label>
+              </div>
+              {isOperator && (
+                <div>
+                  <label className="field">
+                    <span className="label">
+                      شماره شبا (برای تسویه){" "}
+                      {user.sheba ? "(قفل‌شده)" : "* اجباری برای دریافت کار"}
+                    </span>
+                    <input
+                      className="input"
+                      dir="ltr"
+                      placeholder="IR..."
+                      value={sheba}
+                      disabled={!!user.sheba}
+                      onChange={(e) => setSheba(e.target.value)}
+                    />
+                  </label>
                   {user.sheba && (
                     <p className="mt-1 text-[11px] text-muted">
-                      🔒 شبا پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس بگیرید.
+                      شبا پس از ثبت قابل تغییر نیست؛ برای اصلاح با پشتیبانی تماس
+                      بگیرید.
                     </p>
                   )}
                 </div>
               )}
-              <button className="btn-primary w-full" onClick={save}>ذخیره تغییرات</button>
+              <button className="btn-primary w-full" onClick={save}>
+                ذخیره تغییرات
+              </button>
             </div>
           ) : (
             <div className="space-y-2 text-sm">
               <Row label="شماره همراه (نام کاربری)" value={user.phone} ltr />
               <Row label="سطح دسترسی" value={<RoleBadge role={user.role} />} />
-              <Row label="کد ملی" value={user.nationalId ? `${user.nationalId} 🔒` : "— (هنوز ثبت نشده)"} ltr />
+              <Row
+                label="کد ملی"
+                value={
+                  user.nationalId ? `${user.nationalId} ` : "— (هنوز ثبت نشده)"
+                }
+                ltr
+              />
               <Row label="ایمیل" value={user.email ?? "—"} />
               <Row label="تاریخ تولد" value={user.birthDate ?? "—"} />
               <Row label="آدرس" value={user.address ?? "—"} />
               <Row label="کد پستی" value={user.postalCode ?? "—"} />
-              {isOperator && <Row label="شماره شبا" value={user.sheba ? `${user.sheba} 🔒` : "— (هنوز ثبت نشده)"} ltr />}
+              {isOperator && (
+                <Row
+                  label="شماره شبا"
+                  value={user.sheba ? `${user.sheba} ` : "— (هنوز ثبت نشده)"}
+                  ltr
+                />
+              )}
             </div>
           )}
         </div>
@@ -335,21 +446,29 @@ export default function ProfilePage() {
               <div className="space-y-4">
                 {invites.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-xs text-muted">دعوت‌نامه‌های در انتظار پاسخ شما:</div>
+                    <div className="text-xs text-muted">
+                      دعوت‌نامه‌های در انتظار پاسخ شما:
+                    </div>
                     {invites.map((inv) => (
-                      <div key={inv.id} className="space-y-3 rounded-2xl border border-brand/40 bg-accent/5 p-4">
+                      <div
+                        key={inv.id}
+                        className="space-y-3 rounded-xl border border-brand/40 bg-accent/5 p-4"
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <div className="text-sm font-black">
+                            <div className="text-sm font-semibold">
                               پیشنهاد همکاری از موسسه «{inv.instituteName}»
                             </div>
                             {inv.managerName && (
                               <div className="text-xs text-muted">
-                                مدیر: {inv.managerName} <span dir="ltr">({inv.managerPhone})</span>
+                                مدیر: {inv.managerName}{" "}
+                                <span dir="ltr">({inv.managerPhone})</span>
                               </div>
                             )}
                           </div>
-                          <span className="badge bg-accent/10 text-accent">در انتظار پاسخ شما</span>
+                          <span className="badge bg-accent/10 text-accent">
+                            در انتظار پاسخ شما
+                          </span>
                         </div>
 
                         {/* شرایط قرارداد */}
@@ -364,47 +483,68 @@ export default function ProfilePage() {
                           </div>
                           <div className="flex justify-between gap-2 border-b border-line/40 py-1">
                             <span className="text-muted">ساعت کاری موسسه</span>
-                            <span className="font-bold">{inv.workingHours || "—"}</span>
+                            <span className="font-bold">
+                              {inv.workingHours || "—"}
+                            </span>
                           </div>
                           {inv.durationMonths != null && (
                             <div className="flex justify-between gap-2 border-b border-line/40 py-1">
                               <span className="text-muted">مدت قرارداد</span>
-                              <span className="font-bold">{inv.durationMonths.toLocaleString("fa-IR")} ماه</span>
+                              <span className="font-bold">
+                                {inv.durationMonths.toLocaleString("fa-IR")} ماه
+                              </span>
                             </div>
                           )}
                           {inv.trialDays != null && (
                             <div className="flex justify-between gap-2 border-b border-line/40 py-1">
                               <span className="text-muted">دوره آزمایشی</span>
-                              <span className="font-bold">{inv.trialDays.toLocaleString("fa-IR")} روز</span>
+                              <span className="font-bold">
+                                {inv.trialDays.toLocaleString("fa-IR")} روز
+                              </span>
                             </div>
                           )}
                           {inv.monthlyLeaveDays != null && (
                             <div className="flex justify-between gap-2 border-b border-line/40 py-1">
                               <span className="text-muted">مرخصی ماهانه</span>
-                              <span className="font-bold">{inv.monthlyLeaveDays.toLocaleString("fa-IR")} روز</span>
+                              <span className="font-bold">
+                                {inv.monthlyLeaveDays.toLocaleString("fa-IR")}{" "}
+                                روز
+                              </span>
                             </div>
                           )}
                           {inv.benefits && (
                             <div className="flex justify-between gap-2 border-b border-line/40 py-1">
                               <span className="text-muted">مزایا</span>
-                              <span className="text-left font-bold">{inv.benefits}</span>
+                              <span className="text-left font-bold">
+                                {inv.benefits}
+                              </span>
                             </div>
                           )}
                         </div>
 
                         {inv.legalTerms && (
                           <details className="text-xs">
-                            <summary className="cursor-pointer text-muted hover:text-ink">مواد قانونی قرارداد (قانون کار)</summary>
-                            <p className="mt-2 whitespace-pre-wrap rounded-xl bg-panel2 p-3 leading-6 text-muted">{inv.legalTerms}</p>
+                            <summary className="cursor-pointer text-muted hover:text-ink">
+                              مواد قانونی قرارداد (قانون کار)
+                            </summary>
+                            <p className="mt-2 whitespace-pre-wrap rounded-xl bg-panel2 p-3 leading-6 text-muted">
+                              {inv.legalTerms}
+                            </p>
                           </details>
                         )}
 
                         <div className="flex gap-2">
-                          <button className="btn-primary flex-1 !py-2 text-xs" onClick={() => respondInvite(inv.id, true)}>
+                          <button
+                            className="btn-primary flex-1 !py-2 text-xs"
+                            onClick={() => respondInvite(inv.id, true)}
+                          >
                             <Icon name="check" size={14} />
                             می‌پذیرم و قرارداد فعال می‌شود
                           </button>
-                          <button className="btn-ghost !py-2 text-xs" onClick={() => respondInvite(inv.id, false)}>
+                          <button
+                            className="btn-ghost !py-2 text-xs"
+                            onClick={() => respondInvite(inv.id, false)}
+                          >
                             رد پیشنهاد
                           </button>
                         </div>
@@ -417,13 +557,18 @@ export default function ProfilePage() {
                   <label className="label">پیوستن با کد دعوت</label>
                   <div className="flex gap-2">
                     <input
+                      aria-label="کد عضویت مؤسسه"
                       className="input flex-1"
                       dir="ltr"
                       placeholder="کد دعوت"
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
                     />
-                    <button className="btn-primary" disabled={!joinCode.trim()} onClick={joinByCode}>
+                    <button
+                      className="btn-primary"
+                      disabled={!joinCode.trim()}
+                      onClick={joinByCode}
+                    >
                       پیوستن
                     </button>
                   </div>
@@ -435,45 +580,77 @@ export default function ProfilePage() {
                 </div>
 
                 {!showInstForm ? (
-                  <button className="btn-ghost w-full" onClick={() => setShowInstForm(true)}>
+                  <button
+                    className="btn-ghost w-full"
+                    onClick={() => setShowInstForm(true)}
+                  >
                     <Icon name="plus" size={16} />
                     تاسیس موسسه جدید (شما مدیر می‌شوید)
                   </button>
                 ) : (
                   <div className="space-y-3 rounded-xl border border-line p-4">
-                    <div className="text-xs font-bold text-accent">فرم تاسیس موسسه — همه فیلدها و مدارک اجباری است</div>
+                    <div className="text-xs font-bold text-accent">
+                      فرم تاسیس موسسه — همه فیلدها و مدارک اجباری است
+                    </div>
                     <div>
-                      <label className="label">نام موسسه *</label>
-                      <input className="input" value={instName} onChange={(e) => setInstName(e.target.value)} />
+                      <label className="field">
+                        <span className="label">نام موسسه *</span>
+                        <input
+                          className="input"
+                          value={instName}
+                          onChange={(e) => setInstName(e.target.value)}
+                        />
+                      </label>
                     </div>
                     <div>
                       <label className="label">تاریخ تاسیس (شمسی) *</label>
-                      <JalaliDatePicker value={instFounded} onChange={setInstFounded} placeholder="انتخاب تاریخ تاسیس" clearable />
+                      <JalaliDatePicker
+                        value={instFounded}
+                        onChange={setInstFounded}
+                        placeholder="انتخاب تاریخ تاسیس"
+                        clearable
+                      />
                     </div>
                     <div className="space-y-2">
                       <label className="label">اسامی مالکیت *</label>
                       <div className="flex gap-2 text-xs">
                         <label className="flex cursor-pointer items-center gap-1">
-                          <input type="radio" checked={soloOwner} onChange={() => setSoloOwner(true)} /> انفرادی (یک مالک)
+                          <input
+                            type="radio"
+                            checked={soloOwner}
+                            onChange={() => setSoloOwner(true)}
+                          />{" "}
+                          انفرادی (یک مالک)
                         </label>
                         <label className="flex cursor-pointer items-center gap-1">
-                          <input type="radio" checked={!soloOwner} onChange={() => setSoloOwner(false)} /> شرکتی (چند مالک)
+                          <input
+                            type="radio"
+                            checked={!soloOwner}
+                            onChange={() => setSoloOwner(false)}
+                          />{" "}
+                          شرکتی (چند مالک)
                         </label>
                       </div>
                       {soloOwner ? (
                         <input
+                          aria-label="شناسه یا موبایل مالک"
                           className="input"
                           placeholder="نام مالک"
                           value={ownerInput}
                           onChange={(e) => {
                             setOwnerInput(e.target.value);
-                            setOwners(e.target.value.trim() ? [e.target.value.trim()] : []);
+                            setOwners(
+                              e.target.value.trim()
+                                ? [e.target.value.trim()]
+                                : [],
+                            );
                           }}
                         />
                       ) : (
                         <div className="space-y-2">
                           <div className="flex gap-2">
                             <input
+                              aria-label="شناسه یا موبایل مالک"
                               className="input flex-1"
                               placeholder="نام مالک و Enter"
                               value={ownerInput}
@@ -481,7 +658,11 @@ export default function ProfilePage() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" && ownerInput.trim()) {
                                   e.preventDefault();
-                                  setOwners((p) => (p.includes(ownerInput.trim()) ? p : [...p, ownerInput.trim()]));
+                                  setOwners((p) =>
+                                    p.includes(ownerInput.trim())
+                                      ? p
+                                      : [...p, ownerInput.trim()],
+                                  );
                                   setOwnerInput("");
                                 }
                               }}
@@ -490,9 +671,17 @@ export default function ProfilePage() {
                           {owners.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {owners.map((o) => (
-                                <span key={o} className="badge bg-accent/10 text-accent">
+                                <span
+                                  key={o}
+                                  className="badge bg-accent/10 text-accent"
+                                >
                                   {o}
-                                  <button className="text-danger" onClick={() => setOwners((p) => p.filter((x) => x !== o))}>
+                                  <button
+                                    className="text-danger"
+                                    onClick={() =>
+                                      setOwners((p) => p.filter((x) => x !== o))
+                                    }
+                                  >
                                     <Icon name="x" size={11} />
                                   </button>
                                 </span>
@@ -503,30 +692,46 @@ export default function ProfilePage() {
                       )}
                     </div>
                     <div>
-                      <label className="label">تعداد اپراتوری که می‌توانید پشتیبانی کنید *</label>
-                      <input
-                        className="input"
-                        dir="ltr"
-                        type="number"
-                        min={1}
-                        value={instCapacity}
-                        onChange={(e) => setInstCapacity(e.target.value)}
-                      />
+                      <label className="field">
+                        <span className="label">
+                          تعداد اپراتوری که می‌توانید پشتیبانی کنید *
+                        </span>
+                        <input
+                          className="input"
+                          dir="ltr"
+                          type="number"
+                          min={1}
+                          value={instCapacity}
+                          onChange={(e) => setInstCapacity(e.target.value)}
+                        />
+                      </label>
                     </div>
                     <div>
-                      <label className="label">توضیحات تکمیلی معرفی موسسه</label>
-                      <textarea className="input min-h-[80px]" value={instDesc} onChange={(e) => setInstDesc(e.target.value)} />
+                      <label className="field">
+                        <span className="label">
+                          توضیحات تکمیلی معرفی موسسه
+                        </span>
+                        <textarea
+                          className="input min-h-[80px]"
+                          value={instDesc}
+                          onChange={(e) => setInstDesc(e.target.value)}
+                        />
+                      </label>
                     </div>
                     <div>
-                      <label className="label">فایل سند مالکیت / اجاره‌نامه *</label>
+                      <label className="label">
+                        فایل سند مالکیت / اجاره‌نامه *
+                      </label>
                       <label className="btn-ghost w-full cursor-pointer">
                         <Icon name="clip" size={16} />
                         {ownershipFile ? ownershipFile.name : "انتخاب فایل"}
                         <input
                           type="file"
-                          className="hidden"
+                          className="sr-only"
                           accept="image/*,.pdf"
-                          onChange={(e) => setOwnershipFile(e.target.files?.[0] ?? null)}
+                          onChange={(e) =>
+                            setOwnershipFile(e.target.files?.[0] ?? null)
+                          }
                         />
                       </label>
                     </div>
@@ -537,17 +742,25 @@ export default function ProfilePage() {
                         {licenseFile ? licenseFile.name : "انتخاب فایل"}
                         <input
                           type="file"
-                          className="hidden"
+                          className="sr-only"
                           accept="image/*,.pdf"
-                          onChange={(e) => setLicenseFile(e.target.files?.[0] ?? null)}
+                          onChange={(e) =>
+                            setLicenseFile(e.target.files?.[0] ?? null)
+                          }
                         />
                       </label>
                     </div>
                     <div className="flex gap-2">
-                      <button className="btn-primary flex-1" onClick={createInstitute}>
+                      <button
+                        className="btn-primary flex-1"
+                        onClick={createInstitute}
+                      >
                         ثبت موسسه
                       </button>
-                      <button className="btn-ghost" onClick={() => setShowInstForm(false)}>
+                      <button
+                        className="btn-ghost"
+                        onClick={() => setShowInstForm(false)}
+                      >
                         انصراف
                       </button>
                     </div>
@@ -557,8 +770,14 @@ export default function ProfilePage() {
             ) : (
               <div className="space-y-2 text-sm">
                 <Row label="نام موسسه" value={institute.name} />
-                <Row label="وضعیت" value={<StatusBadge status={institute.status} />} />
-                <Row label="نقش شما" value={institute.isManager ? "مدیر موسسه" : "اپراتور عضو"} />
+                <Row
+                  label="وضعیت"
+                  value={<StatusBadge status={institute.status} />}
+                />
+                <Row
+                  label="نقش شما"
+                  value={institute.isManager ? "مدیر موسسه" : "اپراتور عضو"}
+                />
                 <div className="pt-2 text-xs leading-6 text-muted">
                   {institute.isManager
                     ? "مدیریت اعضا و دعوت از بخش «تیم من» انجام می‌شود."
@@ -589,14 +808,27 @@ export default function ProfilePage() {
 
 function MyDocuments() {
   const [docs, setDocs] = useState<
-    { id: number; docType: string; fileUrl: string; fileName: string; note: string }[] | null
+    | {
+        id: number;
+        docType: string;
+        fileUrl: string;
+        fileName: string;
+        note: string;
+      }[]
+    | null
   >(null);
 
   useEffect(() => {
     api
-      .get<{ id: number; docType: string; fileUrl: string; fileName: string; note: string }[]>(
-        "/api/users/me/documents"
-      )
+      .get<
+        {
+          id: number;
+          docType: string;
+          fileUrl: string;
+          fileName: string;
+          note: string;
+        }[]
+      >("/api/users/me/documents")
       .then(setDocs)
       .catch(() => setDocs([]));
   }, []);
@@ -610,13 +842,14 @@ function MyDocuments() {
 
   return (
     <div className="card p-5">
-      <h2 className="mb-3 text-sm font-bold">📂 مدارک ثبت‌نام من</h2>
+      <h2 className="mb-3 text-sm font-bold">مدارک ثبت‌نام من</h2>
       <div className="space-y-2">
         {docs.map((d) => (
           <a
             key={d.id}
             href={fileUrl(d.fileUrl) ?? "#"}
             target="_blank"
+            rel="noreferrer"
             className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm hover:border-brand/50"
           >
             <span>{TYPE_FA[d.docType] ?? (d.note || d.docType)}</span>
@@ -628,11 +861,22 @@ function MyDocuments() {
   );
 }
 
-function Row({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
+function Row({
+  label,
+  value,
+  ltr,
+}: {
+  label: string;
+  value: React.ReactNode;
+  ltr?: boolean;
+}) {
   return (
     <div className="flex items-start justify-between gap-4 py-1.5">
       <span className="shrink-0 text-xs text-muted">{label}</span>
-      <span className={`text-left text-sm ${ltr ? "dir-ltr" : ""}`} dir={ltr ? "ltr" : undefined}>
+      <span
+        className={`text-left text-sm ${ltr ? "dir-ltr" : ""}`}
+        dir={ltr ? "ltr" : undefined}
+      >
         {value}
       </span>
     </div>
@@ -643,7 +887,10 @@ function RoleBadge({ role }: { role: string }) {
   const map: Record<string, { label: string; cls: string }> = {
     customer: { label: "مشتری", cls: "bg-accent/10 text-accent" },
     operator: { label: "اپراتور", cls: "bg-success/10 text-success" },
-    institute_manager: { label: "مدیر موسسه", cls: "bg-success/10 text-success" },
+    institute_manager: {
+      label: "مدیر موسسه",
+      cls: "bg-success/10 text-success",
+    },
     support: { label: "پشتیبان", cls: "bg-warn/10 text-warn" },
     admin: { label: "مالک", cls: "bg-danger/10 text-danger" },
   };

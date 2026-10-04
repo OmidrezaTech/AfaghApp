@@ -6,7 +6,7 @@ import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
 import ChatBox from "@/components/ChatBox";
-import { Alert, Spinner, StatusBadge } from "@/components/ui";
+import { Alert, Spinner, StatusBadge, ErrorState } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { usePresence, isOnline } from "@/lib/presence";
 import { ORDER_STATUS_FA, faDate, money, type Order } from "@/lib/types";
@@ -57,7 +57,11 @@ export default function OrderDetailPage() {
   const [rating, setRating] = useState(5);
 
   const load = useCallback(() => {
-    api.get<OrderDetail>(`/api/orders/${id}`).then(setOrder).catch((e) => setError(e.message));
+    setError("");
+    api
+      .get<OrderDetail>(`/api/orders/${id}`)
+      .then(setOrder)
+      .catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => {
@@ -84,7 +88,7 @@ export default function OrderDetailPage() {
     };
   }, [id, load]);
 
-  if (error) return <Alert>{error}</Alert>;
+  if (error && !order) return <ErrorState message={error} onRetry={load} />;
   if (!order) return <Spinner />;
 
   const isCustomer = user?.id === order.customerId;
@@ -93,7 +97,14 @@ export default function OrderDetailPage() {
 
   // شکایت فقط مخصوص مشتری نیست: هر دو طرف سفارش و مدیر موسسه هم می‌توانند شکایت ثبت کنند.
   // پرونده وقتی باز می‌شود که کار وارد مرحله تعامل شده باشد (نه قبل از پذیرش/فاکتور).
-  const COMPLAINT_STATUSES = ["accepted", "invoiced", "paid", "in_progress", "delivered", "completed"];
+  const COMPLAINT_STATUSES = [
+    "accepted",
+    "invoiced",
+    "paid",
+    "in_progress",
+    "delivered",
+    "completed",
+  ];
   const canComplain =
     !isStaff &&
     COMPLAINT_STATUSES.includes(order.status) &&
@@ -132,16 +143,19 @@ export default function OrderDetailPage() {
     act(() => api.post(`/api/orders/${order.id}/cancel`));
   };
   const withdraw = () => {
-    if (!confirm("از این کار انصراف می‌دهید؟ سفارش به صف اپراتورها برمی‌گردد.")) return;
+    if (!confirm("از این کار انصراف می‌دهید؟ سفارش به صف اپراتورها برمی‌گردد."))
+      return;
     act(() => api.post(`/api/orders/${order.id}/withdraw`));
   };
 
   return (
     <div className="space-y-4">
-      <div className="card p-5">
+      <div className="border-b border-line pb-5">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
-            <h1 className="text-lg font-black">{order.title || `سفارش #${order.id}`}</h1>
+            <h1 className="page-title ">
+              {order.title || `سفارش #${order.id}`}
+            </h1>
             <p className="mt-1 text-xs text-muted">
               {order.serviceTypeName && <>{order.serviceTypeName} · </>}
               {faDate(order.createdAt)}
@@ -151,9 +165,11 @@ export default function OrderDetailPage() {
         </div>
 
         {/* وضعیت ساده - فقط اعلام وضعیت */}
-        <div className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.03] px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span className="text-muted">وضعیت:</span>
-          <span className="font-bold">{ORDER_STATUS_FA[order.status] ?? order.status}</span>
+          <span className="font-bold">
+            {ORDER_STATUS_FA[order.status] ?? order.status}
+          </span>
           {order.status === "accepted" && (
             <span className="text-xs text-muted">— منتظر فاکتور اپراتور</span>
           )}
@@ -184,169 +200,234 @@ export default function OrderDetailPage() {
         )}
 
         {order.description && (
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{order.description}</p>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-7">
+            {order.description}
+          </p>
         )}
 
         {order.attachmentUrl && (
           <a
             href={fileUrl(order.attachmentUrl) ?? "#"}
             target="_blank"
+            rel="noreferrer"
             className="mt-3 inline-flex text-sm text-accent underline"
           >
-            📎 فایل پیوست درخواست
+            فایل پیوست درخواست
           </a>
         )}
-        {order.location && <p className="mt-2 text-xs text-muted">📍 {order.location}</p>}
+        {order.location && (
+          <p className="mt-2 text-xs text-muted">{order.location}</p>
+        )}
       </div>
 
       {error && <Alert>{error}</Alert>}
 
-      {/* فاکتور صادرشده - نمایش آیتم‌ها + جمع کل */}
-      {order.invoice && (
-        <div className="card p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-bold">
-              <Icon name="clip" size={15} className="text-accent" />
-              فاکتور
-            </h2>
-            <span className="text-xs text-muted">#{order.invoice.id}</span>
-          </div>
-          <div className="divide-y divide-line">
-            {order.invoice.items.map((it) => (
-              <div key={it.id} className="py-2.5 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold">{it.title}</span>
-                  <div className="text-left">
-                    <div>{money(it.total)}</div>
-                  </div>
-                </div>
-                {it.note && <p className="mt-1 text-xs leading-5 text-muted">↳ {it.note}</p>}
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <aside
+          className="min-w-0 space-y-4 xl:order-2"
+          aria-label="فاکتور و اقدامات سفارش"
+        >
+          {/* فاکتور صادرشده - نمایش آیتم‌ها + جمع کل */}
+          {order.invoice && (
+            <div className="card p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-bold">
+                  <Icon name="clip" size={15} className="text-accent" />
+                  فاکتور
+                </h2>
+                <span className="text-xs text-muted">#{order.invoice.id}</span>
               </div>
-            ))}
-          </div>
-          {order.invoice.note && <p className="mt-2 text-xs text-muted">{order.invoice.note}</p>}
-          <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted">جمع کل</span>
-              <span className="font-black">{money(order.invoice.amount)}</span>
+              <div className="divide-y divide-line">
+                {order.invoice.items.map((it) => (
+                  <div key={it.id} className="py-2.5 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold">{it.title}</span>
+                      <div className="text-left">
+                        <div>{money(it.total)}</div>
+                      </div>
+                    </div>
+                    {it.note && (
+                      <p className="mt-1 text-xs leading-5 text-muted">
+                        ↳ {it.note}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {order.invoice.note && (
+                <p className="mt-2 text-xs text-muted">{order.invoice.note}</p>
+              )}
+              <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted">جمع کل</span>
+                  <span className="font-semibold">
+                    {money(order.invoice.amount)}
+                  </span>
+                </div>
+                {isOperator && (
+                  <>
+                    <div className="flex justify-between text-xs text-danger">
+                      <span>کمیسیون پلتفرم</span>
+                      <span>−{money(order.invoice.commission)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-success">
+                      <span>سهم شما</span>
+                      <span>{money(order.invoice.operatorAmount)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-            {isOperator && (
-              <>
-                <div className="flex justify-between text-xs text-danger">
-                  <span>کمیسیون پلتفرم</span>
-                  <span>−{money(order.invoice.commission)}</span>
-                </div>
-                <div className="flex justify-between text-xs text-success">
-                  <span>سهم شما</span>
-                  <span>{money(order.invoice.operatorAmount)}</span>
-                </div>
-              </>
+          )}
+
+          {/* صدور فاکتور توسط اپراتور - فقط یک‌بار تا زمان صدور؛ پس از آن فقط نمایش */}
+          {isOperator && order.status === "accepted" && (
+            <InvoiceBuilder
+              orderId={order.id}
+              onIssued={() => {
+                load();
+              }}
+            />
+          )}
+          {isOperator && order.status === "invoiced" && (
+            <Alert tone="success">
+              فاکتور صادر شده و منتظر پرداخت مشتری است. امکان صدور فاکتور مجدد
+              وجود ندارد.
+            </Alert>
+          )}
+
+          {/* پرداخت: مرحله invoiced */}
+          {isCustomer && order.status === "invoiced" && (
+            <WalletPayment
+              orderId={order.id}
+              amount={order.amount}
+              onPaid={() => act(() => Promise.resolve())}
+              reload={load}
+            />
+          )}
+
+          {isCustomer && order.status === "paid" && (
+            <Alert tone="success">
+              پرداخت شما تایید شد و اپراتور در حال انجام کار است.
+            </Alert>
+          )}
+
+          {/* دکمه تحویل اپراتور */}
+          {isOperator && order.status === "paid" && (
+            <button
+              className="btn-primary w-full"
+              disabled={busy}
+              onClick={() =>
+                act(() => api.post(`/api/orders/${order.id}/deliver`, {}))
+              }
+            >
+              <Icon name="archive" size={16} />
+              تحویل کار به مشتری
+            </button>
+          )}
+
+          {/* بررسی تحویل توسط مشتری */}
+          {isCustomer && order.status === "delivered" && (
+            <div className="card space-y-3 p-5">
+              <h2 className="flex items-center gap-2 text-sm font-bold">
+                <Icon name="check" size={16} className="text-success" />
+                تایید دریافت کار
+              </h2>
+              <div className="flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-label={`${v.toLocaleString("fa-IR")} ستاره`}
+                    aria-pressed={v === rating}
+                    onClick={() => setRating(v)}
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-2xl hover:bg-panel2"
+                  >
+                    <span className={v <= rating ? "text-warn" : "text-line"}>
+                      ★
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <button
+                className="btn-primary w-full"
+                disabled={busy}
+                onClick={() =>
+                  act(() =>
+                    api.post(`/api/orders/${order.id}/complete`, { rating }),
+                  )
+                }
+              >
+                تایید دریافت و آزادسازی پول
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {/* ثبت شکایت — برای هر دو طرف سفارش (مشتری، اپراتور و مدیر موسسه) */}
+            {canComplain && order.status !== "disputed" && (
+              <button
+                className="btn-ghost btn-sm text-danger"
+                disabled={busy}
+                onClick={() => {
+                  const reason = prompt(
+                    "دلیل شکایت را کامل بنویسید (حداقل ۱۰ کاراکتر).\nطرف مقابل می‌تواند دفاعیه بنویسد و سپس تیم داوری رسیدگی می‌کند.",
+                  );
+                  if (reason && reason.trim().length >= 10) {
+                    act(() =>
+                      api.post(`/api/orders/${order.id}/complaint`, {
+                        reason: reason.trim(),
+                      }),
+                    );
+                  }
+                }}
+              >
+                <Icon name="badge" size={15} />
+                ثبت شکایت
+              </button>
+            )}
+
+            {order.status === "disputed" && (
+              <Alert tone="warn">
+                شکایت ثبت شده و در جریان داوری پشتیبانی است. تا اعلام رأی صبر
+                کنید.
+              </Alert>
+            )}
+
+            {/* انصراف: مشتری */}
+            {isCustomer &&
+              !["delivered", "completed", "cancelled", "disputed"].includes(
+                order.status,
+              ) && (
+                <button
+                  className="btn-ghost btn-sm text-danger"
+                  disabled={busy}
+                  onClick={cancel}
+                >
+                  <Icon name="x" size={16} /> انصراف از سفارش
+                </button>
+              )}
+
+            {/* انصراف: اپراتور (فقط قبل از پرداخت مشتری) */}
+            {isOperator && ["accepted", "invoiced"].includes(order.status) && (
+              <button
+                className="btn-ghost btn-sm text-danger"
+                disabled={busy}
+                onClick={withdraw}
+              >
+                <Icon name="x" size={16} /> انصراف از کار
+              </button>
             )}
           </div>
+        </aside>
+        <div className="min-w-0 xl:order-1">
+          <ChatBox
+            orderId={order.id}
+            name={counterpartName ?? "گفتگو"}
+            online={counterpartOnline}
+          />
         </div>
-      )}
-
-      {/* صدور فاکتور توسط اپراتور - فقط یک‌بار تا زمان صدور؛ پس از آن فقط نمایش */}
-      {isOperator && order.status === "accepted" && (
-        <InvoiceBuilder
-          orderId={order.id}
-          onIssued={() => {
-            load();
-          }}
-        />
-      )}
-      {isOperator && order.status === "invoiced" && (
-        <Alert tone="success">فاکتور صادر شده و منتظر پرداخت مشتری است. امکان صدور فاکتور مجدد وجود ندارد.</Alert>
-      )}
-
-      {/* پرداخت: مرحله invoiced */}
-      {isCustomer && order.status === "invoiced" && (
-        <WalletPayment
-          orderId={order.id}
-          amount={order.amount}
-          onPaid={() => act(() => Promise.resolve())}
-          reload={load}
-        />
-      )}
-
-      {isCustomer && order.status === "paid" && (
-        <Alert tone="success">پرداخت شما تایید شد و اپراتور در حال انجام کار است.</Alert>
-      )}
-
-      {/* دکمه تحویل اپراتور */}
-      {isOperator && order.status === "paid" && (
-        <button
-          className="btn-primary w-full"
-          disabled={busy}
-          onClick={() => act(() => api.post(`/api/orders/${order.id}/deliver`, {}))}
-        >
-          <Icon name="archive" size={16} />
-          تحویل کار به مشتری
-        </button>
-      )}
-
-      {/* بررسی تحویل توسط مشتری */}
-      {isCustomer && order.status === "delivered" && (
-        <div className="card space-y-3 p-5">
-          <h2 className="flex items-center gap-2 text-sm font-bold">
-            <Icon name="check" size={16} className="text-success" />
-            تایید دریافت کار
-          </h2>
-          <div className="flex items-center gap-2">
-            {[1, 2, 3, 4, 5].map((v) => (
-              <button key={v} onClick={() => setRating(v)} className="text-2xl">
-                <span className={v <= rating ? "text-warn" : "text-line"}>★</span>
-              </button>
-            ))}
-          </div>
-          <button
-            className="btn-primary w-full"
-            disabled={busy}
-            onClick={() => act(() => api.post(`/api/orders/${order.id}/complete`, { rating }))}
-          >
-            تایید دریافت و آزادسازی پول
-          </button>
-        </div>
-      )}
-
-      {/* ثبت شکایت — برای هر دو طرف سفارش (مشتری، اپراتور و مدیر موسسه) */}
-      {canComplain && order.status !== "disputed" && (
-        <button
-          className="btn-danger w-full"
-          disabled={busy}
-          onClick={() => {
-            const reason = prompt(
-              "دلیل شکایت را کامل بنویسید (حداقل ۱۰ کاراکتر).\nطرف مقابل می‌تواند دفاعیه بنویسد و سپس تیم داوری رسیدگی می‌کند.",
-            );
-            if (reason && reason.trim().length >= 10) {
-              act(() => api.post(`/api/orders/${order.id}/complaint`, { reason: reason.trim() }));
-            }
-          }}
-        >
-          <Icon name="badge" size={15} />
-          ثبت شکایت
-        </button>
-      )}
-
-      {order.status === "disputed" && (
-        <Alert tone="warn">شکایت ثبت شده و در جریان داوری پشتیبانی است. تا اعلام رأی صبر کنید.</Alert>
-      )}
-
-      {/* انصراف: مشتری */}
-      {isCustomer && !["delivered", "completed", "cancelled", "disputed"].includes(order.status) && (
-        <button className="btn-danger w-full" disabled={busy} onClick={cancel}>
-          <Icon name="x" size={16} /> انصراف از سفارش
-        </button>
-      )}
-
-      {/* انصراف: اپراتور (فقط قبل از پرداخت مشتری) */}
-      {isOperator && ["accepted", "invoiced"].includes(order.status) && (
-        <button className="btn-danger w-full" disabled={busy} onClick={withdraw}>
-          <Icon name="x" size={16} /> انصراف از کار
-        </button>
-      )}
-
-      <ChatBox orderId={order.id} name={counterpartName ?? "گفتگو"} online={counterpartOnline} />
+      </div>
     </div>
   );
 }
@@ -371,7 +452,10 @@ function WalletPayment({
     api
       .get<{ balance: number }>("/api/wallet")
       .then((w) => setBalance(w.balance))
-      .catch(() => setBalance(null));
+      .catch((e) => {
+        setError(e.message);
+        setBalance(null);
+      });
 
   useEffect(() => {
     loadBalance();
@@ -416,8 +500,10 @@ function WalletPayment({
       {error && <Alert>{error}</Alert>}
 
       {/* کیف پول */}
-      <div className={`rounded-xl border p-4 ${enough ? "border-success/40 bg-success/5" : "border-line bg-white/[0.03]"}`}>
-        <div className="flex items-center justify-between text-sm">
+      <div
+        className={`rounded-xl border p-4 ${enough ? "border-success/40 bg-success/5" : "border-line bg-panel2/40"}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-1.5 font-bold">
             <Icon name="wallet" size={15} className="text-success" />
             پرداخت از کیف پول
@@ -429,7 +515,11 @@ function WalletPayment({
         <button
           className={`mt-3 w-full ${enough ? "btn-primary" : "btn-ghost"}`}
           disabled={busy || balance === null}
-          onClick={enough ? payFromWallet : () => (window.location.href = "/app/wallet")}
+          onClick={
+            enough
+              ? payFromWallet
+              : () => (window.location.href = "/app/wallet")
+          }
         >
           {enough ? (
             <span className="inline-flex items-center gap-1.5">
@@ -441,14 +531,18 @@ function WalletPayment({
         </button>
         {!enough && balance !== null && (
           <p className="mt-2 text-xs text-muted">
-            موجودی کافی نیست — {money(amount - balance)} کم دارید. با شارژ کیف پول، پرداخت فوری انجام می‌شود.
+            موجودی کافی نیست — {money(amount - balance)} کم دارید. با شارژ کیف
+            پول، پرداخت فوری انجام می‌شود.
           </p>
         )}
       </div>
 
       {/* کارت‌به‌کارت (بزرگ‌تر فاکتورها) */}
       <div className="rounded-xl border border-line p-4">
-        <button className="flex w-full items-center justify-between text-sm" onClick={() => setShowCard(!showCard)}>
+        <button
+          className="flex w-full items-center justify-between text-sm"
+          onClick={() => setShowCard(!showCard)}
+        >
           <span className="flex items-center gap-1.5 font-bold">
             <Icon name="card" size={15} />
             پرداخت کارت‌به‌کارت + رسید
@@ -458,20 +552,25 @@ function WalletPayment({
         {showCard && (
           <div className="mt-3 space-y-3">
             <div className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-sm">
-              <div className="mb-1 text-xs text-muted">واریز کنید به کارت ادمین:</div>
+              <div className="mb-1 text-xs text-muted">
+                واریز کنید به کارت ادمین:
+              </div>
               <CardNumber />
             </div>
             <p className="text-xs leading-5 text-muted">
-              پس از واریز، تصویر رسید را آپلود کنید. ادمین رسید را بررسی می‌کند و بعد از تایید،
-              مبلغ به کیف پول شما نشسته و سفارش پرداخت‌شده می‌شود.
+              پس از واریز، تصویر رسید را آپلود کنید. ادمین رسید را بررسی می‌کند
+              و بعد از تایید، مبلغ به کیف پول شما نشسته و سفارش پرداخت‌شده
+              می‌شود.
             </p>
             <label className="btn-ghost w-full cursor-pointer">
-              📤 آپلود رسید واریز
+              <Icon name="upload" size={16} /> آپلود رسید واریز
               <input
                 type="file"
                 accept="image/*,.pdf"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && uploadReceipt(e.target.files[0])}
+                className="sr-only"
+                onChange={(e) =>
+                  e.target.files?.[0] && uploadReceipt(e.target.files[0])
+                }
               />
             </label>
           </div>
@@ -495,33 +594,49 @@ function CardNumber() {
   }, []);
   return (
     <div>
-      <div className="font-black tracking-wider" dir="ltr">{card}</div>
+      <div className="font-semibold tracking-wider" dir="ltr">
+        {card}
+      </div>
       <div className="mt-1 text-xs text-muted">به نام: {holder}</div>
     </div>
   );
 }
 
-function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () => void }) {
+function InvoiceBuilder({
+  orderId,
+  onIssued,
+}: {
+  orderId: number;
+  onIssued: () => void;
+}) {
   const [types, setTypes] = useState<ServiceType[] | null>(null);
   // انتخاب زیرخدمت‌ها: فقط از نرخنامه + توضیح اپراتور برای هرکدام
-  const [picked, setPicked] = useState<{ serviceItemId: number; note: string }[]>([]);
+  const [picked, setPicked] = useState<
+    { serviceItemId: number; note: string }[]
+  >([]);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get<ServiceType[]>("/api/orders/service-catalog").then(setTypes).catch(() => setTypes([]));
+    api
+      .get<ServiceType[]>("/api/orders/service-catalog")
+      .then(setTypes)
+      .catch((e) => {
+        setError(e.message);
+        setTypes([]);
+      });
   }, []);
 
   const allItems = (types ?? []).flatMap((t) =>
-    t.items.map((i) => ({ ...i, typeName: t.name }))
+    t.items.map((i) => ({ ...i, typeName: t.name })),
   );
 
   const toggle = (si: { id: number }) => {
     setPicked((prev) =>
       prev.some((p) => p.serviceItemId === si.id)
         ? prev.filter((p) => p.serviceItemId !== si.id)
-        : [...prev, { serviceItemId: si.id, note: "" }]
+        : [...prev, { serviceItemId: si.id, note: "" }],
     );
   };
 
@@ -536,7 +651,10 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
     setBusy(true);
     try {
       await api.post(`/api/orders/${orderId}/invoice`, {
-        items: picked.map((p) => ({ serviceItemId: p.serviceItemId, note: p.note })),
+        items: picked.map((p) => ({
+          serviceItemId: p.serviceItemId,
+          note: p.note,
+        })),
         note,
       });
       onIssued();
@@ -552,13 +670,17 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
         <Icon name="clip" size={15} className="text-accent" />
         صدور فاکتور — انتخاب زیرخدمت از نرخنامه
       </h2>
-      <p className="text-xs text-muted">قیمت هر زیرخدمت از نرخنامه محاسبه می‌شود؛ برای هرکدام توضیح بنویسید.</p>
+      <p className="text-xs text-muted">
+        قیمت هر زیرخدمت از نرخنامه محاسبه می‌شود؛ برای هرکدام توضیح بنویسید.
+      </p>
 
       {/* لیست زیرخدمت‌ها بر اساس حوزه */}
       <div className="max-h-64 space-y-3 overflow-y-auto rounded-xl border border-line p-3">
         {(types ?? []).map((t) => (
           <div key={t.id}>
-            <div className="mb-1 text-[11px] font-bold text-muted">{t.name}</div>
+            <div className="mb-1 text-[11px] font-bold text-muted">
+              {t.name}
+            </div>
             <div className="flex flex-wrap gap-2">
               {t.items.map((si) => {
                 const active = picked.some((p) => p.serviceItemId === si.id);
@@ -580,27 +702,35 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
             </div>
           </div>
         ))}
-        {(types ?? []).length === 0 && <p className="text-xs text-muted">زیرخدمتی ثبت نشده</p>}
+        {(types ?? []).length === 0 && (
+          <p className="text-xs text-muted">زیرخدمتی ثبت نشده</p>
+        )}
       </div>
 
       {/* توضیح هر زیرخدمت انتخابی */}
       {picked.map((p) => {
         const found = allItems.find((a) => a.id === p.serviceItemId);
         return (
-          <div key={p.serviceItemId} className="rounded-xl border border-brand/40 bg-accent/5 p-3">
-            <div className="mb-1.5 flex items-center justify-between text-sm">
+          <div
+            key={p.serviceItemId}
+            className="rounded-xl border border-brand/40 bg-accent/5 p-3"
+          >
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="font-bold">{found?.name}</span>
               <span className="text-warn">{money(found?.basePrice ?? 0)}</span>
             </div>
             <input
+              aria-label="توضیحات ردیف صورتحساب"
               className="input"
               placeholder="توضیح این زیرخدمت (مثلاً مشخصات خودرو/شرکت...)"
               value={p.note}
               onChange={(e) =>
                 setPicked((prev) =>
                   prev.map((x) =>
-                    x.serviceItemId === p.serviceItemId ? { ...x, note: e.target.value } : x
-                  )
+                    x.serviceItemId === p.serviceItemId
+                      ? { ...x, note: e.target.value }
+                      : x,
+                  ),
                 )
               }
             />
@@ -608,11 +738,17 @@ function InvoiceBuilder({ orderId, onIssued }: { orderId: number; onIssued: () =
         );
       })}
 
-      <input className="input" placeholder="یادداشت فاکتور (اختیاری)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <input
+        aria-label="توضیحات صورتحساب"
+        className="input"
+        placeholder="یادداشت فاکتور (اختیاری)"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
 
-      <div className="flex items-center justify-between text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-muted">جمع کل</span>
-        <span className="font-black">{money(total)}</span>
+        <span className="font-semibold">{money(total)}</span>
       </div>
 
       {error && <Alert>{error}</Alert>}

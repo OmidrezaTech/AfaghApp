@@ -44,7 +44,9 @@ export default function AdminBlogList() {
   const togglePublish = async (r: PostRow) => {
     try {
       // endpoint جداگانه تا متن مقاله دست‌نخورده بماند
-      await api.post(`/api/admin/blog/${r.id}/publish`, { isPublished: !r.isPublished });
+      await api.post(`/api/admin/blog/${r.id}/publish`, {
+        isPublished: !r.isPublished,
+      });
       load();
     } catch (e: any) {
       setError(e.message);
@@ -61,7 +63,9 @@ export default function AdminBlogList() {
     }
   };
 
-  const usedCats = cats.filter((c) => (rows ?? []).some((r) => r.category === c.name));
+  const usedCats = cats.filter((c) =>
+    (rows ?? []).some((r) => r.category === c.name),
+  );
 
   return (
     <div className="space-y-5">
@@ -73,7 +77,8 @@ export default function AdminBlogList() {
           </h1>
           {rows && (
             <p className="mt-0.5 text-[11px] text-muted">
-              {shown.length.toLocaleString("fa-IR")} از {rows.length.toLocaleString("fa-IR")} مطلب
+              {shown.length.toLocaleString("fa-IR")} از{" "}
+              {rows.length.toLocaleString("fa-IR")} مطلب
             </p>
           )}
         </div>
@@ -100,6 +105,7 @@ export default function AdminBlogList() {
             className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
           />
           <input
+            aria-label="جستجو"
             className="input pr-9"
             placeholder="جستجو در عنوان یا نشانی مقاله…"
             value={q}
@@ -122,7 +128,9 @@ export default function AdminBlogList() {
               >
                 {c.name}
                 <span className="opacity-60">
-                  {(rows ?? []).filter((r) => r.category === c.name).length.toLocaleString("fa-IR")}
+                  {(rows ?? [])
+                    .filter((r) => r.category === c.name)
+                    .length.toLocaleString("fa-IR")}
                 </span>
               </button>
             ))}
@@ -150,20 +158,28 @@ export default function AdminBlogList() {
                 </Link>
                 <span
                   className={`badge shrink-0 ${
-                    r.isPublished ? "bg-success/10 text-success" : "bg-muted/10 text-muted"
+                    r.isPublished
+                      ? "bg-success/10 text-success"
+                      : "bg-muted/10 text-muted"
                   }`}
                 >
                   {r.isPublished ? "منتشرشده" : "پیش‌نویس"}
                 </span>
               </div>
 
-              <p className="line-clamp-2 text-[12px] leading-7 text-muted">{r.excerpt}</p>
+              <p className="line-clamp-2 text-[12px] leading-7 text-muted">
+                {r.excerpt}
+              </p>
 
               <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted">
-                <span className="badge bg-accent/10 text-accent">{r.category}</span>
+                <span className="badge bg-accent/10 text-accent">
+                  {r.category}
+                </span>
                 <span dir="ltr">/blog/{r.slug}</span>
                 <span>{r.authorName}</span>
-                <span>{r.publishedAt ? faDate(r.publishedAt) : "بدون تاریخ"}</span>
+                <span>
+                  {r.publishedAt ? faDate(r.publishedAt) : "بدون تاریخ"}
+                </span>
               </div>
 
               <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-3">
@@ -171,7 +187,10 @@ export default function AdminBlogList() {
                   <Icon name="pencil" size={13} />
                   ویرایش
                 </Link>
-                <button className="btn-ghost btn-sm" onClick={() => togglePublish(r)}>
+                <button
+                  className="btn-ghost btn-sm"
+                  onClick={() => togglePublish(r)}
+                >
                   <Icon name={r.isPublished ? "lock" : "online"} size={13} />
                   {r.isPublished ? "پیش‌نویس" : "انتشار"}
                 </button>
@@ -186,7 +205,10 @@ export default function AdminBlogList() {
                     مشاهده
                   </a>
                 )}
-                <button className="btn-danger btn-sm mr-auto" onClick={() => remove(r.id)}>
+                <button
+                  className="btn-danger btn-sm mr-auto"
+                  onClick={() => remove(r.id)}
+                >
                   <Icon name="trash" size={13} />
                   حذف
                 </button>

@@ -17,7 +17,7 @@ function apply(m: Mode) {
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
-  mode: "dark",
+  mode: "light",
   set: (m) => {
     apply(m);
     try {

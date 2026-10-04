@@ -23,7 +23,7 @@ const config: Config = {
       },
       fontFamily: {
         // Vazirmatn فونت اصلی: هندسه فارسی بهینه، ارتفاع خط مناسب خواندن و سئو
-        sans: ["Vazirmatn", "BYekan", "Tahoma", "system-ui", "sans-serif"],
+        sans: ["Vazirmatn", "system-ui", "Tahoma", "sans-serif"],
       },
       // ارتفاع خط پایه برای خواندن راحت متن فارسی
       lineHeight: {
@@ -34,9 +34,9 @@ const config: Config = {
       // عرض کانتینرها — استفاده واقعی از عرض دسکتاپ بدون کشیدگی متن
       maxWidth: {
         // پنل اپ/ادمین: از عرض مانیتور استفاده می‌کند (ستون‌بندی چندستونی)
-        shell: "1600px",
+        shell: "1440px",
         // سایت عمومی: عرض خوانا و استاندارد
-        wrap: "1280px",
+        wrap: "1160px",
         // متن و فرم‌های تک‌ستونی
         reading: "68ch",
       },

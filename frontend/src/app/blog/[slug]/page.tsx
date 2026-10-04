@@ -8,7 +8,11 @@ import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: { slug: string };
+}): Promise<Metadata> {
   const [post, site] = await Promise.all([getPost(params.slug), getSite()]);
   if (!post) {
     return { title: `مقاله یافت نشد | ${site.siteName}` };
@@ -29,7 +33,11 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default async function BlogPostPage({ params }: { params: { slug: string } }) {
+export default async function BlogPostPage({
+  params,
+}: {
+  params: { slug: string };
+}) {
   const post = await getPost(params.slug);
   if (!post) notFound();
 
@@ -37,7 +45,9 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
   const related = allPosts
     .filter((p) => p.category === post.category && p.slug !== post.slug)
     .slice(0, 3);
-  const otherCats = cats.filter((c) => c.slug !== post.categorySlug).slice(0, 6);
+  const otherCats = cats
+    .filter((c) => c.slug !== post.categorySlug)
+    .slice(0, 6);
 
   // مسیر راهنما برای گوگل
   const breadcrumb = {
@@ -46,8 +56,18 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "خانه", item: "/" },
       { "@type": "ListItem", position: 2, name: "وبلاگ", item: "/blog" },
-      { "@type": "ListItem", position: 3, name: post.category, item: `/blog/category/${post.categorySlug}` },
-      { "@type": "ListItem", position: 4, name: post.title, item: `/blog/${post.slug}` },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: post.category,
+        item: `/blog/category/${post.categorySlug}`,
+      },
+      {
+        "@type": "ListItem",
+        position: 4,
+        name: post.title,
+        item: `/blog/${post.slug}`,
+      },
     ],
   };
 
@@ -64,8 +84,14 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
 
   return (
     <PublicShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(article) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(article) }}
+      />
 
       <div className="space-y-10">
         <article className="mx-auto max-w-2xl space-y-6">
@@ -79,16 +105,24 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
               وبلاگ
             </Link>
             <Icon name="forward" size={11} />
-            <Link href={`/blog/category/${post.categorySlug}`} className="hover:text-accent">
+            <Link
+              href={`/blog/category/${post.categorySlug}`}
+              className="hover:text-accent"
+            >
               {post.category}
             </Link>
           </nav>
 
           <header className="space-y-4">
-            <Link href={`/blog/category/${post.categorySlug}`} className="badge w-fit bg-accent/10 text-accent hover:bg-accent/20">
+            <Link
+              href={`/blog/category/${post.categorySlug}`}
+              className="badge w-fit bg-accent/10 text-accent hover:bg-accent/20"
+            >
               {post.category}
             </Link>
-            <h1 className="text-2xl font-black leading-10 sm:text-3xl">{post.title}</h1>
+            <h1 className="text-2xl font-semibold leading-10 sm:text-3xl">
+              {post.title}
+            </h1>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted">
               <span>نویسنده: {post.authorName}</span>
               <span className="text-line">|</span>
@@ -115,7 +149,7 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
                 }
                 if (line.startsWith("## ")) {
                   return (
-                    <h2 key={i} className="pt-3 text-lg font-black">
+                    <h2 key={i} className="pt-3 text-lg font-semibold">
                       {line.replace("## ", "")}
                     </h2>
                   );
@@ -126,7 +160,10 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
                   return (
                     <li key={i} className="mr-5 list-disc text-muted">
                       {linkMatch ? (
-                        <Link href={linkMatch[2]} className="text-accent hover:underline">
+                        <Link
+                          href={linkMatch[2]}
+                          className="text-accent hover:underline"
+                        >
                           {linkMatch[1]}
                         </Link>
                       ) : (
@@ -144,7 +181,10 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
                   return (
                     <p key={i}>
                       {before}
-                      <Link href={href} className="font-bold text-accent hover:underline">
+                      <Link
+                        href={href}
+                        className="font-bold text-accent hover:underline"
+                      >
                         {label}
                       </Link>
                       {after}
@@ -157,7 +197,10 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
 
           {/* اشتراک‌گذاری / بازگشت */}
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-            <Link href={`/blog/category/${post.categorySlug}`} className="btn-ghost !py-1.5 text-xs">
+            <Link
+              href={`/blog/category/${post.categorySlug}`}
+              className="btn-ghost !py-1.5 text-xs"
+            >
               <Icon name="tag" size={14} />
               همه مطالب {post.category}
             </Link>
@@ -170,7 +213,7 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
         {/* مطالب مرتبط */}
         {related.length > 0 && (
           <section className="mx-auto max-w-4xl space-y-4 border-t border-line pt-8">
-            <h2 className="text-base font-black">مطالب مرتبط</h2>
+            <h2 className="text-base font-semibold">مطالب مرتبط</h2>
             <div className="grid gap-4 sm:grid-cols-3">
               {related.map((p) => (
                 <Link
@@ -181,8 +224,12 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
                   <span className="text-xs font-bold leading-6 transition-colors group-hover:text-accent">
                     {p.title}
                   </span>
-                  <span className="line-clamp-2 text-[11px] leading-5 text-muted">{p.excerpt}</span>
-                  <span className="mt-auto pt-1 text-[10px] text-muted">{faDate(p.publishedAt)}</span>
+                  <span className="line-clamp-2 text-[11px] leading-5 text-muted">
+                    {p.excerpt}
+                  </span>
+                  <span className="mt-auto pt-1 text-[10px] text-muted">
+                    {faDate(p.publishedAt)}
+                  </span>
                 </Link>
               ))}
             </div>
@@ -192,12 +239,18 @@ export default async function BlogPostPage({ params }: { params: { slug: string 
         {/* دسته‌های دیگر — تقویت لینک داخلی */}
         {otherCats.length > 0 && (
           <section className="mx-auto max-w-4xl space-y-3 border-t border-line pt-8">
-            <h2 className="text-sm font-black">موضوعات دیگر</h2>
+            <h2 className="text-sm font-semibold">موضوعات دیگر</h2>
             <div className="flex flex-wrap gap-2">
               {otherCats.map((c) => (
-                <Link key={c.slug} href={`/blog/category/${c.slug}`} className="chip">
+                <Link
+                  key={c.slug}
+                  href={`/blog/category/${c.slug}`}
+                  className="chip"
+                >
                   {c.name}
-                  <span className="opacity-60">{c.count.toLocaleString("fa-IR")}</span>
+                  <span className="opacity-60">
+                    {c.count.toLocaleString("fa-IR")}
+                  </span>
                 </Link>
               ))}
             </div>

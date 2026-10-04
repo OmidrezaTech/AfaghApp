@@ -7,6 +7,9 @@ import { useState } from "react";
 import { api, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import type { User } from "@/lib/types";
+import Icon from "@/components/Icon";
+import ThemeToggle from "@/components/ThemeToggle";
+import { Alert } from "@/components/ui";
 
 /**
  * ورود بدون انتخاب نقش — سیستم خودش تشخیص می‌دهد کاربر چه نقشی دارد.
@@ -23,7 +26,9 @@ export default function LoginPage() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [pending, setPending] = useState<{ token: string; user: User } | null>(null);
+  const [pending, setPending] = useState<{ token: string; user: User } | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,13 +39,16 @@ export default function LoginPage() {
       institute_manager: "/institute",
       support: "/support",
       admin: "/admin",
-    }[role] ?? "/app");
+    })[role] ?? "/app";
 
   const sendOtp = async () => {
     setError("");
     setLoading(true);
     try {
-      const r = await api.post<{ ok: boolean; devCode?: string }>("/api/auth/request-otp", { phone });
+      const r = await api.post<{ ok: boolean; devCode?: string }>(
+        "/api/auth/request-otp",
+        { phone },
+      );
       setDevCode(r.devCode ?? null);
       setStep("otp");
     } catch (e: any) {
@@ -73,7 +81,8 @@ export default function LoginPage() {
       }
 
       setAuth(r.token, r.user);
-      if (r.needsAdminApproval || r.user.status === "pending") router.replace("/pending");
+      if (r.needsAdminApproval || r.user.status === "pending")
+        router.replace("/pending");
       else router.replace(homeOf(r.user.role));
     } catch (e: any) {
       setError(e.message);
@@ -94,7 +103,10 @@ export default function LoginPage() {
     try {
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
       const profile = await api.patch<User>("/api/users/me", { fullName });
-      setAuth(pending.token, { ...pending.user, fullName: profile.fullName ?? fullName });
+      setAuth(pending.token, {
+        ...pending.user,
+        fullName: profile.fullName ?? fullName,
+      });
       router.replace("/app");
     } catch (e: any) {
       setError(e.message);
@@ -104,139 +116,258 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-      <div className="mb-8 flex flex-col items-center gap-3 text-center">
-        <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={64} height={64} className="rounded-2xl" priority />
-        <h1 className="text-2xl font-black">آفاق‌اپ</h1>
-        <p className="text-sm text-muted">پلتفرم خدمات اداری با پرداخت امن</p>
-      </div>
-
-      <div className="card p-5">
-        {/* ---------- شماره موبایل ---------- */}
-        {step === "phone" && (
-          <div className="space-y-4">
-            <div>
-              <label className="label">شماره موبایل</label>
-              <input
-                className="input text-center tracking-widest"
-                dir="ltr"
-                placeholder="09xxxxxxxxx"
-                inputMode="numeric"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <p className="mt-1.5 text-[11px] leading-6 text-muted">
-                شماره جدید به‌عنوان <b className="text-ink">مشتری</b> ثبت می‌شود و بعد از تایید کد، نام و نام
-                خانوادگی‌تان را می‌پرسیم.
-              </p>
-            </div>
-            {error && <div className="text-sm text-danger">{error}</div>}
-            <button className="btn-primary w-full !py-3" disabled={loading || phone.length < 10} onClick={sendOtp}>
-              {loading ? "در حال ارسال..." : "دریافت کد تایید"}
-            </button>
-            <div className="divider" />
-            <Link
-              href={`/register-operator?phone=${encodeURIComponent(phone)}`}
-              className="flex items-center justify-center gap-1.5 text-sm font-bold text-accent hover:underline"
-            >
-              می‌خواهم اپراتور شوم
-              <span className="text-[11px] font-medium text-muted">(ثبت‌نام اپراتور)</span>
-            </Link>
-          </div>
-        )}
-
-        {/* ---------- کد تایید ---------- */}
-        {step === "otp" && (
-          <div className="space-y-4">
-            <div>
-              <label className="label">کد ۵ رقمی پیامک‌شده به {phone}</label>
-              <input
-                className="input text-center text-2xl tracking-[0.5em]"
-                dir="ltr"
-                inputMode="numeric"
-                maxLength={5}
-                autoFocus
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-              {devCode && (
-                <p className="mt-2 text-center text-xs text-warn">کد تست (حالت نمایشی): {devCode}</p>
-              )}
-            </div>
-            {error && <div className="text-sm text-danger">{error}</div>}
-            <button className="btn-primary w-full !py-3" disabled={loading || code.length < 5} onClick={verify}>
-              {loading ? "در حال بررسی..." : "تایید و ادامه"}
-            </button>
-            <button
-              className="btn-ghost w-full"
-              onClick={() => {
-                setStep("phone");
-                setError("");
-              }}
-            >
-              تغییر شماره
-            </button>
-          </div>
-        )}
-
-        {/* ---------- نام و نام خانوادگی (ثبت‌نام مشتری) ---------- */}
-        {step === "profile" && (
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-base font-black">ثبت‌نام انجام شد</h2>
-              <p className="text-[12px] leading-6 text-muted">
-                برای تکمیل پروفایل، نام و نام خانوادگی خود را وارد کنید. شماره <b dir="ltr">{phone}</b> به
-                حساب شما وصل شد.
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="label">نام</label>
-                <input
-                  className="input"
-                  placeholder="مثلا: علی"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                />
+    <div className="auth-layout">
+      <header className="auth-header">
+        <Link href="/" className="flex items-center gap-2.5">
+          <Image
+            src="/afagh-logo.png"
+            alt=""
+            width={30}
+            height={30}
+            className="rounded-lg"
+          />
+          <span className="text-sm font-semibold">آفاق‌اپ</span>
+        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/" className="text-xs text-muted hover:text-ink">
+            بازگشت به سایت
+          </Link>
+          <ThemeToggle compact />
+        </div>
+      </header>
+      <main className="auth-content">
+        <section className="hidden border-l border-line py-12 pl-14 lg:block">
+          <span className="eyebrow">فضای کار شما، ساده‌تر</span>
+          <h2 className="mt-5 text-3xl font-semibold leading-[1.7]">
+            کارهای اداری را
+            <br />
+            با خیال راحت پیش ببرید.
+          </h2>
+          <p className="mt-4 max-w-sm text-sm leading-8 text-muted">
+            از ثبت درخواست تا دریافت نتیجه، سفارش‌ها، مدارک و پرداخت‌های شما در
+            یک فضای منظم و قابل پیگیری قرار دارند.
+          </p>
+          <div className="mt-10 space-y-5">
+            {[
+              {
+                icon: "chat",
+                title: "ارتباط مستقیم",
+                body: "گفتگوی اختصاصی برای هر سفارش",
+              },
+              {
+                icon: "lock",
+                title: "پرداخت امن",
+                body: "نگهداری مبلغ در صندوق امانی",
+              },
+              {
+                icon: "archive",
+                title: "مدارک در دسترس",
+                body: "ارسال دوباره بدون آپلود مجدد",
+              },
+            ].map((item) => (
+              <div key={item.title} className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted">
+                  <Icon name={item.icon} size={17} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-medium">{item.title}</h3>
+                  <p className="mt-0.5 text-xs text-muted">{item.body}</p>
+                </div>
               </div>
-              <div>
-                <label className="label">نام خانوادگی</label>
-                <input
-                  className="input"
-                  placeholder="مثلا: رضایی"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                />
-              </div>
-            </div>
-            {error && <div className="text-sm text-danger">{error}</div>}
-            <button
-              className="btn-primary w-full !py-3"
-              disabled={loading || firstName.trim().length < 2 || lastName.trim().length < 2}
-              onClick={finishSignup}
-            >
-              {loading ? "در حال ثبت..." : "ثبت و ورود به پنل"}
-            </button>
-            <p className="text-center text-[11px] text-muted">
-              اگر اپراتور هستید، بعداً می‌توانید از{" "}
-              <Link
-                href={`/register-operator?phone=${encodeURIComponent(phone)}`}
-                className="text-accent underline"
-              >
-                ثبت‌نام اپراتور
-              </Link>{" "}
-              استفاده کنید.
+            ))}
+          </div>
+        </section>
+        <div className="auth-form">
+          <div>
+            <span className="badge border border-line bg-panel2 text-muted">
+              {step === "phone"
+                ? "ورود و ثبت‌نام"
+                : step === "otp"
+                  ? "تأیید شماره"
+                  : "تکمیل حساب"}
+            </span>
+            <h1 className="mt-4 text-2xl font-semibold">
+              {step === "phone"
+                ? "به آفاق خوش آمدید"
+                : step === "otp"
+                  ? "کد تأیید را وارد کنید"
+                  : "کمی بیشتر با شما آشنا شویم"}
+            </h1>
+            <p className="mt-2 text-xs leading-7 text-muted">
+              {step === "phone"
+                ? "با شماره موبایل خود وارد فضای کار شوید."
+                : step === "otp"
+                  ? "کد پیامک‌شده را برای ادامه وارد کنید."
+                  : "نام شما در گفتگوها و سفارش‌ها نمایش داده می‌شود."}
             </p>
           </div>
-        )}
-      </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (loading) return;
+              if (step === "phone" && phone.length >= 10) sendOtp();
+              else if (step === "otp" && code.length >= 5) verify();
+              else if (step === "profile") finishSignup();
+            }}
+          >
+            {/* ---------- شماره موبایل ---------- */}
+            {step === "phone" && (
+              <div className="space-y-4">
+                <div>
+                  <label className="field">
+                    <span className="label">شماره موبایل</span>
+                    <input
+                      className="input text-center tracking-widest"
+                      dir="ltr"
+                      placeholder="09xxxxxxxxx"
+                      type="tel"
+                      autoComplete="tel"
+                      inputMode="numeric"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </label>
+                  <p className="mt-1.5 text-[11px] leading-6 text-muted">
+                    شماره جدید به‌عنوان <b className="text-ink">مشتری</b> ثبت
+                    می‌شود و بعد از تایید کد، نام و نام خانوادگی‌تان را
+                    می‌پرسیم.
+                  </p>
+                </div>
+                {error && <Alert>{error}</Alert>}
+                <button
+                  className="btn-primary w-full !py-3"
+                  disabled={loading || phone.length < 10}
+                  type="submit"
+                >
+                  {loading ? "در حال ارسال..." : "دریافت کد تایید"}
+                </button>
+                <div className="divider" />
+                <Link
+                  href={`/register-operator?phone=${encodeURIComponent(phone)}`}
+                  className="flex items-center justify-center gap-1.5 text-sm font-bold text-accent hover:underline"
+                >
+                  می‌خواهم اپراتور شوم
+                  <span className="text-[11px] font-medium text-muted">
+                    (ثبت‌نام اپراتور)
+                  </span>
+                </Link>
+              </div>
+            )}
 
-      {step === "phone" && (
-        <p className="mt-6 text-center text-xs leading-6 text-muted">
-          با ورود، <span className="text-accent">قوانین آفاق‌اپ</span> را می‌پذیرید.
-          چت‌های شما غیرقابل حذف و تحت نظارت پشتیبانی است.
-        </p>
-      )}
+            {/* ---------- کد تایید ---------- */}
+            {step === "otp" && (
+              <div className="space-y-4">
+                <div>
+                  <label className="field">
+                    <span className="label">
+                      کد ۵ رقمی پیامک‌شده به {phone}
+                    </span>
+                    <input
+                      className="input text-center text-2xl tracking-[0.5em]"
+                      dir="ltr"
+                      inputMode="numeric"
+                      maxLength={5}
+                      autoComplete="one-time-code"
+                      autoFocus
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                    />
+                  </label>
+                  {devCode && (
+                    <p className="mt-2 text-center text-xs text-warn">
+                      کد تست (حالت نمایشی): {devCode}
+                    </p>
+                  )}
+                </div>
+                {error && <Alert>{error}</Alert>}
+                <button
+                  className="btn-primary w-full !py-3"
+                  disabled={loading || code.length < 5}
+                  type="submit"
+                >
+                  {loading ? "در حال بررسی..." : "تایید و ادامه"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-quiet w-full"
+                  onClick={() => {
+                    setStep("phone");
+                    setError("");
+                  }}
+                >
+                  تغییر شماره
+                </button>
+              </div>
+            )}
+
+            {/* ---------- نام و نام خانوادگی (ثبت‌نام مشتری) ---------- */}
+            {step === "profile" && (
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold">ثبت‌نام انجام شد</h2>
+                  <p className="text-[12px] leading-6 text-muted">
+                    برای تکمیل پروفایل، نام و نام خانوادگی خود را وارد کنید.
+                    شماره <b dir="ltr">{phone}</b> به حساب شما وصل شد.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="field">
+                      <span className="label">نام</span>
+                      <input
+                        className="input"
+                        placeholder="مثلا: علی"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div>
+                    <label className="field">
+                      <span className="label">نام خانوادگی</span>
+                      <input
+                        className="input"
+                        placeholder="مثلا: رضایی"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
+                {error && <Alert>{error}</Alert>}
+                <button
+                  className="btn-primary w-full !py-3"
+                  disabled={
+                    loading ||
+                    firstName.trim().length < 2 ||
+                    lastName.trim().length < 2
+                  }
+                  type="submit"
+                >
+                  {loading ? "در حال ثبت..." : "ثبت و ورود به پنل"}
+                </button>
+                <p className="text-center text-[11px] text-muted">
+                  اگر اپراتور هستید، بعداً می‌توانید از{" "}
+                  <Link
+                    href={`/register-operator?phone=${encodeURIComponent(phone)}`}
+                    className="text-accent underline"
+                  >
+                    ثبت‌نام اپراتور
+                  </Link>{" "}
+                  استفاده کنید.
+                </p>
+              </div>
+            )}
+          </form>
+
+          {step === "phone" && (
+            <p className="mt-6 text-center text-xs leading-6 text-muted">
+              با ورود، <span className="text-accent">قوانین آفاق‌اپ</span> را
+              می‌پذیرید. چت‌های شما غیرقابل حذف و تحت نظارت پشتیبانی است.
+            </p>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

@@ -35,10 +35,14 @@ export default function SupportInbox() {
   const [error, setError] = useState("");
   const isMobileListHidden = activeId !== null;
 
-  const load = () => api.get<Conv[]>("/api/support/conversations").then(setConvs).catch((e) => {
-    setError(e.message);
-    setConvs([]);
-  });
+  const load = () =>
+    api
+      .get<Conv[]>("/api/support/conversations")
+      .then(setConvs)
+      .catch((e) => {
+        setError(e.message);
+        setConvs([]);
+      });
 
   useEffect(() => {
     load();
@@ -58,7 +62,12 @@ export default function SupportInbox() {
   }, []);
 
   useEffect(() => {
-    if (convs && activeId === null && convs.length > 0 && window.innerWidth >= 768) {
+    if (
+      convs &&
+      activeId === null &&
+      convs.length > 0 &&
+      window.innerWidth >= 768
+    ) {
       setActiveId(convs[0].id);
     }
   }, [convs, activeId]);
@@ -68,8 +77,12 @@ export default function SupportInbox() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-black">گفتگوهای پشتیبانی</h1>
-        {user?.role === "admin" && <span className="badge bg-accent/10 text-accent">دسترسی کامل مالک</span>}
+        <h1 className="page-title ">گفتگوهای پشتیبانی</h1>
+        {user?.role === "admin" && (
+          <span className="badge bg-accent/10 text-accent">
+            دسترسی کامل مالک
+          </span>
+        )}
       </div>
 
       {error && <Alert>{error}</Alert>}
@@ -85,22 +98,29 @@ export default function SupportInbox() {
                 <button
                   key={c.id}
                   onClick={() => setActiveId(c.id)}
-                  className={`block w-full p-3 text-right transition-colors hover:bg-white/5 ${
+                  className={`block w-full p-3 text-right transition-colors hover:bg-ink/[0.04] ${
                     activeId === c.id ? "bg-ink/10" : ""
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1 text-sm font-bold">
-                      {c.hasUnread && <span className="h-2 w-2 rounded-full bg-brand" />}
+                      {c.hasUnread && (
+                        <span className="h-2 w-2 rounded-full bg-brand" />
+                      )}
                       {c.userName || "کاربر"}
                     </span>
                     <span className="text-[10px] text-muted">
-                      {ROLE_FA[c.userRole ?? ""] ?? ""} · {faDate(c.lastMessageAt)}
+                      {ROLE_FA[c.userRole ?? ""] ?? ""} ·{" "}
+                      {faDate(c.lastMessageAt)}
                     </span>
                   </div>
-                  <div className="mt-1 truncate text-xs text-muted" dir="ltr">{c.userPhone}</div>
+                  <div className="mt-1 truncate text-xs text-muted" dir="ltr">
+                    {c.userPhone}
+                  </div>
                   {c.lastMessage && (
-                    <div className="mt-1 truncate text-xs text-muted">{c.lastMessage}</div>
+                    <div className="mt-1 truncate text-xs text-muted">
+                      {c.lastMessage}
+                    </div>
                   )}
                 </button>
               ))}
@@ -114,7 +134,10 @@ export default function SupportInbox() {
             <Empty text="یک گفتگو را انتخاب کنید" />
           ) : (
             <>
-              <button className="btn-ghost mb-2 w-full md:hidden" onClick={() => setActiveId(null)}>
+              <button
+                className="btn-ghost mb-2 w-full md:hidden"
+                onClick={() => setActiveId(null)}
+              >
                 → بازگشت به لیست
               </button>
               <SupportChat

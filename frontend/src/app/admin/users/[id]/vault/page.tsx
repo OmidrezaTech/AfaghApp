@@ -33,7 +33,11 @@ interface Payload {
 }
 
 /** مالک: مشاهده بانک مدارک مشتری — فقط خواندنی، برای پشتیبانی و داوری */
-export default function AdminUserVaultPage({ params }: { params: { id: string } }) {
+export default function AdminUserVaultPage({
+  params,
+}: {
+  params: { id: string };
+}) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   // بانک مدارک دو بخش است: متن‌های مهم و فایل‌های مهم
@@ -59,7 +63,9 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
       .map(([name, count]) => ({
         name,
         count,
-        items: list.flatMap((g) => (g.name === name ? g.items.filter((i) => i.kind === want) : [])),
+        items: list.flatMap((g) =>
+          g.name === name ? g.items.filter((i) => i.kind === want) : [],
+        ),
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fa"));
   }, [data, section]);
@@ -68,11 +74,15 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/admin/users" className="btn-ghost btn-icon" aria-label="بازگشت به کاربران">
+          <Link
+            href="/admin/users"
+            className="btn-ghost btn-icon"
+            aria-label="بازگشت به کاربران"
+          >
             <Icon name="back" size={17} />
           </Link>
           <div>
-            <h1 className="page-title flex items-center gap-2">
+            <h1 className="page-title page-title flex items-center gap-2">
               <Icon name="archive" size={20} className="text-accent" />
               بانک مدارک {data?.user.fullName ?? ""}
             </h1>
@@ -99,7 +109,11 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
           <Icon name="tag" size={13} />
           متن‌های مهم
           <span className="opacity-60">
-            {(data?.counts?.texts ?? data?.items.filter((i) => i.kind === "info").length ?? 0).toLocaleString("fa-IR")}
+            {(
+              data?.counts?.texts ??
+              data?.items.filter((i) => i.kind === "info").length ??
+              0
+            ).toLocaleString("fa-IR")}
           </span>
         </button>
         <button
@@ -109,14 +123,18 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
           <Icon name="doc" size={13} />
           فایل‌های مهم
           <span className="opacity-60">
-            {(data?.counts?.files ?? data?.items.filter((i) => i.kind === "file").length ?? 0).toLocaleString("fa-IR")}
+            {(
+              data?.counts?.files ??
+              data?.items.filter((i) => i.kind === "file").length ??
+              0
+            ).toLocaleString("fa-IR")}
           </span>
         </button>
       </div>
 
       <Alert tone="info">
-        این اطلاعات فقط برای پشتیبانی، رسیدگی به شکایت و بررسی‌های مالی قابل مشاهده است — دست‌نخورده باقی
-        می‌ماند و قابل ویرایش نیست.
+        این اطلاعات فقط برای پشتیبانی، رسیدگی به شکایت و بررسی‌های مالی قابل
+        مشاهده است — دست‌نخورده باقی می‌ماند و قابل ویرایش نیست.
       </Alert>
 
       {error && <Alert>{error}</Alert>}
@@ -136,7 +154,7 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
           {groups.map((g) => (
             <section key={g.name} className="card overflow-hidden p-0">
               <header className="flex items-center justify-between border-b border-line bg-panel2 px-4 py-3">
-                <span className="text-xs font-black">{g.name}</span>
+                <span className="text-xs font-semibold">{g.name}</span>
                 <span className="badge bg-ink/[0.06] text-muted">
                   {g.count.toLocaleString("fa-IR")}
                 </span>
@@ -145,13 +163,20 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
                 {g.items.map((it) => (
                   <li key={it.id} className="flex items-center gap-3 p-3.5">
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-muted">
-                      <Icon name={it.kind === "file" ? "doc" : "tag"} size={15} />
+                      <Icon
+                        name={it.kind === "file" ? "doc" : "tag"}
+                        size={15}
+                      />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13px] font-bold">{it.label}</span>
+                        <span className="text-[13px] font-bold">
+                          {it.label}
+                        </span>
                         {it.isShared && (
-                          <span className="badge bg-success/10 text-success">ارسال‌شده به اپراتور</span>
+                          <span className="badge bg-success/10 text-success">
+                            ارسال‌شده به اپراتور
+                          </span>
                         )}
                       </div>
                       {it.kind === "file" ? (
@@ -165,13 +190,18 @@ export default function AdminUserVaultPage({ params }: { params: { id: string } 
                           {it.fileName}
                         </a>
                       ) : (
-                        <p className="truncate text-[11px] text-muted" dir="auto">
+                        <p
+                          className="truncate text-[11px] text-muted"
+                          dir="auto"
+                        >
                           {it.value || "—"}
                         </p>
                       )}
                     </div>
                     {it.updatedAt && (
-                      <span className="shrink-0 text-[10px] text-muted">{faDate(it.updatedAt)}</span>
+                      <span className="shrink-0 text-[10px] text-muted">
+                        {faDate(it.updatedAt)}
+                      </span>
                     )}
                   </li>
                 ))}

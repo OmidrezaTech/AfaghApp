@@ -50,7 +50,11 @@ const OUTCOME_TONE: Record<string, string> = {
  * پنل پیگیری شکایت — مشترک بین مشتری، اپراتور و مدیر موسسه.
  * هر کاربر فقط پرونده‌های مرتبط با خودش را از /api/complaints می‌بیند.
  */
-export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: string }) {
+export default function ComplaintPanel({
+  chatBase = "/app",
+}: {
+  chatBase?: string;
+}) {
   const [rows, setRows] = useState<ComplaintRow[] | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Record<number, string>>({});
@@ -71,11 +75,14 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
   useEffect(() => {
     const onDefense = () => load();
     window.addEventListener("afagh:complaint:defense", onDefense);
-    return () => window.removeEventListener("afagh:complaint:defense", onDefense);
+    return () =>
+      window.removeEventListener("afagh:complaint:defense", onDefense);
   }, []);
 
   const counts = useMemo(() => {
-    const open = rows?.filter((r) => r.status === "open" || r.status === "under_review").length ?? 0;
+    const open =
+      rows?.filter((r) => r.status === "open" || r.status === "under_review")
+        .length ?? 0;
     return { open, total: rows?.length ?? 0 };
   }, [rows]);
 
@@ -101,20 +108,28 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="flex items-center gap-2 text-xl font-black">
+        <h1 className="flex items-center gap-2 text-xl font-semibold">
           <Icon name="badge" size={22} className="text-accent" />
           شکایات
         </h1>
         {rows && (
           <div className="flex items-center gap-2">
-            {counts.open > 0 && <span className="badge bg-warn/10 text-warn">{counts.open.toLocaleString("fa-IR")} در جریان</span>}
-            <span className="badge bg-accent/10 text-accent">{counts.total.toLocaleString("fa-IR")} پرونده</span>
+            {counts.open > 0 && (
+              <span className="badge bg-warn/10 text-warn">
+                {counts.open.toLocaleString("fa-IR")} در جریان
+              </span>
+            )}
+            <span className="badge bg-accent/10 text-accent">
+              {counts.total.toLocaleString("fa-IR")} پرونده
+            </span>
           </div>
         )}
       </div>
 
       <Alert tone="info">
-        هر شکایت پس از ثبت به پشتیبانی ارجاع می‌شود. طرف مقابل فقط یک‌بار می‌تواند دفاعیه ثبت کند و پس از ثبت، امکان ویرایش یا ثبت دوباره بسته می‌شود. رأی نهایی به همه طرفین اطلاع داده می‌شود.
+        هر شکایت پس از ثبت به پشتیبانی ارجاع می‌شود. طرف مقابل فقط یک‌بار
+        می‌تواند دفاعیه ثبت کند و پس از ثبت، امکان ویرایش یا ثبت دوباره بسته
+        می‌شود. رأی نهایی به همه طرفین اطلاع داده می‌شود.
       </Alert>
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -128,13 +143,19 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
           {rows.map((c) => (
             <div key={c.id} className="card space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-sm font-black">
+                <span className="flex items-center gap-2 text-sm font-semibold">
                   شکایت #{c.id}
-                  <span className="text-xs font-normal text-muted">سفارش #{c.orderId}</span>
+                  <span className="text-xs font-normal text-muted">
+                    سفارش #{c.orderId}
+                  </span>
                 </span>
                 <span className="flex items-center gap-2">
                   <StatusBadge status={c.status} />
-                  {c.iAm && <span className="badge bg-line/60 text-muted">{ROLE_HINT[c.iAm]}</span>}
+                  {c.iAm && (
+                    <span className="badge bg-line/60 text-muted">
+                      {ROLE_HINT[c.iAm]}
+                    </span>
+                  )}
                 </span>
               </div>
 
@@ -161,19 +182,27 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
                 </div>
                 <div className="flex justify-between border-b border-line/50 py-1">
                   <span className="text-muted">وضعیت سفارش</span>
-                  <span><StatusBadge status={c.orderStatus ?? ""} /></span>
+                  <span>
+                    <StatusBadge status={c.orderStatus ?? ""} />
+                  </span>
                 </div>
               </div>
 
-              <p className="whitespace-pre-wrap rounded-xl bg-panel2 p-3 text-sm leading-7">{c.reason}</p>
+              <p className="whitespace-pre-wrap rounded-xl bg-panel2 p-3 text-sm leading-7">
+                {c.reason}
+              </p>
 
               {c.defenseText && (
                 <div className="rounded-xl border border-brand/30 bg-accent/5 p-3">
                   <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-accent">
                     دفاعیه {c.defenseByName} · {faDate(c.defenseAt)}
-                    <span className="badge bg-line/60 text-muted">نهایی · قابل ویرایش نیست</span>
+                    <span className="badge bg-line/60 text-muted">
+                      نهایی · قابل ویرایش نیست
+                    </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-sm leading-7">{c.defenseText}</p>
+                  <p className="whitespace-pre-wrap text-sm leading-7">
+                    {c.defenseText}
+                  </p>
                 </div>
               )}
 
@@ -181,20 +210,33 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
                 <div className="rounded-xl border border-line p-3">
                   <div className="mb-1 flex items-center gap-2">
                     <span className="text-[11px] font-bold">رأی داوری</span>
-                    <span className={`badge ${OUTCOME_TONE[c.outcome] ?? "bg-line text-muted"}`}>{c.outcomeFa}</span>
+                    <span
+                      className={`badge ${OUTCOME_TONE[c.outcome] ?? "bg-line text-muted"}`}
+                    >
+                      {c.outcomeFa}
+                    </span>
                   </div>
-                  {c.verdict && <p className="whitespace-pre-wrap text-sm leading-7 text-muted">{c.verdict}</p>}
+                  {c.verdict && (
+                    <p className="whitespace-pre-wrap text-sm leading-7 text-muted">
+                      {c.verdict}
+                    </p>
+                  )}
                 </div>
               )}
 
               {c.canDefend && !c.defenseText && !c.outcome && (
                 <div className="space-y-2 rounded-xl border border-line p-3">
-                  <div className="text-[11px] font-bold">ثبت دفاعیه (فقط یک‌بار)</div>
+                  <div className="text-[11px] font-bold">
+                    ثبت دفاعیه (فقط یک‌بار)
+                  </div>
                   <textarea
+                    aria-label="پاسخ به شکایت"
                     className="input min-h-[90px]"
                     placeholder="توضیح دهید کار چگونه انجام شده و چرا شکایت را وارد نمی‌دانید..."
                     value={draft[c.id] ?? ""}
-                    onChange={(e) => setDraft((d) => ({ ...d, [c.id]: e.target.value }))}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, [c.id]: e.target.value }))
+                    }
                   />
                   <button
                     className="btn-primary !py-2 text-sm"
@@ -207,7 +249,10 @@ export default function ComplaintPanel({ chatBase = "/app" }: { chatBase?: strin
                 </div>
               )}
 
-              <Link href={`${chatBase}/orders/${c.orderId}`} className="btn-ghost w-full !py-2 text-sm">
+              <Link
+                href={`${chatBase}/orders/${c.orderId}`}
+                className="btn-ghost w-full !py-2 text-sm"
+              >
                 <Icon name="chat" size={16} />
                 مشاهده گفتگوی سفارش #{c.orderId}
               </Link>

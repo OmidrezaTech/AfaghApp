@@ -45,7 +45,12 @@ interface Detail {
       createdAt: string | null;
     }[];
     supportChats: { id: number; status: string; createdAt: string | null }[];
-    walletCharges: { id: number; amount: number; status: string; createdAt: string | null }[];
+    walletCharges: {
+      id: number;
+      amount: number;
+      status: string;
+      createdAt: string | null;
+    }[];
   };
 }
 
@@ -64,7 +69,16 @@ export default function AdminUserDetail() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ fullName: "", phone: "", email: "", nationalId: "", address: "", postalCode: "", sheba: "", role: "" });
+  const [form, setForm] = useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    nationalId: "",
+    address: "",
+    postalCode: "",
+    sheba: "",
+    role: "",
+  });
 
   const load = useCallback(() => {
     api
@@ -117,14 +131,19 @@ export default function AdminUserDetail() {
           sheba: form.sheba,
           role: form.role !== d.role ? form.role : undefined,
         }),
-      "اطلاعات کاربر ذخیره شد"
+      "اطلاعات کاربر ذخیره شد",
     );
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-black">جزئیات کاربر</h1>
-        <button className="btn-ghost text-sm" onClick={() => router.push("/admin/users")}>→ بازگشت به لیست</button>
+        <h1 className="page-title ">جزئیات کاربر</h1>
+        <button
+          className="btn-ghost text-sm"
+          onClick={() => router.push("/admin/users")}
+        >
+          → بازگشت به لیست
+        </button>
       </div>
 
       {error && <Alert>{error}</Alert>}
@@ -135,11 +154,15 @@ export default function AdminUserDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-black">{d.fullName || "—"}</h2>
+              <h2 className="text-lg font-semibold">{d.fullName || "—"}</h2>
               <StatusBadge status={d.status} />
-              {d.isOnline && <span className="text-xs text-success">● آنلاین</span>}
+              {d.isOnline && (
+                <span className="text-xs text-success">● آنلاین</span>
+              )}
             </div>
-            <div className="mt-1 text-sm text-muted" dir="ltr">{d.phone}</div>
+            <div className="mt-1 text-sm text-muted" dir="ltr">
+              {d.phone}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {d.role === "customer" && (
@@ -151,16 +174,41 @@ export default function AdminUserDetail() {
                 <Icon name="archive" size={15} /> بانک مدارک
               </button>
             )}
-            <button className="btn-ghost text-sm" onClick={() => setEditOpen(!editOpen)}>
+            <button
+              className="btn-ghost text-sm"
+              onClick={() => setEditOpen(!editOpen)}
+            >
               <Icon name="pencil" size={15} /> ویرایش اطلاعات
             </button>
             {d.status !== "active" && (
-              <button className="btn-success text-sm" onClick={() => act(() => api.post(`/api/admin/users/${d.id}/status`, { status: "active" }), "کاربر فعال شد")}>
+              <button
+                className="btn-success text-sm"
+                onClick={() =>
+                  act(
+                    () =>
+                      api.post(`/api/admin/users/${d.id}/status`, {
+                        status: "active",
+                      }),
+                    "کاربر فعال شد",
+                  )
+                }
+              >
                 <Icon name="check" size={15} /> فعال‌سازی
               </button>
             )}
             {d.status !== "suspended" && d.role !== "admin" && (
-              <button className="btn-ghost text-sm !border-warn/50 text-warn" onClick={() => act(() => api.post(`/api/admin/users/${d.id}/status`, { status: "suspended" }), "کاربر معلق شد")}>
+              <button
+                className="btn-ghost text-sm !border-warn/50 text-warn"
+                onClick={() =>
+                  act(
+                    () =>
+                      api.post(`/api/admin/users/${d.id}/status`, {
+                        status: "suspended",
+                      }),
+                    "کاربر معلق شد",
+                  )
+                }
+              >
                 ⏸ تعلیق
               </button>
             )}
@@ -168,7 +216,11 @@ export default function AdminUserDetail() {
               <button
                 className="btn-danger text-sm"
                 onClick={() => {
-                  if (confirm(`کاربر «${d.fullName}» به‌همراه سفارش‌هایش حذف شود؟ این عمل بازگشت‌پذیر نیست.`)) {
+                  if (
+                    confirm(
+                      `کاربر «${d.fullName}» به‌همراه سفارش‌هایش حذف شود؟ این عمل بازگشت‌پذیر نیست.`,
+                    )
+                  ) {
                     act(async () => {
                       await api.del(`/api/admin/users/${d.id}`);
                       router.push("/admin/users");
@@ -185,24 +237,69 @@ export default function AdminUserDetail() {
         {/* ویرایش */}
         {editOpen && (
           <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-            <Field label="نام و نام خانوادگی" value={form.fullName} onChange={(v) => setForm({ ...form, fullName: v })} />
-            <Field label="شماره موبایل" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} ltr />
-            <Field label="ایمیل" value={form.email} onChange={(v) => setForm({ ...form, email: v })} ltr />
-            <Field label="کد ملی" value={form.nationalId} onChange={(v) => setForm({ ...form, nationalId: v })} ltr />
-            <Field label="آدرس" value={form.address} onChange={(v) => setForm({ ...form, address: v })} />
-            <Field label="کد پستی" value={form.postalCode} onChange={(v) => setForm({ ...form, postalCode: v })} ltr />
-            <Field label="شماره شبا" value={form.sheba} onChange={(v) => setForm({ ...form, sheba: v })} ltr />
+            <Field
+              label="نام و نام خانوادگی"
+              value={form.fullName}
+              onChange={(v) => setForm({ ...form, fullName: v })}
+            />
+            <Field
+              label="شماره موبایل"
+              value={form.phone}
+              onChange={(v) => setForm({ ...form, phone: v })}
+              ltr
+            />
+            <Field
+              label="ایمیل"
+              value={form.email}
+              onChange={(v) => setForm({ ...form, email: v })}
+              ltr
+            />
+            <Field
+              label="کد ملی"
+              value={form.nationalId}
+              onChange={(v) => setForm({ ...form, nationalId: v })}
+              ltr
+            />
+            <Field
+              label="آدرس"
+              value={form.address}
+              onChange={(v) => setForm({ ...form, address: v })}
+            />
+            <Field
+              label="کد پستی"
+              value={form.postalCode}
+              onChange={(v) => setForm({ ...form, postalCode: v })}
+              ltr
+            />
+            <Field
+              label="شماره شبا"
+              value={form.sheba}
+              onChange={(v) => setForm({ ...form, sheba: v })}
+              ltr
+            />
             <div>
-              <label className="label">نقش</label>
-              <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                {Object.entries(ROLE_FA).map(([v, l]) => (
-                  <option key={v} value={v}>{l}</option>
-                ))}
-              </select>
+              <label className="field">
+                <span className="label">نقش</span>
+                <select
+                  className="input"
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                >
+                  {Object.entries(ROLE_FA).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="flex gap-2 sm:col-span-2">
-              <button className="btn-primary flex-1" onClick={saveEdit}>ذخیره تغییرات</button>
-              <button className="btn-ghost" onClick={() => setEditOpen(false)}>انصراف</button>
+              <button className="btn-primary flex-1" onClick={saveEdit}>
+                ذخیره تغییرات
+              </button>
+              <button className="btn-ghost" onClick={() => setEditOpen(false)}>
+                انصراف
+              </button>
             </div>
           </div>
         )}
@@ -211,12 +308,18 @@ export default function AdminUserDetail() {
         <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-4 text-sm sm:grid-cols-3">
           <Info label="نقش" value={ROLE_FA[d.role] ?? d.role} />
           <Info label="وضعیت" value={<StatusBadge status={d.status} />} />
-          <Info label="موجودی کیف پول" value={<b className="text-success">{money(d.walletBalance)}</b>} />
+          <Info
+            label="موجودی کیف پول"
+            value={<b className="text-success">{money(d.walletBalance)}</b>}
+          />
           <Info label="کد ملی" value={d.nationalId || "—"} ltr />
           <Info label="ایمیل" value={d.email || "—"} ltr />
           <Info label="تاریخ تولد" value={d.birthDate || "—"} />
           <Info label="موسسه" value={d.instituteName || "—"} />
-          <Info label="امتیاز" value={<Stars value={d.avgRating} size="text-xs" />} />
+          <Info
+            label="امتیاز"
+            value={<Stars value={d.avgRating} size="text-xs" />}
+          />
           <Info label="شبا" value={d.sheba || "—"} ltr />
           <Info label="آدرس" value={d.address || "—"} />
           <Info label="کد پستی" value={d.postalCode || "—"} ltr />
@@ -237,15 +340,24 @@ export default function AdminUserDetail() {
 
       {/* تاریخچه فعالیت */}
       <div className="card">
-        <h2 className="border-b border-line p-4 text-sm font-bold">📜 تاریخچه فعالیت</h2>
+        <h2 className="border-b border-line p-4 text-sm font-bold">
+          تاریخچه فعالیت
+        </h2>
 
         <Section title={`سفارش‌ها (${d.activity.orders.length})`}>
           {d.activity.orders.map((o) => (
-            <div key={o.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+            <div
+              key={o.id}
+              className="flex items-center justify-between px-4 py-2.5 text-sm"
+            >
               <div>
                 <span className="font-bold">#{o.id}</span> — {o.title}
                 <span className="mr-2 text-[11px] text-muted">
-                  ({o.role === "customer" ? "به‌عنوان مشتری" : "به‌عنوان اپراتور"})
+                  (
+                  {o.role === "customer"
+                    ? "به‌عنوان مشتری"
+                    : "به‌عنوان اپراتور"}
+                  )
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -254,58 +366,124 @@ export default function AdminUserDetail() {
               </div>
             </div>
           ))}
-          {d.activity.orders.length === 0 && <p className="px-4 py-3 text-xs text-muted">سفارشی ندارد</p>}
+          {d.activity.orders.length === 0 && (
+            <p className="px-4 py-3 text-xs text-muted">سفارشی ندارد</p>
+          )}
         </Section>
 
         <Section title={`گردش مالی (${d.activity.transactions.length})`}>
           {d.activity.transactions.map((t) => (
-            <div key={t.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+            <div
+              key={t.id}
+              className="flex items-center justify-between px-4 py-2.5 text-sm"
+            >
               <div>
-                <div className="font-bold">{WALLET_KIND_FA[t.kind] ?? t.kind}</div>
-                <div className="text-[11px] text-muted">{t.description} · {faDate(t.createdAt)}</div>
+                <div className="font-bold">
+                  {WALLET_KIND_FA[t.kind] ?? t.kind}
+                </div>
+                <div className="text-[11px] text-muted">
+                  {t.description} · {faDate(t.createdAt)}
+                </div>
               </div>
               <span className="font-bold text-success">{money(t.amount)}</span>
             </div>
           ))}
-          {d.activity.transactions.length === 0 && <p className="px-4 py-3 text-xs text-muted">گردشی ندارد</p>}
+          {d.activity.transactions.length === 0 && (
+            <p className="px-4 py-3 text-xs text-muted">گردشی ندارد</p>
+          )}
         </Section>
 
-        <Section title={`درخواست‌های شارژ (${d.activity.walletCharges.length})`}>
+        <Section
+          title={`درخواست‌های شارژ (${d.activity.walletCharges.length})`}
+        >
           {d.activity.walletCharges.map((c) => (
-            <div key={c.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-              <span>{money(c.amount)} · {faDate(c.createdAt)}</span>
-              <StatusBadge status={c.status === "approved" ? "active" : c.status === "rejected" ? "rejected" : "pending"} />
+            <div
+              key={c.id}
+              className="flex items-center justify-between px-4 py-2.5 text-sm"
+            >
+              <span>
+                {money(c.amount)} · {faDate(c.createdAt)}
+              </span>
+              <StatusBadge
+                status={
+                  c.status === "approved"
+                    ? "active"
+                    : c.status === "rejected"
+                      ? "rejected"
+                      : "pending"
+                }
+              />
             </div>
           ))}
-          {d.activity.walletCharges.length === 0 && <p className="px-4 py-3 text-xs text-muted">درخواستی ندارد</p>}
+          {d.activity.walletCharges.length === 0 && (
+            <p className="px-4 py-3 text-xs text-muted">درخواستی ندارد</p>
+          )}
         </Section>
       </div>
     </div>
   );
 }
 
-function Info({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
+function Info({
+  label,
+  value,
+  ltr,
+}: {
+  label: string;
+  value: React.ReactNode;
+  ltr?: boolean;
+}) {
   return (
     <div>
       <div className="text-[11px] text-muted">{label}</div>
-      <div className={ltr ? "text-sm" : "text-sm"} dir={ltr ? "ltr" : undefined}>{value}</div>
+      <div
+        className={ltr ? "text-sm" : "text-sm"}
+        dir={ltr ? "ltr" : undefined}
+      >
+        {value}
+      </div>
     </div>
   );
 }
 
-function Field({ label, value, onChange, ltr }: { label: string; value: string; onChange: (v: string) => void; ltr?: boolean }) {
+function Field({
+  label,
+  value,
+  onChange,
+  ltr,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  ltr?: boolean;
+}) {
   return (
     <div>
-      <label className="label">{label}</label>
-      <input className="input" dir={ltr ? "ltr" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
+      <label className="field">
+        <span className="label">{label}</span>
+        <input
+          className="input"
+          dir={ltr ? "ltr" : undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="border-b border-line last:border-0">
-      <div className="bg-white/[0.03] px-4 py-2 text-xs font-bold text-muted">{title}</div>
+      <div className="bg-panel2/40 px-4 py-2 text-xs font-bold text-muted">
+        {title}
+      </div>
       <div className="divide-y divide-line/50">{children}</div>
     </div>
   );

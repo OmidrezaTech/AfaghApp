@@ -27,7 +27,14 @@ interface Group {
 }
 
 /** گروه‌های پیشنهادی برای دسته‌بندی سریع فرم‌ها */
-const SUGGESTED = ["اطلاعات هویتی", "اطلاعات تماس", "اطلاعات بانکی", "اطلاعات خودرو", "مدارک", "سایر"];
+const SUGGESTED = [
+  "اطلاعات هویتی",
+  "اطلاعات تماس",
+  "اطلاعات بانکی",
+  "اطلاعات خودرو",
+  "مدارک",
+  "سایر",
+];
 
 export default function VaultPage() {
   const [groups, setGroups] = useState<Group[] | null>(null);
@@ -54,14 +61,15 @@ export default function VaultPage() {
         .get<{ items: VaultItem[]; groups: Group[] }>("/api/vault")
         .then((r) => {
           setGroups(r.groups);
-          if (!form.groupName && r.groups.length) setForm((f) => ({ ...f, groupName: r.groups[0].name }));
+          if (!form.groupName && r.groups.length)
+            setForm((f) => ({ ...f, groupName: r.groups[0].name }));
         })
         .catch((e) => {
           setErr(e.message);
           setGroups([]);
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [],
   );
 
   useEffect(() => {
@@ -83,7 +91,10 @@ export default function VaultPage() {
   }, [section, texts, files, group, q]);
 
   const groupsOfSection = useMemo(
-    () => Array.from(new Set((section === "files" ? files : texts).map((i) => i.groupName))),
+    () =>
+      Array.from(
+        new Set((section === "files" ? files : texts).map((i) => i.groupName)),
+      ),
     [section, texts, files],
   );
 
@@ -159,12 +170,13 @@ export default function VaultPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="page-title flex items-center gap-2">
+          <h1 className="page-title page-title flex items-center gap-2">
             <Icon name="archive" size={20} className="text-accent" />
             بانک مدارک
           </h1>
           <p className="mt-1 text-[11px] leading-6 text-muted">
-            اطلاعات و مدارک را یک‌بار وارد کنید؛ هر زمان خواستید بدون تایپ دوباره برای اپراتور بفرستید.
+            اطلاعات و مدارک را یک‌بار وارد کنید؛ هر زمان خواستید بدون تایپ
+            دوباره برای اپراتور بفرستید.
           </p>
         </div>
         <button className="btn-primary" onClick={openShare}>
@@ -181,7 +193,9 @@ export default function VaultPage() {
         >
           <Icon name="tag" size={13} />
           متن‌های مهم
-          <span className="opacity-60">{texts.length.toLocaleString("fa-IR")}</span>
+          <span className="opacity-60">
+            {texts.length.toLocaleString("fa-IR")}
+          </span>
         </button>
         <button
           onClick={() => switchSection("files")}
@@ -189,7 +203,9 @@ export default function VaultPage() {
         >
           <Icon name="doc" size={13} />
           فایل‌های مهم
-          <span className="opacity-60">{files.length.toLocaleString("fa-IR")}</span>
+          <span className="opacity-60">
+            {files.length.toLocaleString("fa-IR")}
+          </span>
         </button>
         <p className="ms-auto self-center text-[10px] leading-5 text-muted">
           {section === "texts"
@@ -212,16 +228,28 @@ export default function VaultPage() {
                 className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
+                aria-label="جستجو"
                 className="input pr-9"
-                placeholder={section === "texts" ? "جستجو در متن‌های مهم…" : "جستجو در فایل‌های مهم…"}
+                placeholder={
+                  section === "texts"
+                    ? "جستجو در متن‌های مهم…"
+                    : "جستجو در فایل‌های مهم…"
+                }
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
             </div>
             {groupsOfSection.length > 1 && (
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => setGroup("")} className={`chip ${!group ? "chip-active" : ""}`}>
-                  همه ({(section === "files" ? files : texts).length.toLocaleString("fa-IR")})
+                <button
+                  onClick={() => setGroup("")}
+                  className={`chip ${!group ? "chip-active" : ""}`}
+                >
+                  همه (
+                  {(section === "files" ? files : texts).length.toLocaleString(
+                    "fa-IR",
+                  )}
+                  )
                 </button>
                 {groupsOfSection.map((g) => (
                   <button
@@ -253,61 +281,90 @@ export default function VaultPage() {
             />
           ) : (
             <div className="space-y-4">
-              {Array.from(new Set(shown.map((i) => i.groupName))).map((gname) => (
-                <section key={gname} className="card overflow-hidden p-0">
-                  <header className="flex items-center justify-between border-b border-line bg-panel2 px-4 py-3">
-                    <span className="text-xs font-black">{gname}</span>
-                    <span className="badge bg-ink/[0.06] text-muted">
-                      {shown.filter((i) => i.groupName === gname).length.toLocaleString("fa-IR")} قلم
-                    </span>
-                  </header>
-                  <ul className="divide-y divide-line">
-                    {shown
-                      .filter((i) => i.groupName === gname)
-                      .map((it) => (
-                        <li key={it.id} className="flex flex-wrap items-center gap-3 p-4">
-                          <span
-                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                              it.kind === "file" ? "bg-accent/10 text-accent" : "bg-ink/[0.06] text-muted"
-                            }`}
+              {Array.from(new Set(shown.map((i) => i.groupName))).map(
+                (gname) => (
+                  <section key={gname} className="card overflow-hidden p-0">
+                    <header className="flex items-center justify-between border-b border-line bg-panel2 px-4 py-3">
+                      <span className="text-xs font-semibold">{gname}</span>
+                      <span className="badge bg-ink/[0.06] text-muted">
+                        {shown
+                          .filter((i) => i.groupName === gname)
+                          .length.toLocaleString("fa-IR")}{" "}
+                        قلم
+                      </span>
+                    </header>
+                    <ul className="divide-y divide-line">
+                      {shown
+                        .filter((i) => i.groupName === gname)
+                        .map((it) => (
+                          <li
+                            key={it.id}
+                            className="flex flex-wrap items-center gap-3 p-4"
                           >
-                            <Icon name={it.kind === "file" ? "doc" : "pencil"} size={16} />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[13.5px] font-bold">{it.label}</span>
-                              {it.isShared && <span className="badge bg-success/10 text-success">ارسال شده</span>}
+                            <span
+                              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                                it.kind === "file"
+                                  ? "bg-accent/10 text-accent"
+                                  : "bg-ink/[0.06] text-muted"
+                              }`}
+                            >
+                              <Icon
+                                name={it.kind === "file" ? "doc" : "pencil"}
+                                size={16}
+                              />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[13.5px] font-bold">
+                                  {it.label}
+                                </span>
+                                {it.isShared && (
+                                  <span className="badge bg-success/10 text-success">
+                                    ارسال شده
+                                  </span>
+                                )}
+                              </div>
+                              {it.kind === "file" ? (
+                                <a
+                                  href={fileUrl(it.fileUrl!) || "#"}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-0.5 block truncate text-[11px] text-accent hover:underline"
+                                  dir="ltr"
+                                >
+                                  {it.fileName}
+                                </a>
+                              ) : (
+                                <p
+                                  className="mt-0.5 truncate text-[11px] text-muted"
+                                  dir="auto"
+                                >
+                                  {it.value || "—"}
+                                </p>
+                              )}
                             </div>
-                            {it.kind === "file" ? (
-                              <a
-                                href={fileUrl(it.fileUrl!) || "#"}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-0.5 block truncate text-[11px] text-accent hover:underline"
-                                dir="ltr"
+                            {it.kind === "info" && (
+                              <button
+                                className="btn-ghost btn-sm"
+                                onClick={() => startEdit(it)}
                               >
-                                {it.fileName}
-                              </a>
-                            ) : (
-                              <p className="mt-0.5 truncate text-[11px] text-muted" dir="auto">
-                                {it.value || "—"}
-                              </p>
+                                <Icon name="pencil" size={13} />
+                                ویرایش
+                              </button>
                             )}
-                          </div>
-                          {it.kind === "info" && (
-                            <button className="btn-ghost btn-sm" onClick={() => startEdit(it)}>
-                              <Icon name="pencil" size={13} />
-                              ویرایش
+                            <button
+                              className="btn-danger btn-sm"
+                              aria-label={`حذف ${it.label}`}
+                              onClick={() => remove(it)}
+                            >
+                              <Icon name="trash" size={13} />
                             </button>
-                          )}
-                          <button className="btn-danger btn-sm" onClick={() => remove(it)}>
-                            <Icon name="trash" size={13} />
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                </section>
-              ))}
+                          </li>
+                        ))}
+                    </ul>
+                  </section>
+                ),
+              )}
             </div>
           )}
         </div>
@@ -315,8 +372,12 @@ export default function VaultPage() {
         {/* ================= فرم افزودن ================= */}
         <aside className="lg:sticky lg:top-4 lg:self-start">
           <div className="card space-y-3 p-4">
-            <h2 className="flex items-center gap-2 text-xs font-black">
-              <Icon name={editing ? "pencil" : section === "files" ? "doc" : "tag"} size={15} className="text-accent" />
+            <h2 className="flex items-center gap-2 text-xs font-semibold">
+              <Icon
+                name={editing ? "pencil" : section === "files" ? "doc" : "tag"}
+                size={15}
+                className="text-accent"
+              />
               {editing
                 ? "ویرایش قلم"
                 : section === "files"
@@ -325,14 +386,18 @@ export default function VaultPage() {
             </h2>
 
             <div>
-              <label className="label">گروه</label>
-              <input
-                className="input"
-                placeholder="مثلا: اطلاعات هویتی"
-                list="vault-groups"
-                value={form.groupName}
-                onChange={(e) => setForm({ ...form, groupName: e.target.value })}
-              />
+              <label className="field">
+                <span className="label">گروه</span>
+                <input
+                  className="input"
+                  placeholder="مثلا: اطلاعات هویتی"
+                  list="vault-groups"
+                  value={form.groupName}
+                  onChange={(e) =>
+                    setForm({ ...form, groupName: e.target.value })
+                  }
+                />
+              </label>
               <datalist id="vault-groups">
                 {(groups ?? []).map((g) => (
                   <option key={g.name} value={g.name} />
@@ -344,28 +409,40 @@ export default function VaultPage() {
             </div>
 
             <div>
-              <label className="label">عنوان</label>
-              <input
-                className="input"
-                placeholder={section === "files" ? "مثلا: تصویر کارت ملی" : "مثلا: کد ملی"}
-                value={form.label}
-                onChange={(e) => setForm({ ...form, label: e.target.value })}
-              />
+              <label className="field">
+                <span className="label">عنوان</span>
+                <input
+                  className="input"
+                  placeholder={
+                    section === "files"
+                      ? "مثلا: تصویر کارت ملی"
+                      : "مثلا: کد ملی"
+                  }
+                  value={form.label}
+                  onChange={(e) => setForm({ ...form, label: e.target.value })}
+                />
+              </label>
             </div>
 
             {/* در بخش فایل‌ها فقط آپلود؛ در بخش متن‌ها فقط مقدار */}
             {section === "files" ? (
               <div>
-                <label className="label">فایل مدرک</label>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  className="input py-2 text-[12px]"
-                  onChange={(e) => {
-                    setFile(e.target.files?.[0] ?? null);
-                    if (e.target.files?.[0]) setForm({ ...form, label: form.label || e.target.files[0].name });
-                  }}
-                />
+                <label className="field">
+                  <span className="label">فایل مدرک</span>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    className="input py-2 text-[12px]"
+                    onChange={(e) => {
+                      setFile(e.target.files?.[0] ?? null);
+                      if (e.target.files?.[0])
+                        setForm({
+                          ...form,
+                          label: form.label || e.target.files[0].name,
+                        });
+                    }}
+                  />
+                </label>
                 {file && (
                   <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
                     <Icon name="doc" size={13} />
@@ -384,13 +461,17 @@ export default function VaultPage() {
               </div>
             ) : (
               <div>
-                <label className="label">مقدار</label>
-                <textarea
-                  className="input min-h-[80px]"
-                  placeholder="مثلا: ۰۰۱۲۳۴۵۶۷۸"
-                  value={form.value}
-                  onChange={(e) => setForm({ ...form, value: e.target.value })}
-                />
+                <label className="field">
+                  <span className="label">مقدار</span>
+                  <textarea
+                    className="input min-h-[80px]"
+                    placeholder="مثلا: ۰۰۱۲۳۴۵۶۷۸"
+                    value={form.value}
+                    onChange={(e) =>
+                      setForm({ ...form, value: e.target.value })
+                    }
+                  />
+                </label>
               </div>
             )}
 
@@ -415,7 +496,8 @@ export default function VaultPage() {
               )}
             </div>
             <p className="text-[10px] leading-6 text-muted">
-              اطلاعات این بانک فقط در اختیار شماست و اپراتور فقط وقتی می‌بیند که خودتان برایش بفرستید.
+              اطلاعات این بانک فقط در اختیار شماست و اپراتور فقط وقتی می‌بیند که
+              خودتان برایش بفرستید.
             </p>
           </div>
         </aside>

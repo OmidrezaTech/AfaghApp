@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
-import { Empty, Spinner } from "@/components/ui";
+import { Empty, Spinner, PageHeader, ErrorState } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { isOnline, usePresence } from "@/lib/presence";
 import {
@@ -17,7 +17,13 @@ import {
 } from "@/lib/types";
 
 /** نقطه سبز آنلاین / خاکستری آفلاین */
-function OnlineDot({ id, fallback }: { id?: number | null; fallback?: boolean }) {
+function OnlineDot({
+  id,
+  fallback,
+}: {
+  id?: number | null;
+  fallback?: boolean;
+}) {
   const online = usePresence((s) => s.online);
   const isOn = isOnline(online, id) || !!fallback;
   return (
@@ -35,9 +41,14 @@ export default function CustomerHome() {
   const { user } = useAuth();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [showArchive, setShowArchive] = useState(false);
+  const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    api.get<Order[]>("/api/orders/mine").then(setOrders).catch(() => setOrders([]));
+    setError("");
+    api
+      .get<Order[]>("/api/orders/mine")
+      .then(setOrders)
+      .catch((e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -67,37 +78,34 @@ export default function CustomerHome() {
     };
   }, [load]);
 
+  if (error) return <ErrorState message={error} onRetry={load} />;
   if (orders === null) return <Spinner />;
 
   const active = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
   const archive = orders
     .filter((o) => ARCHIVED_STATUSES.includes(o.status))
-    .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""));
+    .sort((a, b) =>
+      (b.updatedAt ?? b.createdAt ?? "").localeCompare(
+        a.updatedAt ?? a.createdAt ?? "",
+      ),
+    );
 
   return (
-    <div className="space-y-5 pb-24">
-      {/* هدر */}
-      <div className="card flex items-center gap-3 p-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <Icon name="user" size={22} />
-        </div>
-        <div className="flex-1">
-          <h1 className="text-base font-black">{user?.fullName}</h1>
-          <p className="mt-0.5 text-xs text-muted">
-            {active.length > 0
-              ? `${active.length} گفتگوی فعال`
-              : "روی «کار جدید» بزنید تا شروع کنید"}
-          </p>
-        </div>
-        <Link
-          href="/app/wallet"
-          className="flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1.5 text-xs font-bold text-success"
-        >
-          <Icon name="wallet" size={15} />
-          کیف پول
-        </Link>
-      </div>
-
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        title="گفتگوها و سفارش‌ها"
+        description={
+          active.length
+            ? `${active.length.toLocaleString("fa-IR")} سفارش در جریان دارید. گفتگوها و آخرین وضعیت را اینجا دنبال کنید.`
+            : "یک خدمت انتخاب کنید و جزئیات را با اپراتور هماهنگ کنید."
+        }
+        actions={
+          <Link href="/app/new" className="btn-primary">
+            <Icon name="plus" size={16} />
+            سفارش جدید
+          </Link>
+        }
+      />
       {/* گفتگوهای فعال */}
       <section>
         <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-muted">
@@ -105,14 +113,24 @@ export default function CustomerHome() {
           گفتگوهای فعال ({active.length})
         </h2>
         {active.length === 0 ? (
-          <Empty text="هنوز کاری شروع نکرده‌اید — دکمه «کار جدید» را بزنید" />
+          <Empty
+            title="اولین سفارش شما از اینجا شروع می‌شود"
+            text="خدمت موردنظر را انتخاب کنید؛ پس از پذیرش، گفتگوی اختصاصی شما با اپراتور باز می‌شود."
+            icon="chat"
+            action={
+              <Link href="/app/new" className="btn-ghost btn-sm">
+                انتخاب خدمت
+                <Icon name="forward" size={14} />
+              </Link>
+            }
+          />
         ) : (
-          <div className="card divide-y divide-line overflow-hidden">
+          <div className="card !p-0 divide-y divide-line overflow-hidden">
             {active.map((o) => (
               <Link
                 key={o.id}
                 href={`/app/orders/${o.id}`}
-                className="flex items-center gap-3 p-4 transition-colors hover:bg-white/5"
+                className="flex items-center gap-3 p-4 transition-colors hover:bg-ink/[0.04]"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
                   <Icon name="box" size={20} />
@@ -124,16 +142,25 @@ export default function CustomerHome() {
                       <span className="truncate">
                         {o.operatorName ?? "در انتظار اپراتور…"}
                       </span>
-                      {o.operatorId && <OnlineDot id={o.operatorId} fallback={o.operatorOnline} />}
+                      {o.operatorId && (
+                        <OnlineDot
+                          id={o.operatorId}
+                          fallback={o.operatorOnline}
+                        />
+                      )}
                     </span>
                     <span className="shrink-0 text-[10px] text-muted">
                       {faDate(o.updatedAt ?? o.createdAt)}
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs text-muted">{ORDER_STATUS_FA[o.status] ?? o.status}</span>
+                    <span className="truncate text-xs text-muted">
+                      {ORDER_STATUS_FA[o.status] ?? o.status}
+                    </span>
                     {o.amount > 0 && (
-                      <span className="shrink-0 text-xs font-bold text-warn">{money(o.amount)}</span>
+                      <span className="shrink-0 text-xs font-bold text-warn">
+                        {money(o.amount)}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -146,6 +173,7 @@ export default function CustomerHome() {
       {/* آرشیو */}
       <section>
         <button
+          aria-expanded={showArchive}
           onClick={() => setShowArchive((v) => !v)}
           className="flex w-full items-center justify-between gap-2 text-sm font-bold text-muted"
         >
@@ -153,47 +181,53 @@ export default function CustomerHome() {
             <Icon name="archive" size={16} />
             آرشیو ({archive.length})
           </span>
-          <span className={`transition-transform ${showArchive ? "rotate-180" : ""}`}>▾</span>
+          <span
+            className={`transition-transform ${showArchive ? "rotate-180" : ""}`}
+          >
+            ▾
+          </span>
         </button>
         {showArchive &&
           (archive.length === 0 ? (
             <Empty text="آرشیو خالی است" />
           ) : (
-            <div className="card mt-3 divide-y divide-line overflow-hidden">
+            <div className="card mt-3 !p-0 divide-y divide-line overflow-hidden">
               {archive.map((o) => (
                 <Link
                   key={o.id}
                   href={`/app/orders/${o.id}`}
-                  className="flex items-center gap-3 p-3.5 opacity-80 transition-colors hover:bg-white/5 hover:opacity-100"
+                  className="flex items-center gap-3 p-3.5 opacity-80 transition-colors hover:bg-ink/[0.04] hover:opacity-100"
                 >
                   <div
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                      o.status === "completed" ? "bg-success/10 text-success" : "bg-danger/10 text-danger"
+                      o.status === "completed"
+                        ? "bg-success/10 text-success"
+                        : "bg-danger/10 text-danger"
                     }`}
                   >
-                    <Icon name={o.status === "completed" ? "check" : "x"} size={16} />
+                    <Icon
+                      name={o.status === "completed" ? "check" : "x"}
+                      size={16}
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-bold">{o.operatorName ?? o.title}</span>
-                      <span className="shrink-0 text-[10px] text-muted">{faDate(o.updatedAt ?? o.createdAt)}</span>
+                      <span className="truncate text-sm font-bold">
+                        {o.operatorName ?? o.title}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-muted">
+                        {faDate(o.updatedAt ?? o.createdAt)}
+                      </span>
                     </div>
-                    <div className="mt-0.5 text-xs text-muted">{ORDER_STATUS_FA[o.status] ?? o.status}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {ORDER_STATUS_FA[o.status] ?? o.status}
+                    </div>
                   </div>
                 </Link>
               ))}
             </div>
           ))}
       </section>
-
-      {/* دکمه شناور کار جدید — سمت چپ */}
-      <Link
-        href="/app/new"
-        className="fixed bottom-20 left-4 z-30 flex items-center gap-2 rounded-full bg-accent px-5 py-3.5 font-bold text-white shadow-lg shadow-accent/20 transition-transform hover:scale-105 active:scale-95 md:bottom-8 md:left-8"
-      >
-        <Icon name="plus" size={18} />
-        کار جدید
-      </Link>
     </div>
   );
 }

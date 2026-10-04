@@ -3,22 +3,42 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { Spinner } from "@/components/ui";
+import {
+  DashboardSkeleton,
+  ErrorState,
+  PageHeader,
+  StatCard,
+} from "@/components/ui";
 import Icon, { type IconName } from "@/components/Icon";
 import { money } from "@/lib/types";
 
 interface Dash {
-  users: { total: number; customers: number; operators: number; institutes: number };
+  users: {
+    total: number;
+    customers: number;
+    operators: number;
+    institutes: number;
+  };
   orders: { active: number; completed: number };
   money: { escrow: number; commission: number; pendingSettlements: number };
-  alerts: { openTickets: number; openComplaints: number; pendingReceipts: number; pendingCharges?: number };
+  alerts: {
+    openTickets: number;
+    openComplaints: number;
+    pendingReceipts: number;
+    pendingCharges?: number;
+  };
 }
 
 export default function AdminDashboard() {
   const [d, setD] = useState<Dash | null>(null);
+  const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    api.get<Dash>("/api/admin/dashboard").then(setD).catch(() => setD(null));
+    setError("");
+    api
+      .get<Dash>("/api/admin/dashboard")
+      .then(setD)
+      .catch((e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -33,62 +53,197 @@ export default function AdminDashboard() {
     };
   }, [load]);
 
-  if (!d) return <Spinner />;
-
+  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (!d) return <DashboardSkeleton />;
+  const tasks = [
+    {
+      count: d.alerts.pendingCharges ?? 0,
+      label: "درخواست شارژ کیف پول",
+      href: "/admin/payments",
+      icon: "wallet",
+    },
+    {
+      count: d.alerts.pendingReceipts,
+      label: "رسید واریز منتظر تأیید",
+      href: "/admin/payments",
+      icon: "card",
+    },
+    {
+      count: d.alerts.openComplaints,
+      label: "شکایت باز",
+      href: "/support/complaints",
+      icon: "gavel",
+    },
+    {
+      count: d.alerts.openTickets,
+      label: "گفتگوی بی‌پاسخ",
+      href: "/support",
+      icon: "headset",
+    },
+  ];
+  const totalOrders = d.orders.active + d.orders.completed;
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-black">داشبورد ادمین</h1>
-
-      {/* هشدارها */}
-      <div className="grid gap-2 sm:grid-cols-3">
-        {d.alerts.pendingCharges != null && d.alerts.pendingCharges > 0 && (
-          <Link href="/admin/payments" className="card border-warn/40 p-4 text-sm text-warn">
-            {d.alerts.pendingCharges} درخواست شارژ کیف پول
+    <div className="space-y-7">
+      <PageHeader
+        title="نمای کلی"
+        description="وضعیت سفارش‌ها، گردش مالی و مواردی که به بررسی شما نیاز دارند."
+        actions={
+          <Link href="/admin/orders" className="btn-ghost btn-sm">
+            <Icon name="box" size={15} />
+            همه سفارش‌ها
           </Link>
-        )}
-        {d.alerts.pendingReceipts > 0 && (
-          <Link href="/admin/payments" className="card border-warn/40 p-4 text-sm text-warn">
-            {d.alerts.pendingReceipts} رسید واریز منتظر تایید
+        }
+      />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard
+          label="سفارش‌های فعال"
+          value={d.orders.active.toLocaleString("fa-IR")}
+          icon="box"
+          hint="در جریان انجام و تحویل"
+        />
+        <StatCard
+          label="سفارش‌های تکمیل‌شده"
+          value={d.orders.completed.toLocaleString("fa-IR")}
+          icon="check"
+          hint="تأیید نهایی توسط مشتری"
+        />
+        <StatCard
+          label="موجودی صندوق امانی"
+          value={
+            <span className="text-lg sm:text-xl">{money(d.money.escrow)}</span>
+          }
+          icon="lock"
+          hint="مبالغ محفوظ تا تأیید سفارش"
+        />
+        <StatCard
+          label="درآمد کمیسیون"
+          value={
+            <span className="text-lg sm:text-xl">
+              {money(d.money.commission)}
+            </span>
+          }
+          icon="card"
+          hint="سهم پلتفرم از خدمات"
+        />
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+        <section className="card !p-0">
+          <div className="section-header !mb-0 border-b border-line px-5 py-4">
+            <h2 className="section-title">نیازمند بررسی</h2>
+            <span className="badge bg-panel2 text-muted">
+              {tasks
+                .reduce((sum, item) => sum + item.count, 0)
+                .toLocaleString("fa-IR")}{" "}
+              مورد
+            </span>
+          </div>
+          <div className="divide-y divide-line/70">
+            {tasks.map((task) => (
+              <Link
+                key={task.label}
+                href={task.href}
+                className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-panel2/60"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-muted">
+                  <Icon name={task.icon} size={16} />
+                </span>
+                <span className="flex-1 text-xs font-medium">{task.label}</span>
+                <span
+                  className={`min-w-7 rounded-md px-2 py-0.5 text-center text-xs ${task.count ? "bg-warn/10 text-warn" : "bg-panel2 text-muted"}`}
+                >
+                  {task.count.toLocaleString("fa-IR")}
+                </span>
+                <Icon name="forward" size={14} className="text-muted" />
+              </Link>
+            ))}
+          </div>
+        </section>
+        <section className="card !p-5">
+          <div className="section-header">
+            <h2 className="section-title">وضعیت عملیات</h2>
+            <Icon name="gauge" size={18} className="text-muted" />
+          </div>
+          <div className="mt-6 flex items-baseline gap-2">
+            <span className="text-3xl font-semibold">
+              {totalOrders.toLocaleString("fa-IR")}
+            </span>
+            <span className="text-xs text-muted">سفارش فعال و تکمیل‌شده</span>
+          </div>
+          <div
+            className="my-5 flex h-2 overflow-hidden rounded-full bg-panel2"
+            aria-hidden="true"
+          >
+            <div
+              className="bg-accent"
+              style={{
+                width: `${totalOrders ? (d.orders.completed / totalOrders) * 100 : 0}%`,
+              }}
+            />
+          </div>
+          <div className="flex justify-between gap-3 text-xs text-muted">
+            <span className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-accent" />
+              تکمیل‌شده
+            </span>
+            <span>
+              {totalOrders
+                ? Math.round(
+                    (d.orders.completed / totalOrders) * 100,
+                  ).toLocaleString("fa-IR")
+                : "۰"}
+              ٪
+            </span>
+          </div>
+          <div className="mt-8 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-muted">مبلغ در انتظار تسویه</span>
+              <span className="font-medium">
+                {money(d.money.pendingSettlements)}
+              </span>
+            </div>
+            <Link
+              href="/admin/payments"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-accent"
+            >
+              بررسی تسویه‌ها
+              <Icon name="forward" size={13} />
+            </Link>
+          </div>
+        </section>
+      </div>
+      <section>
+        <div className="section-header">
+          <h2 className="section-title">جامعه آفاق</h2>
+          <Link
+            href="/admin/users"
+            className="text-xs text-muted hover:text-accent"
+          >
+            مدیریت کاربران
           </Link>
-        )}
-        {d.alerts.openComplaints > 0 && (
-          <Link href="/support/complaints" className="card border-danger/40 p-4 text-sm text-danger">
-            {d.alerts.openComplaints} شکایت باز
-          </Link>
-        )}
-        {d.alerts.openTickets > 0 && (
-          <Link href="/support" className="card border-brand/40 p-4 text-sm text-accent">
-            {d.alerts.openTickets} تیکت بی‌پاسخ
-          </Link>
-        )}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="کل کاربران" value={String(d.users.total)} icon="users" />
-        <Stat label="مشتریان" value={String(d.users.customers)} icon="user" />
-        <Stat label="اپراتورها" value={String(d.users.operators)} icon="gear" />
-        <Stat label="موسسات" value={String(d.users.institutes)} icon="badge" />
-        <Stat label="سفارش‌های فعال" value={String(d.orders.active)} icon="box" />
-        <Stat label="تکمیل‌شده" value={String(d.orders.completed)} icon="check" />
-        <Stat label="در صندوق امانی" value={money(d.money.escrow)} icon="card" />
-        <Stat label="درآمد کمیسیون" value={money(d.money.commission)} icon="tag" />
-      </div>
-
-      <div className="card p-4 text-sm text-muted">
-        در انتظار تسویه: <b className="text-warn">{money(d.money.pendingSettlements)}</b>
-      </div>
-    </div>
-  );
-}
-
-function Stat({ label, value, icon }: { label: string; value: string; icon: IconName }) {
-  return (
-    <div className="card p-4 text-center">
-      <div className="flex justify-center text-accent">
-        <Icon name={icon} size={22} />
-      </div>
-      <div className="mt-1 text-sm font-black">{value}</div>
-      <div className="text-[11px] text-muted">{label}</div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            label="کل کاربران"
+            value={d.users.total.toLocaleString("fa-IR")}
+            icon="users"
+          />
+          <StatCard
+            label="مشتریان"
+            value={d.users.customers.toLocaleString("fa-IR")}
+            icon="user"
+          />
+          <StatCard
+            label="اپراتورها"
+            value={d.users.operators.toLocaleString("fa-IR")}
+            icon="briefcase"
+          />
+          <StatCard
+            label="مؤسسات"
+            value={d.users.institutes.toLocaleString("fa-IR")}
+            icon="building"
+          />
+        </div>
+      </section>
     </div>
   );
 }

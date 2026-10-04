@@ -73,7 +73,7 @@ export default function RateCardPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-black">نرخنامه خدمات</h1>
+        <h1 className="page-title ">نرخنامه خدمات</h1>
         <p className="mt-1 text-sm text-muted">
           کارت‌های خدمت — با دکمه ویرایش، حذف و «جزئیات» برای مدیریت زیرخدمت‌ها.
         </p>
@@ -85,6 +85,7 @@ export default function RateCardPage() {
       {/* افزودن خدمت جدید */}
       <div className="card flex gap-2 p-4">
         <input
+          aria-label="نام خدمت"
           className="input flex-1"
           placeholder="نام خدمت جدید (مثلاً: امور مالیاتی)"
           value={newType}
@@ -92,14 +93,20 @@ export default function RateCardPage() {
           onKeyDown={(e) =>
             e.key === "Enter" &&
             newType.trim() &&
-            wrap(() => api.post("/api/services/admin/types", { name: newType }), "خدمت اضافه شد").then(() => setNewType(""))
+            wrap(
+              () => api.post("/api/services/admin/types", { name: newType }),
+              "خدمت اضافه شد",
+            ).then(() => setNewType(""))
           }
         />
         <button
           className="btn-primary"
           disabled={!newType.trim()}
           onClick={() =>
-            wrap(() => api.post("/api/services/admin/types", { name: newType }), "خدمت اضافه شد").then(() => setNewType(""))
+            wrap(
+              () => api.post("/api/services/admin/types", { name: newType }),
+              "خدمت اضافه شد",
+            ).then(() => setNewType(""))
           }
         >
           <Icon name="plus" size={15} />
@@ -108,18 +115,26 @@ export default function RateCardPage() {
       </div>
 
       {types.length === 0 ? (
-        <div className="card p-8 text-center text-sm text-muted">هنوز خدمتی ثبت نشده</div>
+        <div className="card p-8 text-center text-sm text-muted">
+          هنوز خدمتی ثبت نشده
+        </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {types.map((t) => (
-            <div key={t.id} className={`card relative p-5 ${!t.isActive ? "opacity-60" : ""}`}>
+            <div
+              key={t.id}
+              className={`card relative p-5 ${!t.isActive ? "opacity-60" : ""}`}
+            >
               {/* ✖️ حذف */}
               <button
                 className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
                 title="حذف خدمت"
                 onClick={() => {
                   if (confirm(`خدمت «${t.name}» و همه زیرخدمت‌هایش حذف شود؟`)) {
-                    wrap(() => api.del(`/api/services/admin/types/${t.id}`), "حذف شد");
+                    wrap(
+                      () => api.del(`/api/services/admin/types/${t.id}`),
+                      "حذف شد",
+                    );
                   }
                 }}
               >
@@ -129,8 +144,15 @@ export default function RateCardPage() {
               {editId === t.id ? (
                 /* حالت ویرایش */
                 <div className="space-y-2">
-                  <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="نام خدمت" />
+                  <input
+                    aria-label="نام خدمت"
+                    className="input"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="نام خدمت"
+                  />
                   <textarea
+                    aria-label="توضیحات خدمت"
                     className="input min-h-[60px]"
                     value={editDesc}
                     onChange={(e) => setEditDesc(e.target.value)}
@@ -148,13 +170,18 @@ export default function RateCardPage() {
                               isActive: t.isActive,
                               sortOrder: t.sortOrder,
                             }),
-                          "ذخیره شد"
+                          "ذخیره شد",
                         ).then(() => setEditId(null))
                       }
                     >
                       ذخیره
                     </button>
-                    <button className="btn-ghost" onClick={() => setEditId(null)}>انصراف</button>
+                    <button
+                      className="btn-ghost"
+                      onClick={() => setEditId(null)}
+                    >
+                      انصراف
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -165,14 +192,26 @@ export default function RateCardPage() {
                       <Icon name="box" size={20} />
                     </span>
                     <div className="flex-1">
-                      <h2 className="text-base font-black leading-6">{t.name}</h2>
-                      {t.description && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{t.description}</p>}
+                      <h2 className="text-base font-semibold leading-6">
+                        {t.name}
+                      </h2>
+                      {t.description && (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted">
+                          {t.description}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <div className="mb-3 flex items-center gap-2">
-                    {!t.isActive && <span className="badge bg-warn/10 text-warn">غیرفعال</span>}
-                    <span className="badge bg-line text-muted">{t.items.length} زیرخدمت</span>
+                    {!t.isActive && (
+                      <span className="badge bg-warn/10 text-warn">
+                        غیرفعال
+                      </span>
+                    )}
+                    <span className="badge bg-line text-muted">
+                      {t.items.length} زیرخدمت
+                    </span>
                     {t.items.length > 0 && (
                       <span className="text-[11px] text-muted">
                         از {money(Math.min(...t.items.map((i) => i.basePrice)))}
@@ -183,13 +222,20 @@ export default function RateCardPage() {
                   {/* پیش‌نمایش زیرخدمت‌ها */}
                   <div className="mb-3 space-y-1">
                     {t.items.slice(0, 3).map((it) => (
-                      <div key={it.id} className="flex items-center justify-between text-xs text-muted">
-                        <span className={it.isActive ? "" : "line-through"}>{it.name}</span>
+                      <div
+                        key={it.id}
+                        className="flex items-center justify-between text-xs text-muted"
+                      >
+                        <span className={it.isActive ? "" : "line-through"}>
+                          {it.name}
+                        </span>
                         <span className="text-warn">{money(it.basePrice)}</span>
                       </div>
                     ))}
                     {t.items.length > 3 && (
-                      <div className="text-[11px] text-muted">+ {t.items.length - 3} مورد دیگر...</div>
+                      <div className="text-[11px] text-muted">
+                        + {t.items.length - 3} مورد دیگر...
+                      </div>
                     )}
                   </div>
 
@@ -206,7 +252,10 @@ export default function RateCardPage() {
                     >
                       <Icon name="pencil" size={15} /> ویرایش
                     </button>
-                    <Link href={`/admin/rate-card/${t.id}`} className="btn-primary flex-1 text-center text-sm">
+                    <Link
+                      href={`/admin/rate-card/${t.id}`}
+                      className="btn-primary flex-1 text-center text-sm"
+                    >
                       جزئیات
                     </Link>
                   </div>

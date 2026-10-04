@@ -14,7 +14,11 @@ async function findCategory(slug: string) {
   return cats.find((c) => c.slug === slug) ?? null;
 }
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: { slug: string };
+}): Promise<Metadata> {
   const [cat, site] = await Promise.all([findCategory(params.slug), getSite()]);
   if (!cat) return { title: `دسته یافت نشد | ${site.siteName}` };
   const desc =
@@ -25,15 +29,27 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     description: desc,
     keywords: [cat.name, "خدمات اداری", site.siteName],
     alternates: { canonical: `/blog/category/${cat.slug}` },
-    openGraph: { title: `مقالات ${cat.name}`, description: desc, type: "website", locale: "fa_IR" },
+    openGraph: {
+      title: `مقالات ${cat.name}`,
+      description: desc,
+      type: "website",
+      locale: "fa_IR",
+    },
   };
 }
 
-export default async function BlogCategoryPage({ params }: { params: { slug: string } }) {
+export default async function BlogCategoryPage({
+  params,
+}: {
+  params: { slug: string };
+}) {
   const cat = await findCategory(params.slug);
   if (!cat) notFound();
 
-  const [posts, cats] = await Promise.all([getPostsByCategory(cat.name), getCategories()]);
+  const [posts, cats] = await Promise.all([
+    getPostsByCategory(cat.name),
+    getCategories(),
+  ]);
 
   // مسیر راهنما برای گوگل
   const breadcrumb = {
@@ -42,13 +58,21 @@ export default async function BlogCategoryPage({ params }: { params: { slug: str
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "خانه", item: "/" },
       { "@type": "ListItem", position: 2, name: "وبلاگ", item: "/blog" },
-      { "@type": "ListItem", position: 3, name: cat.name, item: `/blog/category/${cat.slug}` },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: cat.name,
+        item: `/blog/category/${cat.slug}`,
+      },
     ],
   };
 
   return (
     <PublicShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+      />
       <div className="space-y-8">
         {/* سربرگ دسته */}
         <header className="space-y-3">
@@ -63,7 +87,7 @@ export default async function BlogCategoryPage({ params }: { params: { slug: str
             <Icon name="forward" size={11} />
             <span className="text-ink">{cat.name}</span>
           </nav>
-          <h1 className="text-3xl font-black">دسته «{cat.name}»</h1>
+          <h1 className="text-3xl font-semibold">دسته «{cat.name}»</h1>
           <p className="max-w-2xl text-sm leading-8 text-muted">
             {cat.description || `مقالات آموزشی دسته ${cat.name}.`}
           </p>
@@ -74,16 +98,25 @@ export default async function BlogCategoryPage({ params }: { params: { slug: str
 
         {/* دسته‌های دیگر */}
         {cats.length > 1 && (
-          <nav aria-label="دسته‌بندی دیگر" className="flex flex-wrap gap-2 border-y border-line py-3">
+          <nav
+            aria-label="دسته‌بندی دیگر"
+            className="flex flex-wrap gap-2 border-y border-line py-3"
+          >
             <Link href="/blog" className="chip">
               همه مطالب
             </Link>
             {cats
               .filter((c) => c.slug !== cat.slug)
               .map((c) => (
-                <Link key={c.slug} href={`/blog/category/${c.slug}`} className="chip">
+                <Link
+                  key={c.slug}
+                  href={`/blog/category/${c.slug}`}
+                  className="chip"
+                >
                   {c.name}
-                  <span className="opacity-60">{c.count.toLocaleString("fa-IR")}</span>
+                  <span className="opacity-60">
+                    {c.count.toLocaleString("fa-IR")}
+                  </span>
                 </Link>
               ))}
           </nav>
@@ -91,11 +124,16 @@ export default async function BlogCategoryPage({ params }: { params: { slug: str
 
         {/* مطالب */}
         {posts.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted">در این دسته هنوز مطلبی منتشر نشده است.</p>
+          <p className="py-12 text-center text-sm text-muted">
+            در این دسته هنوز مطلبی منتشر نشده است.
+          </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
-              <article key={p.id} className="card group flex h-full flex-col gap-3 p-5">
+              <article
+                key={p.id}
+                className="card group flex h-full flex-col gap-3 p-5"
+              >
                 <Link
                   href={`/blog/category/${p.categorySlug}`}
                   className="badge w-fit bg-accent/10 text-accent transition-colors hover:bg-accent/20"
@@ -103,11 +141,16 @@ export default async function BlogCategoryPage({ params }: { params: { slug: str
                   {p.category}
                 </Link>
                 <h2 className="text-sm font-bold leading-7">
-                  <Link href={`/blog/${p.slug}`} className="transition-colors hover:text-accent">
+                  <Link
+                    href={`/blog/${p.slug}`}
+                    className="transition-colors hover:text-accent"
+                  >
                     {p.title}
                   </Link>
                 </h2>
-                <p className="line-clamp-3 text-xs leading-6 text-muted">{p.excerpt}</p>
+                <p className="line-clamp-3 text-xs leading-6 text-muted">
+                  {p.excerpt}
+                </p>
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
                   <span>{p.authorName}</span>
                   <span>{faDate(p.publishedAt)}</span>

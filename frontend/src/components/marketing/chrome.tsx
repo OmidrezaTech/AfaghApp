@@ -3,8 +3,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
+import Dialog from "@/components/Dialog";
+import ThemeToggle from "@/components/ThemeToggle";
 
 /** دسته‌بندی‌های وبلاگ/خدمات برای زیرمنو */
 export interface NavCat {
@@ -15,7 +17,12 @@ export interface NavCat {
 
 type Menu =
   | { key: string; label: string; href: string }
-  | { key: string; label: string; href: string; children: { label: string; href: string; count?: number }[] };
+  | {
+      key: string;
+      label: string;
+      href: string;
+      children: { label: string; href: string; count?: number }[];
+    };
 
 /** ساخت منوی سایت: خدمات و وبلاگ زیرمنو دارند، بقیه لینک ساده */
 function buildMenu(services: NavCat[], blogs: NavCat[]): Menu[] {
@@ -24,14 +31,22 @@ function buildMenu(services: NavCat[], blogs: NavCat[]): Menu[] {
       key: "services",
       label: "خدمات",
       href: "/services",
-      children: services.map((s) => ({ label: s.name, href: `/services/${s.slug}`, count: s.count })),
+      children: services.map((s) => ({
+        label: s.name,
+        href: `/services/${s.slug}`,
+        count: s.count,
+      })),
     },
     { key: "price", label: "تعرفه‌ها", href: "/services/price" },
     {
       key: "blog",
       label: "وبلاگ",
       href: "/blog",
-      children: blogs.map((b) => ({ label: b.name, href: `/blog/category/${b.slug}`, count: b.count })),
+      children: blogs.map((b) => ({
+        label: b.name,
+        href: `/blog/category/${b.slug}`,
+        count: b.count,
+      })),
     },
     { key: "about", label: "درباره ما", href: "/about" },
     { key: "contact", label: "تماس", href: "/contact" },
@@ -50,6 +65,7 @@ export function SiteNav({
   blogs?: NavCat[];
 }) {
   const pathname = usePathname();
+  const navigation = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -63,60 +79,85 @@ export function SiteNav({
     setHovered(null);
   }, [pathname]);
 
-  // قفل اسکرول صفحه وقتی کشوی موبایل باز است
   useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrop(null);
+        setHovered(null);
+      }
     };
-  }, [open]);
-
-  // بستن با کلید Escape
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, []);
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (!navigation.current?.contains(event.target as Node)) {
+        setDrop(null);
+        setHovered(null);
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
   const dropOpen = (key: string) => hovered === key || drop === key;
 
   return (
     <>
       {/* ================= هدر ================= */}
-      <header className="sticky top-0 z-40 border-b border-line">
+      <header
+        ref={navigation}
+        className="sticky top-0 z-40 border-b border-line"
+      >
         <div className="sticky-veil">
-          <div className="wrap flex h-16 items-center gap-3">
+          <div className="wrap flex h-16 items-center gap-2 sm:gap-3">
             <Link href="/" className="flex shrink-0 items-center gap-2.5">
-              <Image src="/afagh-logo.png" alt={siteName} width={34} height={34} className="rounded-xl" />
-              <span className="text-[17px] font-black tracking-tight">{siteName}</span>
+              <Image
+                src="/afagh-logo.png"
+                alt={siteName}
+                width={34}
+                height={34}
+                className="rounded-xl"
+              />
+              <span className="text-[17px] font-semibold tracking-tight">
+                {siteName}
+              </span>
             </Link>
 
             {/* ناوبری دسکتاپ */}
-            <nav className="mr-4 hidden items-center gap-1 lg:flex">
+            <nav
+              className="mr-4 hidden items-center gap-1 lg:flex"
+              aria-label="منوی سایت"
+            >
               {menu.map((m) =>
                 "children" in m ? (
                   <div
                     key={m.key}
                     className="relative"
                     onMouseEnter={() => setHovered(m.key)}
-                    onMouseLeave={() => setHovered((h) => (h === m.key ? null : h))}
+                    onMouseLeave={() =>
+                      setHovered((h) => (h === m.key ? null : h))
+                    }
                   >
                     <div className="flex items-center">
                       <Link
                         href={m.href}
-                        className={`rounded-xl px-3.5 py-2 text-[14px] font-medium transition-colors ${
-                          isActive(m.href) ? "bg-ink/[0.06] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"
+                        className={`rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
+                          isActive(m.href)
+                            ? "bg-ink/[0.06] text-ink"
+                            : "text-muted hover:bg-ink/[0.04] hover:text-ink"
                         }`}
                       >
                         {m.label}
                       </Link>
                       {/* دکمه باز کردن زیرمنو — برای لمس و کیبورد هم کار می‌کند */}
                       <button
-                        onClick={() => setDrop((d) => (d === m.key ? null : m.key))}
+                        onClick={() =>
+                          setDrop((d) => (d === m.key ? null : m.key))
+                        }
                         aria-label={`زیرمنوی ${m.label}`}
                         aria-expanded={dropOpen(m.key)}
                         className="-mr-2 rounded-lg p-1 text-muted transition-colors hover:text-ink"
@@ -131,9 +172,11 @@ export function SiteNav({
                     {/* زیرمنوی دسکتاپ: با هاور یا کلیک باز می‌شود */}
                     {dropOpen(m.key) && (
                       <div className="absolute right-0 top-full z-50 w-64 pt-2">
-                        <div className="card animate-slide-down p-2 shadow-lift">
+                        <div className="card animate-slide-down !p-1.5 shadow-lift">
                           {m.children.length === 0 ? (
-                            <p className="px-3 py-2 text-xs text-muted">به‌زودی</p>
+                            <p className="px-3 py-2 text-xs text-muted">
+                              به‌زودی
+                            </p>
                           ) : (
                             m.children.map((c) => (
                               <Link
@@ -165,24 +208,32 @@ export function SiteNav({
                   <Link
                     key={m.key}
                     href={m.href}
-                    className={`rounded-xl px-3.5 py-2 text-[14px] font-medium transition-colors ${
-                      isActive(m.href) ? "bg-ink/[0.06] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"
+                    className={`rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
+                      isActive(m.href)
+                        ? "bg-ink/[0.06] text-ink"
+                        : "text-muted hover:bg-ink/[0.04] hover:text-ink"
                     }`}
                   >
                     {m.label}
                   </Link>
-                )
+                ),
               )}
             </nav>
 
             <div className="mr-auto flex items-center gap-2">
-              <Link href="/login" className="btn-ghost btn-sm hidden sm:inline-flex">
+              <Link
+                href="/login"
+                className="btn-ghost btn-sm hidden sm:inline-flex"
+              >
                 ورود
               </Link>
               <Link href="/login" className="btn-primary btn-sm">
                 <Icon name="bolt" size={14} />
                 ثبت سفارش
               </Link>
+              <div className="hidden sm:block">
+                <ThemeToggle compact />
+              </div>
               {/* دکمه همبرگری — فقط موبایل */}
               <button
                 onClick={() => setOpen(true)}
@@ -202,104 +253,101 @@ export function SiteNav({
 
       {/* ================= کشوی موبایل ================= */}
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            aria-label="بستن منو"
-            onClick={() => setOpen(false)}
-            className="absolute inset-0 animate-fade-in bg-ink/40 backdrop-blur-sm"
-          />
-          <aside className="absolute inset-y-0 right-0 flex w-[86%] max-w-sm animate-drawer-in flex-col border-l border-line bg-bg shadow-drawer">
-            {/* سربرگ کشو */}
-            <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-              <Link href="/" className="flex items-center gap-2.5">
-                <Image src="/afagh-logo.png" alt={siteName} width={30} height={30} className="rounded-lg" />
-                <span className="font-black">{siteName}</span>
-              </Link>
-              <button onClick={() => setOpen(false)} aria-label="بستن" className="btn-ghost btn-icon">
-                <Icon name="x" size={18} />
-              </button>
-            </div>
-
-            {/* لینک‌ها با اسکرول مستقل */}
-            <nav className="nav-scroll flex-1 px-3 py-3">
-              <ul className="space-y-1">
-                {menu.map((m) => (
-                  <li key={m.key}>
-                    {"children" in m ? (
-                      <>
-                        <div className="flex items-stretch gap-1">
-                          <Link
-                            href={m.href}
-                            className={`tap flex flex-1 items-center justify-between rounded-xl px-3 text-[15px] font-bold ${
-                              isActive(m.href) ? "bg-ink/[0.06] text-ink" : "text-ink"
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={siteName}
+          drawer
+        >
+          {/* لینک‌ها با اسکرول مستقل */}
+          <nav className="nav-scroll flex-1 px-3 py-3">
+            <ul className="space-y-1">
+              {menu.map((m) => (
+                <li key={m.key}>
+                  {"children" in m ? (
+                    <>
+                      <div className="flex items-stretch gap-1">
+                        <Link
+                          href={m.href}
+                          className={`tap flex flex-1 items-center justify-between rounded-xl px-3 text-[15px] font-bold ${
+                            isActive(m.href)
+                              ? "bg-ink/[0.06] text-ink"
+                              : "text-ink"
+                          }`}
+                        >
+                          {m.label}
+                        </Link>
+                        <button
+                          onClick={() =>
+                            setOpenGroup((g) => (g === m.key ? null : m.key))
+                          }
+                          aria-label={`زیرمنوی ${m.label}`}
+                          aria-expanded={openGroup === m.key}
+                          className="tap flex w-12 shrink-0 items-center justify-center rounded-xl border border-line text-muted"
+                        >
+                          <Icon
+                            name="down"
+                            size={15}
+                            className={`transition-transform duration-200 ${
+                              openGroup === m.key ? "rotate-180" : ""
                             }`}
-                          >
-                            {m.label}
-                          </Link>
-                          <button
-                            onClick={() => setOpenGroup((g) => (g === m.key ? null : m.key))}
-                            aria-label={`زیرمنوی ${m.label}`}
-                            className="tap flex w-12 shrink-0 items-center justify-center rounded-xl border border-line text-muted"
-                          >
-                            <Icon
-                              name="down"
-                              size={15}
-                              className={`transition-transform duration-200 ${
-                                openGroup === m.key ? "rotate-180" : ""
-                              }`}
-                            />
-                          </button>
-                        </div>
-                        {openGroup === m.key && (
-                          <ul className="mt-1 space-y-0.5 border-r-2 border-accent/30 pr-2">
-                            {m.children.length === 0 && (
-                              <li className="px-3 py-2.5 text-xs text-muted">به‌زودی</li>
-                            )}
-                            {m.children.map((c) => (
-                              <li key={c.href}>
-                                <Link
-                                  href={c.href}
-                                  className="tap flex items-center justify-between rounded-lg px-3 text-[14px] text-muted active:bg-ink/[0.05]"
-                                >
-                                  <span className="truncate">{c.label}</span>
-                                  {c.count !== undefined && (
-                                    <span className="badge bg-ink/[0.06] text-muted">
-                                      {c.count.toLocaleString("fa-IR")}
-                                    </span>
-                                  )}
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    ) : (
-                      <Link
-                        href={m.href}
-                        className={`tap flex items-center rounded-xl px-3 text-[15px] font-bold ${
-                          isActive(m.href) ? "bg-ink/[0.06] text-ink" : "text-ink"
-                        }`}
-                      >
-                        {m.label}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </nav>
+                          />
+                        </button>
+                      </div>
+                      {openGroup === m.key && (
+                        <ul className="mt-1 space-y-0.5 border-r-2 border-accent/30 pr-2">
+                          {m.children.length === 0 && (
+                            <li className="px-3 py-2.5 text-xs text-muted">
+                              به‌زودی
+                            </li>
+                          )}
+                          {m.children.map((c) => (
+                            <li key={c.href}>
+                              <Link
+                                href={c.href}
+                                className="tap flex items-center justify-between rounded-lg px-3 text-[14px] text-muted active:bg-ink/[0.05]"
+                              >
+                                <span className="truncate">{c.label}</span>
+                                {c.count !== undefined && (
+                                  <span className="badge bg-ink/[0.06] text-muted">
+                                    {c.count.toLocaleString("fa-IR")}
+                                  </span>
+                                )}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  ) : (
+                    <Link
+                      href={m.href}
+                      className={`tap flex items-center rounded-xl px-3 text-[15px] font-bold ${
+                        isActive(m.href) ? "bg-ink/[0.06] text-ink" : "text-ink"
+                      }`}
+                    >
+                      {m.label}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
 
-            {/* پایین کشو: دکمه‌های اصلی */}
-            <div className="space-y-2 border-t border-line p-3">
-              <Link href="/login" className="btn-primary w-full !py-3">
-                <Icon name="bolt" size={16} />
-                ثبت سفارش / ورود
-              </Link>
-              <Link href="/services/price" className="btn-ghost w-full !py-3">
-                مشاهده تعرفه‌ها
-              </Link>
-            </div>
-          </aside>
-        </div>
+          <div className="px-3">
+            <ThemeToggle />
+          </div>
+          {/* پایین کشو: دکمه‌های اصلی */}
+          <div className="space-y-2 border-t border-line p-3">
+            <Link href="/login" className="btn-primary w-full !py-3">
+              <Icon name="bolt" size={16} />
+              ثبت سفارش / ورود
+            </Link>
+            <Link href="/services/price" className="btn-ghost w-full !py-3">
+              مشاهده تعرفه‌ها
+            </Link>
+          </div>
+        </Dialog>
       )}
     </>
   );
@@ -309,7 +357,14 @@ export function SiteNav({
 export function AnnouncementBar({
   items,
 }: {
-  items: { id: number; title: string; body: string; level: string; link: string | null; linkLabel: string | null }[];
+  items: {
+    id: number;
+    title: string;
+    body: string;
+    level: string;
+    link: string | null;
+    linkLabel: string | null;
+  }[];
 }) {
   if (!items.length) return null;
   const a = items[0];
@@ -322,14 +377,20 @@ export function AnnouncementBar({
           ? "border-success/40 bg-success/10"
           : "border-accent/40 bg-accent/10";
   const iconTone =
-    a.level === "danger" ? "text-danger" : a.level === "warn" ? "text-warn" : a.level === "success" ? "text-success" : "text-accent";
+    a.level === "danger"
+      ? "text-danger"
+      : a.level === "warn"
+        ? "text-warn"
+        : a.level === "success"
+          ? "text-success"
+          : "text-accent";
 
   return (
     <div className={`border-b ${tone}`}>
       <div className="wrap flex items-start gap-3 py-2.5">
         <Icon name="bell" size={16} className={`mt-0.5 shrink-0 ${iconTone}`} />
         <div className="min-w-0 flex-1 text-xs leading-6">
-          <span className="font-black">{a.title}</span>
+          <span className="font-semibold">{a.title}</span>
           {a.body && <span className="text-muted"> — {a.body}</span>}
         </div>
         {a.link && (
@@ -381,23 +442,31 @@ export function SiteFooter({
     <footer className="mt-auto border-t border-line">
       <div className="wrap grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="space-y-3">
-          <span className="text-base font-black">{site.siteName}</span>
+          <span className="text-base font-semibold">{site.siteName}</span>
           <p className="max-w-xs text-xs leading-7 text-muted">
-            انجام خدمات اداری آنلاین و مطمئن با پرداخت امن، گفتگوی اختصاصی و داوری شفاف.
+            انجام خدمات اداری آنلاین و مطمئن با پرداخت امن، گفتگوی اختصاصی و
+            داوری شفاف.
           </p>
           {site.phone && (
-            <a href={`tel:${site.phone}`} className="block text-xs font-bold text-accent" dir="ltr">
+            <a
+              href={`tel:${site.phone}`}
+              className="block text-xs font-bold text-accent"
+              dir="ltr"
+            >
               {site.phone}
             </a>
           )}
         </div>
         {cols.map((c) => (
           <nav key={c.title} className="space-y-2.5">
-            <span className="text-xs font-black">{c.title}</span>
+            <span className="text-xs font-semibold">{c.title}</span>
             <ul className="space-y-2">
               {c.links.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} className="text-xs text-muted transition-colors hover:text-ink">
+                  <Link
+                    href={l.href}
+                    className="text-xs text-muted transition-colors hover:text-ink"
+                  >
                     {l.label}
                   </Link>
                 </li>
@@ -409,7 +478,8 @@ export function SiteFooter({
       <div className="border-t border-line">
         <div className="wrap flex flex-wrap items-center justify-between gap-2 py-5 text-[11px] text-muted">
           <p>
-            © {new Date().getFullYear()} {site.siteName} — انجام خدمات اداری آنلاین و مطمئن
+            © {new Date().getFullYear()} {site.siteName} — انجام خدمات اداری
+            آنلاین و مطمئن
           </p>
           {site.address && <p>{site.address}</p>}
         </div>

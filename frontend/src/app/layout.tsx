@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#15202b" },
-    { media: "(prefers-color-scheme: light)", color: "#f1f5f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1218" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f8fa" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -24,8 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // dark به صورت پیش‌فرض فعال است؛ ThemeScript اگر تم ذخیره‌شده light باشد آن را حذف می‌کند
-    <html lang="fa" dir="rtl" className="dark" suppressHydrationWarning>
+    <html lang="fa" dir="rtl" suppressHydrationWarning>
       <body className="min-h-screen font-sans antialiased">
         <ThemeScript />
         {children}

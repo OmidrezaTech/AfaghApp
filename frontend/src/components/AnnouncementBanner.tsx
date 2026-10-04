@@ -53,7 +53,10 @@ export default function AnnouncementBanner() {
     if (!socket) return;
     const onNew = (d: { announcement?: Announcement }) => {
       if (!d?.announcement) return;
-      setItems((prev) => [d.announcement!, ...prev.filter((x) => x.id !== d.announcement!.id)]);
+      setItems((prev) => [
+        d.announcement!,
+        ...prev.filter((x) => x.id !== d.announcement!.id),
+      ]);
       // اطلاعیه تازه باید دیده شود، پس از بستن قبلی دوباره باز شود
       setCollapsed(false);
       setDismissed((prev) => prev.filter((id) => id !== d.announcement!.id));
@@ -75,16 +78,26 @@ export default function AnnouncementBanner() {
     <div className="space-y-2">
       <div className={`rounded-xl border p-3 ${TONE[main.level] ?? TONE.info}`}>
         <div className="flex items-start gap-2.5">
-          <Icon name="bell" size={18} className={`mt-0.5 shrink-0 ${TONE_ICON[main.level] ?? TONE_ICON.info}`} />
+          <Icon
+            name="bell"
+            size={18}
+            className={`mt-0.5 shrink-0 ${TONE_ICON[main.level] ?? TONE_ICON.info}`}
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-[13px] font-black">{main.title}</span>
-              <span className={`badge ${TONE_ICON[main.level] ?? TONE_ICON.info} bg-panel/50`}>
+              <span className="text-[13px] font-semibold">{main.title}</span>
+              <span
+                className={`badge ${TONE_ICON[main.level] ?? TONE_ICON.info} bg-panel/50`}
+              >
                 اطلاعیه
               </span>
             </div>
             {main.body && (
-              <p className={`text-xs leading-6 ${collapsed ? "line-clamp-1" : ""}`}>{main.body}</p>
+              <p
+                className={`text-xs leading-6 ${collapsed ? "line-clamp-1" : ""}`}
+              >
+                {main.body}
+              </p>
             )}
             <div className="flex flex-wrap items-center gap-3 pt-0.5">
               {main.link && (
@@ -128,14 +141,24 @@ export default function AnnouncementBanner() {
           </summary>
           <ul className="mt-2 space-y-2">
             {more.map((a) => (
-              <li key={a.id} className="flex items-start gap-2 text-[11px] leading-6">
-                <Icon name="bell" size={13} className={`mt-1 shrink-0 ${TONE_ICON[a.level] ?? TONE_ICON.info}`} />
+              <li
+                key={a.id}
+                className="flex items-start gap-2 text-[11px] leading-6"
+              >
+                <Icon
+                  name="bell"
+                  size={13}
+                  className={`mt-1 shrink-0 ${TONE_ICON[a.level] ?? TONE_ICON.info}`}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="font-bold">{a.title}</span>
                   {a.body && <span className="text-muted"> — {a.body}</span>}
                 </span>
                 {a.link && (
-                  <Link href={a.link} className="shrink-0 text-accent hover:underline">
+                  <Link
+                    href={a.link}
+                    className="shrink-0 text-accent hover:underline"
+                  >
                     {a.linkLabel ?? "مشاهده"}
                   </Link>
                 )}

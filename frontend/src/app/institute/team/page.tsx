@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { Alert, Empty, Spinner, Stars, StatusBadge } from "@/components/ui";
+import {
+  Alert,
+  Empty,
+  Spinner,
+  Stars,
+  StatusBadge,
+  FilterTabs,
+} from "@/components/ui";
 import Icon from "@/components/Icon";
 import OperatorStats from "@/components/OperatorStats";
 import TrendChart from "@/components/TrendChart";
+import Dialog from "@/components/Dialog";
 import { faDate, money, type Order } from "@/lib/types";
 
 /* ---------- انواع ---------- */
@@ -35,9 +43,28 @@ interface PendingInvite {
 }
 
 interface ReportsData {
-  employees: { operatorId: number; name: string; orders: number; completed: number; earned: number; leaveDays?: number }[];
-  services: { name: string; count: number; completed: number; earned: number }[];
-  finance: { invoiced: number; commission: number; operatorEarned: number; completed: number; cancelled: number; disputed: number };
+  employees: {
+    operatorId: number;
+    name: string;
+    orders: number;
+    completed: number;
+    earned: number;
+    leaveDays?: number;
+  }[];
+  services: {
+    name: string;
+    count: number;
+    completed: number;
+    earned: number;
+  }[];
+  finance: {
+    invoiced: number;
+    commission: number;
+    operatorEarned: number;
+    completed: number;
+    cancelled: number;
+    disputed: number;
+  };
   series?: { bucket: string; count: number; earned: number }[];
 }
 
@@ -51,13 +78,20 @@ const RANGE_FA: Record<string, string> = {
   year: "یک سال",
 };
 
-const ATT_FA: Record<string, string> = { present: "حاضر", leave: "مرخصی", off: "تعطیل" };
+const ATT_FA: Record<string, string> = {
+  present: "حاضر",
+  leave: "مرخصی",
+  off: "تعطیل",
+};
 
 /** برچسب ماه شمسی از کلید میلادی YYYY-MM */
 function jalaliMonthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1, 15));
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { month: "long", timeZone: "UTC" }).format(d);
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+    month: "long",
+    timeZone: "UTC",
+  }).format(d);
 }
 
 /* ---------- تب گزارش‌ها ---------- */
@@ -68,10 +102,15 @@ function ReportsTab() {
 
   useEffect(() => {
     setData(null);
-    api.get<ReportsData>(`/api/users/institute/reports?range=${range}`).then(setData).catch(() => setData(null));
+    api
+      .get<ReportsData>(`/api/users/institute/reports?range=${range}`)
+      .then(setData)
+      .catch(() => setData(null));
   }, [range]);
 
-  const maxService = data ? Math.max(1, ...data.services.map((s) => s.count)) : 1;
+  const maxService = data
+    ? Math.max(1, ...data.services.map((s) => s.count))
+    : 1;
 
   return (
     <div className="space-y-5">
@@ -81,8 +120,10 @@ function ReportsTab() {
           <button
             key={k}
             onClick={() => setRange(k)}
-            className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              range === k ? "border-brand bg-accent/10 text-accent" : "border-line text-muted hover:border-brand/40"
+            className={`chip ${
+              range === k
+                ? "chip-active"
+                : "border-line text-muted hover:border-brand/40"
             }`}
           >
             {label}
@@ -98,7 +139,10 @@ function ReportsTab() {
           {data.series && data.series.length > 0 && (
             <TrendChart
               points={data.series.map((s) => ({
-                label: range === "week" ? faDate(s.bucket + "T00:00:00Z").split("،")[0] : jalaliMonthLabel(s.bucket),
+                label:
+                  range === "week"
+                    ? faDate(s.bucket + "T00:00:00Z").split("،")[0]
+                    : jalaliMonthLabel(s.bucket),
                 count: s.count,
                 earned: s.earned,
               }))}
@@ -113,14 +157,34 @@ function ReportsTab() {
               گزارش مالی
             </h3>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              <MiniStat label="مجموع فاکتورها" value={money(data.finance.invoiced)} tone="text-accent" />
-              <MiniStat label="درآمد اپراتورها" value={money(data.finance.operatorEarned)} tone="text-success" />
-              <MiniStat label="کمیسیون پلتفرم" value={money(data.finance.commission)} tone="text-warn" />
-              <MiniStat label="کار تکمیل‌شده" value={data.finance.completed.toLocaleString("fa-IR")} tone="text-success" />
+              <MiniStat
+                label="مجموع فاکتورها"
+                value={money(data.finance.invoiced)}
+                tone="text-accent"
+              />
+              <MiniStat
+                label="درآمد اپراتورها"
+                value={money(data.finance.operatorEarned)}
+                tone="text-success"
+              />
+              <MiniStat
+                label="کمیسیون پلتفرم"
+                value={money(data.finance.commission)}
+                tone="text-warn"
+              />
+              <MiniStat
+                label="کار تکمیل‌شده"
+                value={data.finance.completed.toLocaleString("fa-IR")}
+                tone="text-success"
+              />
               <MiniStat
                 label="لغو / داوری"
                 value={`${data.finance.cancelled.toLocaleString("fa-IR")} / ${data.finance.disputed.toLocaleString("fa-IR")}`}
-                tone={data.finance.cancelled + data.finance.disputed > 0 ? "text-danger" : "text-muted"}
+                tone={
+                  data.finance.cancelled + data.finance.disputed > 0
+                    ? "text-danger"
+                    : "text-muted"
+                }
               />
             </div>
           </section>
@@ -131,28 +195,46 @@ function ReportsTab() {
               <Icon name="users" size={14} className="text-accent" />
               گزارش کارمندان
             </h3>
-            {data.employees.length === 0 || data.employees.every((e) => e.orders === 0 && (e.leaveDays ?? 0) === 0) ? (
+            {data.employees.length === 0 ||
+            data.employees.every(
+              (e) => e.orders === 0 && (e.leaveDays ?? 0) === 0,
+            ) ? (
               <Empty text="در این بازه فعالیتی ثبت نشده" />
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-line">
-                <table className="w-full min-w-[560px] text-sm">
+              <div className="overflow-x-auto rounded-xl border border-line">
+                <table className="data-table min-w-[560px]">
                   <thead>
                     <tr className="bg-panel2/60 text-[11px] text-muted">
-                      <th className="p-3 text-right first:rounded-tr-xl">کارمند</th>
+                      <th className="p-3 text-right first:rounded-tr-xl">
+                        کارمند
+                      </th>
                       <th className="p-3 text-right">کل کارها</th>
                       <th className="p-3 text-right">تکمیل‌شده</th>
                       <th className="p-3 text-right">درآمد</th>
-                      <th className="p-3 text-right last:rounded-tl-xl">روز مرخصی</th>
+                      <th className="p-3 text-right last:rounded-tl-xl">
+                        روز مرخصی
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.employees.map((e) => (
-                      <tr key={e.operatorId} className="border-t border-line/40 hover:bg-white/[0.03]">
+                      <tr
+                        key={e.operatorId}
+                        className="border-t border-line/40 hover:bg-panel2/40"
+                      >
                         <td className="p-3 font-bold">{e.name}</td>
-                        <td className="p-3">{e.orders.toLocaleString("fa-IR")}</td>
-                        <td className="p-3 text-success">{e.completed.toLocaleString("fa-IR")}</td>
-                        <td className="p-3 font-bold text-success">{e.earned ? money(e.earned) : "—"}</td>
-                        <td className={`p-3 ${(e.leaveDays ?? 0) > 0 ? "text-warn" : "text-muted"}`}>
+                        <td className="p-3">
+                          {e.orders.toLocaleString("fa-IR")}
+                        </td>
+                        <td className="p-3 text-success">
+                          {e.completed.toLocaleString("fa-IR")}
+                        </td>
+                        <td className="p-3 font-bold text-success">
+                          {e.earned ? money(e.earned) : "—"}
+                        </td>
+                        <td
+                          className={`p-3 ${(e.leaveDays ?? 0) > 0 ? "text-warn" : "text-muted"}`}
+                        >
                           {(e.leaveDays ?? 0).toLocaleString("fa-IR")}
                         </td>
                       </tr>
@@ -178,15 +260,30 @@ function ReportsTab() {
                     <div className="mb-1 flex items-center justify-between text-xs">
                       <span className="font-bold">{s.name}</span>
                       <span className="text-muted">
-                        <b className="text-ink">{s.count.toLocaleString("fa-IR")}</b> کار
-                        {s.completed > 0 && <span className="text-success"> · {s.completed.toLocaleString("fa-IR")} تکمیل</span>}
-                        {s.earned > 0 && <span className="text-success"> · {money(s.earned)}</span>}
+                        <b className="text-ink">
+                          {s.count.toLocaleString("fa-IR")}
+                        </b>{" "}
+                        کار
+                        {s.completed > 0 && (
+                          <span className="text-success">
+                            {" "}
+                            · {s.completed.toLocaleString("fa-IR")} تکمیل
+                          </span>
+                        )}
+                        {s.earned > 0 && (
+                          <span className="text-success">
+                            {" "}
+                            · {money(s.earned)}
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-line/40">
                       <div
                         className={`h-full rounded-full ${i === 0 ? "bg-brand" : "bg-accent/50"}`}
-                        style={{ width: `${Math.max(5, (s.count / maxService) * 100)}%` }}
+                        style={{
+                          width: `${Math.max(5, (s.count / maxService) * 100)}%`,
+                        }}
                       />
                     </div>
                   </div>
@@ -200,10 +297,18 @@ function ReportsTab() {
   );
 }
 
-function MiniStat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function MiniStat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+}) {
   return (
-    <div className="rounded-2xl border border-line p-3 text-center">
-      <div className={`text-sm font-black ${tone}`}>{value}</div>
+    <div className="rounded-xl border border-line p-3 text-center">
+      <div className={`text-sm font-semibold ${tone}`}>{value}</div>
       <div className="mt-0.5 text-[11px] text-muted">{label}</div>
     </div>
   );
@@ -215,15 +320,25 @@ function WorkLogTab() {
   const [rows, setRows] = useState<Order[] | null>(null);
 
   useEffect(() => {
-    api.get<Order[]>("/api/users/institute/worklog").then(setRows).catch(() => setRows([]));
+    api
+      .get<Order[]>("/api/users/institute/worklog")
+      .then(setRows)
+      .catch(() => setRows([]));
   }, []);
 
   if (rows === null) return <Spinner />;
 
-  const perOperator = new Map<number, { name: string; count: number; earned: number }>();
+  const perOperator = new Map<
+    number,
+    { name: string; count: number; earned: number }
+  >();
   for (const o of rows) {
     if (o.operatorId == null) continue;
-    const cur = perOperator.get(o.operatorId) ?? { name: o.operatorName ?? `#${o.operatorId}`, count: 0, earned: 0 };
+    const cur = perOperator.get(o.operatorId) ?? {
+      name: o.operatorName ?? `#${o.operatorId}`,
+      count: 0,
+      earned: 0,
+    };
     cur.count += 1;
     if (o.status === "completed") cur.earned += o.operatorAmount || 0;
     perOperator.set(o.operatorId, cur);
@@ -234,11 +349,20 @@ function WorkLogTab() {
       {perOperator.size > 0 && (
         <div className="flex flex-wrap gap-2">
           {Array.from(perOperator.entries()).map(([id, s]) => (
-            <span key={id} className="flex items-center gap-2 rounded-full border border-line bg-panel2 px-3 py-1.5 text-xs">
+            <span
+              key={id}
+              className="flex items-center gap-2 rounded-full border border-line bg-panel2 px-3 py-1.5 text-xs"
+            >
               <span className="h-2 w-2 rounded-full bg-brand" />
               <b>{s.name}</b>
-              <span className="text-muted">{s.count.toLocaleString("fa-IR")} کار</span>
-              {s.earned > 0 && <span className="font-bold text-success">{money(s.earned)}</span>}
+              <span className="text-muted">
+                {s.count.toLocaleString("fa-IR")} کار
+              </span>
+              {s.earned > 0 && (
+                <span className="font-bold text-success">
+                  {money(s.earned)}
+                </span>
+              )}
             </span>
           ))}
         </div>
@@ -247,8 +371,8 @@ function WorkLogTab() {
       {rows.length === 0 ? (
         <Empty text="هنوز کاری برای موسسه ثبت نشده" />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[720px] text-sm">
+        <div className="overflow-x-auto rounded-xl border border-line">
+          <table className="data-table min-w-[720px]">
             <thead>
               <tr className="bg-panel2/60 text-[11px] text-muted">
                 <th className="p-3 text-right first:rounded-tr-xl">سفارش</th>
@@ -256,30 +380,50 @@ function WorkLogTab() {
                 <th className="p-3 text-right">سهم اپراتور</th>
                 <th className="p-3 text-right">وضعیت</th>
                 <th className="p-3 text-right">شروع کار</th>
-                <th className="p-3 text-right last:rounded-tl-xl">آخرین تغییر</th>
+                <th className="p-3 text-right last:rounded-tl-xl">
+                  آخرین تغییر
+                </th>
               </tr>
             </thead>
             <tbody>
               {rows.map((o) => (
-                <tr key={o.id} className="border-t border-line/40 transition-colors hover:bg-white/[0.03]">
+                <tr
+                  key={o.id}
+                  className="border-t border-line/40 transition-colors hover:bg-panel2/40"
+                >
                   <td className="p-3">
                     <div className="font-bold">
-                      {o.title || o.categoryName} <span className="text-xs text-muted">#{o.id}</span>
+                      {o.title || o.categoryName}{" "}
+                      <span className="text-xs text-muted">#{o.id}</span>
                     </div>
-                    <div className="text-[11px] text-muted">{o.categoryName ?? "سفارشی"}</div>
+                    <div className="text-[11px] text-muted">
+                      {o.categoryName ?? "سفارشی"}
+                    </div>
                   </td>
                   <td className="p-3">
                     <span className="flex items-center gap-1.5">
-                      <span className={`h-2 w-2 rounded-full ${o.operatorOnline ? "bg-success" : "bg-muted/40"}`} />
+                      <span
+                        className={`h-2 w-2 rounded-full ${o.operatorOnline ? "bg-success" : "bg-muted/40"}`}
+                      />
                       {o.operatorName ?? "—"}
                     </span>
                   </td>
                   <td className="p-3">
-                    {o.operatorAmount ? <b className="text-success">{money(o.operatorAmount)}</b> : <span className="text-xs text-muted">—</span>}
+                    {o.operatorAmount ? (
+                      <b className="text-success">{money(o.operatorAmount)}</b>
+                    ) : (
+                      <span className="text-xs text-muted">—</span>
+                    )}
                   </td>
-                  <td className="p-3"><StatusBadge status={o.status} /></td>
-                  <td className="p-3 text-xs text-muted">{faDate(o.createdAt)}</td>
-                  <td className="p-3 text-xs text-muted">{faDate(o.updatedAt ?? o.createdAt)}</td>
+                  <td className="p-3">
+                    <StatusBadge status={o.status} />
+                  </td>
+                  <td className="p-3 text-xs text-muted">
+                    {faDate(o.createdAt)}
+                  </td>
+                  <td className="p-3 text-xs text-muted">
+                    {faDate(o.updatedAt ?? o.createdAt)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -317,16 +461,38 @@ function ContractCard({ c }: { c: ContractData }) {
           : `حقوق ثابت ${c.fixedSalary ? money(c.fixedSalary) + " تومان/ماه" : "—"}`,
     },
     { label: "ساعت کاری", value: c.workingHours || "—" },
-    { label: "مدت قرارداد", value: c.durationMonths ? `${c.durationMonths.toLocaleString("fa-IR")} ماه` : "نامعین" },
-    { label: "دوره آزمایشی", value: c.trialDays != null ? `${c.trialDays.toLocaleString("fa-IR")} روز` : "—" },
-    { label: "مرخصی ماهانه", value: c.monthlyLeaveDays != null ? `${c.monthlyLeaveDays.toLocaleString("fa-IR")} روز` : "طبق قانون کار" },
+    {
+      label: "مدت قرارداد",
+      value: c.durationMonths
+        ? `${c.durationMonths.toLocaleString("fa-IR")} ماه`
+        : "نامعین",
+    },
+    {
+      label: "دوره آزمایشی",
+      value:
+        c.trialDays != null
+          ? `${c.trialDays.toLocaleString("fa-IR")} روز`
+          : "—",
+    },
+    {
+      label: "مرخصی ماهانه",
+      value:
+        c.monthlyLeaveDays != null
+          ? `${c.monthlyLeaveDays.toLocaleString("fa-IR")} روز`
+          : "طبق قانون کار",
+    },
     { label: "مزایا", value: c.benefits || "—" },
   ];
-  const statusFa: Record<string, string> = { active: "فعال", pending: "در انتظار", rejected: "ردشده", terminated: "فسخ‌شده" };
+  const statusFa: Record<string, string> = {
+    active: "فعال",
+    pending: "در انتظار",
+    rejected: "ردشده",
+    terminated: "فسخ‌شده",
+  };
   return (
-    <div className="rounded-2xl border border-brand/25 bg-accent/5 p-4">
+    <div className="rounded-xl border border-brand/25 bg-accent/5 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h4 className="flex items-center gap-1.5 text-xs font-black text-accent">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold text-accent">
           <Icon name="badge" size={14} />
           شرایط قرارداد {statusFa[c.status] ? `(${statusFa[c.status]})` : ""}
         </h4>
@@ -334,23 +500,38 @@ function ContractCard({ c }: { c: ContractData }) {
       </div>
       <div className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
         {rows.map((r) => (
-          <div key={r.label} className="flex justify-between gap-2 border-b border-line/40 py-1">
+          <div
+            key={r.label}
+            className="flex justify-between gap-2 border-b border-line/40 py-1"
+          >
             <span className="shrink-0 text-muted">{r.label}</span>
             <span className="text-left font-bold">{r.value}</span>
           </div>
         ))}
       </div>
       <details className="mt-2 text-xs">
-        <summary className="cursor-pointer text-muted hover:text-ink">مواد قانونی قرارداد</summary>
-        <p className="mt-2 whitespace-pre-wrap rounded-xl bg-panel2 p-3 leading-6 text-muted">{c.legalTerms}</p>
+        <summary className="cursor-pointer text-muted hover:text-ink">
+          مواد قانونی قرارداد
+        </summary>
+        <p className="mt-2 whitespace-pre-wrap rounded-xl bg-panel2 p-3 leading-6 text-muted">
+          {c.legalTerms}
+        </p>
       </details>
     </div>
   );
 }
 
-function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }) {
+function MembersTab({
+  team,
+  onReload,
+}: {
+  team: Member[];
+  onReload: () => void;
+}) {
   const [openId, setOpenId] = useState<number | null>(null);
-  const [contracts, setContracts] = useState<Record<number, ContractData | null>>({});
+  const [contracts, setContracts] = useState<
+    Record<number, ContractData | null>
+  >({});
   const [error, setError] = useState("");
 
   const toggle = async (id: number) => {
@@ -361,7 +542,9 @@ function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }
     setOpenId(id);
     if (!(id in contracts)) {
       try {
-        const c = await api.get<ContractData | null>(`/api/users/team/${id}/contract`);
+        const c = await api.get<ContractData | null>(
+          `/api/users/team/${id}/contract`,
+        );
         setContracts((prev) => ({ ...prev, [id]: c }));
       } catch {
         setContracts((prev) => ({ ...prev, [id]: null }));
@@ -386,23 +569,33 @@ function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }
         <Empty text="هنوز عضوی ندارید — از تب «دعوت و قرارداد» اپراتور دعوت کنید" />
       ) : (
         team.map((m) => (
-          <div key={m.id} className="rounded-2xl border border-line">
+          <div key={m.id} className="rounded-xl border border-line">
             <div className="flex items-center justify-between gap-3 p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black ${
-                    m.role === "institute_manager" ? "bg-accent/10 text-accent" : "bg-panel2 text-muted"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                    m.role === "institute_manager"
+                      ? "bg-accent/10 text-accent"
+                      : "bg-panel2 text-muted"
                   }`}
                 >
                   {(m.fullName || "؟").trim().charAt(0)}
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-bold">
-                    {m.fullName} {m.role === "institute_manager" && <span className="badge bg-accent/10 text-accent">مدیر</span>}
+                    {m.fullName}{" "}
+                    {m.role === "institute_manager" && (
+                      <span className="badge bg-accent/10 text-accent">
+                        مدیر
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span dir="ltr">{m.phone}</span>
-                    <span className={`inline-block h-2 w-2 rounded-full ${m.isOnline ? "bg-success" : "bg-muted/40"}`} title={m.isOnline ? "آنلاین" : "آفلاین"} />
+                    <span
+                      className={`inline-block h-2 w-2 rounded-full ${m.isOnline ? "bg-success" : "bg-muted/40"}`}
+                      title={m.isOnline ? "آنلاین" : "آفلاین"}
+                    />
                     <span>{m.isOnline ? "آنلاین" : "آفلاین"}</span>
                   </div>
                 </div>
@@ -425,16 +618,20 @@ function MembersTab({ team, onReload }: { team: Member[]; onReload: () => void }
               </div>
             </div>
             {openId === m.id && (
-              <div className="space-y-4 border-t border-line/50 bg-white/[0.02] p-4">
+              <div className="space-y-4 border-t border-line/50 bg-panel2/40 p-4">
                 {contracts[m.id] === undefined ? (
                   <Spinner />
                 ) : contracts[m.id] ? (
                   <ContractCard c={contracts[m.id]!} />
                 ) : (
-                  <p className="rounded-xl bg-panel2 p-3 text-xs text-muted">قراردادی برای این عضو ثبت نشده است.</p>
+                  <p className="rounded-xl bg-panel2 p-3 text-xs text-muted">
+                    قراردادی برای این عضو ثبت نشده است.
+                  </p>
                 )}
                 <div>
-                  <h4 className="mb-2 text-xs font-bold text-muted">عملکرد و مهارت‌ها</h4>
+                  <h4 className="mb-2 text-xs font-bold text-muted">
+                    عملکرد و مهارت‌ها
+                  </h4>
                   <OperatorStats endpoint={`/api/users/team/${m.id}/stats`} />
                 </div>
               </div>
@@ -466,7 +663,10 @@ function InviteTab({ onReload }: { onReload: () => void }) {
   const [showPreview, setShowPreview] = useState(false);
 
   const loadPending = useCallback(() => {
-    api.get<PendingInvite[]>("/api/users/team/pending-invites").then(setPending).catch(() => setPending([]));
+    api
+      .get<PendingInvite[]>("/api/users/team/pending-invites")
+      .then(setPending)
+      .catch(() => setPending([]));
   }, []);
   useEffect(() => {
     loadPending();
@@ -475,20 +675,29 @@ function InviteTab({ onReload }: { onReload: () => void }) {
   const send = async () => {
     setError("");
     setOk("");
-    if (!/^\d{11}$/.test(phone.trim())) return setError("شماره موبایل ۱۱ رقمی را وارد کنید");
+    if (!/^\d{11}$/.test(phone.trim()))
+      return setError("شماره موبایل ۱۱ رقمی را وارد کنید");
     setSending(true);
     try {
       const r = await api.post<{ message: string }>("/api/users/team/invite", {
         phone: phone.trim(),
         payType,
-        commissionPercent: payType === "commission" ? parseInt(commissionPercent, 10) || 0 : null,
-        fixedSalary: payType === "salary" ? parseInt(fixedSalary.replace(/\D/g, ""), 10) || 0 : null,
+        commissionPercent:
+          payType === "commission"
+            ? parseInt(commissionPercent, 10) || 0
+            : null,
+        fixedSalary:
+          payType === "salary"
+            ? parseInt(fixedSalary.replace(/\D/g, ""), 10) || 0
+            : null,
         benefits,
         workingHours,
         legalTerms,
         durationMonths: durationMonths ? parseInt(durationMonths, 10) : null,
         trialDays: trialDays ? parseInt(trialDays, 10) : null,
-        monthlyLeaveDays: monthlyLeaveDays ? parseInt(monthlyLeaveDays, 10) : null,
+        monthlyLeaveDays: monthlyLeaveDays
+          ? parseInt(monthlyLeaveDays, 10)
+          : null,
       });
       setOk(r.message);
       setPhone("");
@@ -529,7 +738,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
   return (
     <div className="space-y-5">
       {/* فرم دعوت + قرارداد */}
-      <div className="space-y-4 rounded-2xl border border-line p-5">
+      <div className="space-y-4 rounded-xl border border-line p-5">
         <h3 className="flex items-center gap-2 text-sm font-bold">
           <Icon name="plus" size={15} className="text-accent" />
           دعوت اپراتور و تنظیم قرارداد
@@ -537,25 +746,31 @@ function InviteTab({ onReload }: { onReload: () => void }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label">شماره موبایل اپراتور *</label>
-            <input
-              className="input"
-              dir="ltr"
-              inputMode="numeric"
-              placeholder="09xxxxxxxxx"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-            />
-            <p className="mt-1 text-[11px] text-muted">اگر ثبت‌نام نکرده باشد، کد دعوت صادر می‌شود.</p>
+            <label className="field">
+              <span className="label">شماره موبایل اپراتور *</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="numeric"
+                placeholder="09xxxxxxxxx"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+              />
+            </label>
+            <p className="mt-1 text-[11px] text-muted">
+              اگر ثبت‌نام نکرده باشد، کد دعوت صادر می‌شود.
+            </p>
           </div>
           <div>
-            <label className="label">ساعت کاری موسسه *</label>
-            <input
-              className="input"
-              placeholder="مثلاً: شنبه تا چهارشنبه ۹ تا ۱۸"
-              value={workingHours}
-              onChange={(e) => setWorkingHours(e.target.value)}
-            />
+            <label className="field">
+              <span className="label">ساعت کاری موسسه *</span>
+              <input
+                className="input"
+                placeholder="مثلاً: شنبه تا چهارشنبه ۹ تا ۱۸"
+                value={workingHours}
+                onChange={(e) => setWorkingHours(e.target.value)}
+              />
+            </label>
           </div>
         </div>
 
@@ -565,7 +780,9 @@ function InviteTab({ onReload }: { onReload: () => void }) {
             <button
               onClick={() => setPayType("commission")}
               className={`flex-1 cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                payType === "commission" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"
+                payType === "commission"
+                  ? "border-brand bg-accent/10 text-accent"
+                  : "border-line text-muted"
               }`}
             >
               درصدی از هر کار (کارمزد)
@@ -573,7 +790,9 @@ function InviteTab({ onReload }: { onReload: () => void }) {
             <button
               onClick={() => setPayType("salary")}
               className={`flex-1 cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                payType === "salary" ? "border-brand bg-accent/10 text-accent" : "border-line text-muted"
+                payType === "salary"
+                  ? "border-brand bg-accent/10 text-accent"
+                  : "border-line text-muted"
               }`}
             >
               حقوق ثابت ماهانه
@@ -586,6 +805,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
             <label className="label">درصد کارمزد اپراتور از هر کار *</label>
             <div className="flex items-center gap-3">
               <input
+                aria-label="درصد کارمزد"
                 type="range"
                 min={0}
                 max={100}
@@ -593,79 +813,105 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 onChange={(e) => setCommissionPercent(e.target.value)}
                 className="h-2 flex-1 cursor-pointer"
               />
-              <span className="w-14 rounded-lg bg-accent/10 py-1 text-center text-sm font-black text-accent">
+              <span className="w-14 rounded-lg bg-accent/10 py-1 text-center text-sm font-semibold text-accent">
                 {commissionPercent}٪
               </span>
             </div>
           </div>
         ) : (
           <div className="sm:w-1/2">
-            <label className="label">حقوق ثابت ماهانه (تومان) *</label>
-            <input
-              className="input"
-              dir="ltr"
-              inputMode="numeric"
-              placeholder="12000000"
-              value={fixedSalary}
-              onChange={(e) => setFixedSalary(e.target.value.replace(/\D/g, ""))}
-            />
-            {fixedSalary && <p className="mt-1 text-[11px] text-muted">{money(parseInt(fixedSalary, 10) || 0)}</p>}
+            <label className="field">
+              <span className="label">حقوق ثابت ماهانه (تومان) *</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="numeric"
+                placeholder="12000000"
+                value={fixedSalary}
+                onChange={(e) =>
+                  setFixedSalary(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </label>
+            {fixedSalary && (
+              <p className="mt-1 text-[11px] text-muted">
+                {money(parseInt(fixedSalary, 10) || 0)}
+              </p>
+            )}
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label className="label">مدت قرارداد (ماه)</label>
-            <input
-              className="input"
-              dir="ltr"
-              inputMode="numeric"
-              value={durationMonths}
-              onChange={(e) => setDurationMonths(e.target.value.replace(/\D/g, ""))}
-            />
+            <label className="field">
+              <span className="label">مدت قرارداد (ماه)</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="numeric"
+                value={durationMonths}
+                onChange={(e) =>
+                  setDurationMonths(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </label>
           </div>
           <div>
-            <label className="label">دوره آزمایشی (روز)</label>
-            <input
-              className="input"
-              dir="ltr"
-              inputMode="numeric"
-              value={trialDays}
-              onChange={(e) => setTrialDays(e.target.value.replace(/\D/g, ""))}
-            />
-            <p className="mt-1 text-[10px] text-muted">حداکثر ۹۰ روز طبق قانون کار</p>
+            <label className="field">
+              <span className="label">دوره آزمایشی (روز)</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="numeric"
+                value={trialDays}
+                onChange={(e) =>
+                  setTrialDays(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </label>
+            <p className="mt-1 text-[10px] text-muted">
+              حداکثر ۹۰ روز طبق قانون کار
+            </p>
           </div>
           <div>
-            <label className="label">مرخصی ماهانه (روز)</label>
-            <input
-              className="input"
-              dir="ltr"
-              inputMode="numeric"
-              placeholder="طبق قانون"
-              value={monthlyLeaveDays}
-              onChange={(e) => setMonthlyLeaveDays(e.target.value.replace(/\D/g, ""))}
-            />
+            <label className="field">
+              <span className="label">مرخصی ماهانه (روز)</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="numeric"
+                placeholder="طبق قانون"
+                value={monthlyLeaveDays}
+                onChange={(e) =>
+                  setMonthlyLeaveDays(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </label>
           </div>
         </div>
 
         <div>
-          <label className="label">مزایا (بیمه، ایاب‌وذهاب، پاداش و...)</label>
-          <textarea
-            className="input min-h-[70px]"
-            placeholder="مثلاً: بیمه تامین اجتماعی، پاداش عملکرد فصلی، ایاب و ذهاب"
-            value={benefits}
-            onChange={(e) => setBenefits(e.target.value)}
-          />
+          <label className="field">
+            <span className="label">مزایا (بیمه، ایاب‌وذهاب، پاداش و...)</span>
+            <textarea
+              className="input min-h-[70px]"
+              placeholder="مثلاً: بیمه تامین اجتماعی، پاداش عملکرد فصلی، ایاب و ذهاب"
+              value={benefits}
+              onChange={(e) => setBenefits(e.target.value)}
+            />
+          </label>
         </div>
 
         <div>
-          <label className="label">مواد قانونی قرارداد (طبق قانون کار)</label>
-          <textarea
-            className="input min-h-[90px] text-xs leading-6"
-            value={legalTerms}
-            onChange={(e) => setLegalTerms(e.target.value)}
-            placeholder="خالی بگذارید تا متن پیش‌فرض قانون کار جمهوری اسلامی ایران درج شود"
-          />
+          <label className="field">
+            <span className="label">مواد قانونی قرارداد (طبق قانون کار)</span>
+            <textarea
+              className="input min-h-[90px] text-xs leading-6"
+              value={legalTerms}
+              onChange={(e) => setLegalTerms(e.target.value)}
+              placeholder="خالی بگذارید تا متن پیش‌فرض قانون کار جمهوری اسلامی ایران درج شود"
+            />
+          </label>
         </div>
 
         {error && <Alert>{error}</Alert>}
@@ -676,16 +922,24 @@ function InviteTab({ onReload }: { onReload: () => void }) {
           className="cursor-pointer text-xs font-bold text-accent hover:underline focus:outline-none"
           onClick={() => setShowPreview(!showPreview)}
         >
-          {showPreview ? "بستن پیش‌نمایش قرارداد ▲" : "پیش‌نمایش قرارداد قبل از ارسال ▼"}
+          {showPreview
+            ? "بستن پیش‌نمایش قرارداد ▲"
+            : "پیش‌نمایش قرارداد قبل از ارسال ▼"}
         </button>
         {showPreview && (
-          <div className="rounded-2xl border border-dashed border-brand/40 p-4">
-            <p className="mb-3 text-center text-[11px] text-muted">پیش‌نمایش قراردادی که اپراتور می‌بیند</p>
+          <div className="rounded-xl border border-dashed border-brand/40 p-4">
+            <p className="mb-3 text-center text-[11px] text-muted">
+              پیش‌نمایش قراردادی که اپراتور می‌بیند
+            </p>
             <ContractCard c={preview} />
           </div>
         )}
 
-        <button className="btn-primary w-full" disabled={sending || phone.length < 11} onClick={send}>
+        <button
+          className="btn-primary w-full"
+          disabled={sending || phone.length < 11}
+          onClick={send}
+        >
           <Icon name="send" size={16} />
           {sending ? "در حال ارسال..." : "ارسال درخواست همکاری"}
         </button>
@@ -704,17 +958,30 @@ function InviteTab({ onReload }: { onReload: () => void }) {
         ) : (
           <div className="space-y-2">
             {pending.map((p) => (
-              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warn/30 bg-warn/5 p-3 text-xs">
+              <div
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/30 bg-warn/5 p-3 text-xs"
+              >
                 <div>
-                  <span className="font-bold" dir="ltr">{p.phone}</span>
+                  <span className="font-bold" dir="ltr">
+                    {p.phone}
+                  </span>
                   <span className="mr-2 text-muted">
                     {p.payType === "commission"
                       ? `کارمزد ${p.commissionPercent ?? "—"}٪`
                       : `حقوق ثابت ${p.fixedSalary ? money(p.fixedSalary) : "—"}`}
                   </span>
-                  {p.workingHours && <span className="mr-2 text-muted">· {p.workingHours}</span>}
-                  {p.durationMonths && <span className="mr-2 text-muted">· {p.durationMonths.toLocaleString("fa-IR")} ماه</span>}
-                  <span className="mr-2 text-muted">· {faDate(p.createdAt)}</span>
+                  {p.workingHours && (
+                    <span className="mr-2 text-muted">· {p.workingHours}</span>
+                  )}
+                  {p.durationMonths && (
+                    <span className="mr-2 text-muted">
+                      · {p.durationMonths.toLocaleString("fa-IR")} ماه
+                    </span>
+                  )}
+                  <span className="mr-2 text-muted">
+                    · {faDate(p.createdAt)}
+                  </span>
                 </div>
                 <button
                   className="cursor-pointer rounded-lg border border-danger/30 px-2 py-1 text-xs text-danger transition-colors hover:bg-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
@@ -733,7 +1000,15 @@ function InviteTab({ onReload }: { onReload: () => void }) {
 
 /* ---------- تب تقویم مدیریتی ---------- */
 
-const WEEK_DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
+const WEEK_DAYS = [
+  "شنبه",
+  "یکشنبه",
+  "دوشنبه",
+  "سه‌شنبه",
+  "چهارشنبه",
+  "پنجشنبه",
+  "جمعه",
+];
 
 interface DayCell {
   operatorId: number;
@@ -766,30 +1041,53 @@ function DayPopup({
   const [to, setTo] = useState(current?.leaveTo ?? "12");
 
   const OPTIONS = [
-    { key: "present", label: "حاضر در موسسه", icon: "check", cls: "border-success/40 bg-success/10 text-success" },
-    { key: "leave", label: "مرخصی تمام‌روز", icon: "clock", cls: "border-warn/40 bg-warn/10 text-warn" },
-    { key: "leave_hourly", label: "مرخصی ساعتی", icon: "clock", cls: "border-warn/40 bg-warn/5 text-warn" },
-    { key: "off", label: "تعطیل موسسه", icon: "x", cls: "border-line bg-panel2 text-muted" },
+    {
+      key: "present",
+      label: "حاضر در موسسه",
+      icon: "check",
+      cls: "border-success/40 bg-success/10 text-success",
+    },
+    {
+      key: "leave",
+      label: "مرخصی تمام‌روز",
+      icon: "clock",
+      cls: "border-warn/40 bg-warn/10 text-warn",
+    },
+    {
+      key: "leave_hourly",
+      label: "مرخصی ساعتی",
+      icon: "clock",
+      cls: "border-warn/40 bg-warn/5 text-warn",
+    },
+    {
+      key: "off",
+      label: "تعطیل موسسه",
+      icon: "x",
+      cls: "border-line bg-panel2 text-muted",
+    },
   ];
   const isHourly = mode === "leave_hourly";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="card w-full max-w-sm space-y-4 p-5" onClick={(e) => e.stopPropagation()}>
+    <Dialog open onClose={onClose} title="ثبت وضعیت حضور" className="max-w-sm">
+      <div className="dialog-body space-y-4">
         <div>
-          <h3 className="text-sm font-black">{memberName}</h3>
+          <h3 className="text-sm font-semibold">{memberName}</h3>
           <p className="text-xs text-muted">{faDate(day + "T00:00:00Z")}</p>
         </div>
 
         <div className="grid gap-2">
           {OPTIONS.map((o) => {
-            const selected = mode === o.key || (o.key === "leave" && mode === "leave");
+            const selected =
+              mode === o.key || (o.key === "leave" && mode === "leave");
             return (
               <button
                 key={o.key}
                 onClick={() => setMode(o.key)}
                 className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  selected ? o.cls + " ring-2 ring-brand/40" : "border-line text-muted"
+                  selected
+                    ? o.cls + " ring-2 ring-brand/40"
+                    : "border-line text-muted"
                 }`}
               >
                 <Icon name={o.icon} size={15} />
@@ -802,29 +1100,38 @@ function DayPopup({
         {isHourly && (
           <div className="grid grid-cols-2 gap-3 rounded-xl border border-warn/30 bg-warn/5 p-3">
             <div>
-              <label className="label">از ساعت</label>
-              <input
-                className="input text-center"
-                dir="ltr"
-                inputMode="numeric"
-                maxLength={2}
-                value={from}
-                onChange={(e) => setFrom(e.target.value.replace(/\D/g, "").slice(0, 2))}
-              />
+              <label className="field">
+                <span className="label">از ساعت</span>
+                <input
+                  className="input text-center"
+                  dir="ltr"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={from}
+                  onChange={(e) =>
+                    setFrom(e.target.value.replace(/\D/g, "").slice(0, 2))
+                  }
+                />
+              </label>
             </div>
             <div>
-              <label className="label">تا ساعت</label>
-              <input
-                className="input text-center"
-                dir="ltr"
-                inputMode="numeric"
-                maxLength={2}
-                value={to}
-                onChange={(e) => setTo(e.target.value.replace(/\D/g, "").slice(0, 2))}
-              />
+              <label className="field">
+                <span className="label">تا ساعت</span>
+                <input
+                  className="input text-center"
+                  dir="ltr"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={to}
+                  onChange={(e) =>
+                    setTo(e.target.value.replace(/\D/g, "").slice(0, 2))
+                  }
+                />
+              </label>
             </div>
             <p className="col-span-2 text-[11px] text-muted">
-              مرخصی ساعتی: اپراتور فقط در این بازه غایب است و بقیه روز در موسسه کار می‌کند.
+              مرخصی ساعتی: اپراتور فقط در این بازه غایب است و بقیه روز در موسسه
+              کار می‌کند.
             </p>
           </div>
         )}
@@ -833,7 +1140,8 @@ function DayPopup({
           <button
             className="btn-primary flex-1"
             onClick={() => {
-              if (isHourly) onSave("leave", from.padStart(2, "0"), to.padStart(2, "0"));
+              if (isHourly)
+                onSave("leave", from.padStart(2, "0"), to.padStart(2, "0"));
               else if (mode === "leave") onSave("leave");
               else onSave(mode);
             }}
@@ -846,7 +1154,7 @@ function DayPopup({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -860,7 +1168,9 @@ function CalendarTab({ team }: { team: Member[] }) {
     return s;
   });
   const [cells, setCells] = useState<Map<string, DayCell>>(new Map());
-  const [popup, setPopup] = useState<{ member: Member; day: string } | null>(null);
+  const [popup, setPopup] = useState<{ member: Member; day: string } | null>(
+    null,
+  );
   const [error, setError] = useState("");
 
   const days = useMemo(() => {
@@ -874,7 +1184,7 @@ function CalendarTab({ team }: { team: Member[] }) {
   const load = useCallback(async () => {
     try {
       const rows = await api.get<DayCell[]>(
-        `/api/users/institute/attendance?date_from=${isoDay(days[0])}&date_to=${isoDay(days[6])}`
+        `/api/users/institute/attendance?date_from=${isoDay(days[0])}&date_to=${isoDay(days[6])}`,
       );
       const m = new Map<string, DayCell>();
       for (const r of rows) m.set(`${r.operatorId}:${r.day}`, r);
@@ -889,10 +1199,24 @@ function CalendarTab({ team }: { team: Member[] }) {
     load();
   }, [load]);
 
-  const save = async (member: Member, day: string, status: string, leaveFrom?: string, leaveTo?: string) => {
+  const save = async (
+    member: Member,
+    day: string,
+    status: string,
+    leaveFrom?: string,
+    leaveTo?: string,
+  ) => {
     setPopup(null);
     const key = `${member.id}:${day}`;
-    setCells((prev) => new Map(prev).set(key, { operatorId: member.id, day, status, leaveFrom, leaveTo }));
+    setCells((prev) =>
+      new Map(prev).set(key, {
+        operatorId: member.id,
+        day,
+        status,
+        leaveFrom,
+        leaveTo,
+      }),
+    );
     try {
       await api.post("/api/users/institute/attendance", {
         operatorId: member.id,
@@ -921,12 +1245,14 @@ function CalendarTab({ team }: { team: Member[] }) {
     return "مرخصی";
   };
   const cellCls = (st: DayCell | undefined): string => {
-    if (!st || st.status === "present") return "border-success/40 bg-success/10 text-success";
+    if (!st || st.status === "present")
+      return "border-success/40 bg-success/10 text-success";
     if (st.status === "off") return "border-line bg-panel2 text-muted";
     return "border-warn/40 bg-warn/10 text-warn";
   };
 
-  if (team.length === 0) return <Empty text="ابتدا از تب «دعوت و قرارداد» اپراتور اضافه کنید" />;
+  if (team.length === 0)
+    return <Empty text="ابتدا از تب «دعوت و قرارداد» اپراتور اضافه کنید" />;
 
   return (
     <div className="space-y-3">
@@ -934,35 +1260,53 @@ function CalendarTab({ team }: { team: Member[] }) {
 
       {/* ناوبری هفته */}
       <div className="flex items-center justify-between">
-        <button className="btn-ghost cursor-pointer !py-1.5 text-xs" onClick={() => shiftWeek(-1)}>
+        <button
+          className="btn-ghost cursor-pointer !py-1.5 text-xs"
+          onClick={() => shiftWeek(-1)}
+        >
           ← هفته قبل
         </button>
         <span className="text-xs font-bold text-muted">
           {faDate(days[0].toISOString())} تا {faDate(days[6].toISOString())}
         </span>
-        <button className="btn-ghost cursor-pointer !py-1.5 text-xs" onClick={() => shiftWeek(1)}>
+        <button
+          className="btn-ghost cursor-pointer !py-1.5 text-xs"
+          onClick={() => shiftWeek(1)}
+        >
           هفته بعد →
         </button>
       </div>
 
       {/* راهنما */}
       <div className="flex flex-wrap gap-3 text-[11px] text-muted">
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-success" /> حاضر</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-warn" /> مرخصی (تمام‌روز یا ساعتی)</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-muted/40" /> تعطیل موسسه</span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded bg-success" /> حاضر
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded bg-warn" /> مرخصی (تمام‌روز یا
+          ساعتی)
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded bg-muted/40" /> تعطیل موسسه
+        </span>
         <span>— با کلیک روی هر خانه، منوی انتخاب باز می‌شود</span>
       </div>
 
       {/* جدول هفتگی */}
-      <div className="overflow-x-auto rounded-2xl border border-line">
-        <table className="w-full min-w-[680px] text-xs">
+      <div className="overflow-x-auto rounded-xl border border-line">
+        <table className="data-table min-w-[680px] text-xs">
           <thead>
             <tr className="bg-panel2/60 text-[11px] text-muted">
               <th className="p-2.5 text-right first:rounded-tr-xl">اپراتور</th>
               {days.map((d, i) => (
-                <th key={i} className={`p-2.5 text-center ${isoDay(d) === todayIso ? "text-accent" : ""}`}>
+                <th
+                  key={i}
+                  className={`p-2.5 text-center ${isoDay(d) === todayIso ? "text-accent" : ""}`}
+                >
                   {WEEK_DAYS[i]}
-                  <div className="text-[9px] opacity-70">{faDate(d.toISOString()).split("،")[0]}</div>
+                  <div className="text-[9px] opacity-70">
+                    {faDate(d.toISOString()).split("،")[0]}
+                  </div>
                 </th>
               ))}
               <th className="p-2.5 text-center last:rounded-tl-xl" />
@@ -973,7 +1317,9 @@ function CalendarTab({ team }: { team: Member[] }) {
               <tr key={m.id} className="border-t border-line/40">
                 <td className="p-2.5 font-bold">
                   <span className="flex items-center gap-1.5">
-                    <span className={`h-2 w-2 rounded-full ${m.isOnline ? "bg-success" : "bg-muted/40"}`} />
+                    <span
+                      className={`h-2 w-2 rounded-full ${m.isOnline ? "bg-success" : "bg-muted/40"}`}
+                    />
                     {m.fullName}
                   </span>
                 </td>
@@ -1000,7 +1346,8 @@ function CalendarTab({ team }: { team: Member[] }) {
       </div>
 
       <p className="rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
-        «مرخصی» یعنی اپراتور آن روز در موسسه نیست و آزاد است کار شخصی بگیرد؛ با «مرخصی ساعتی» فقط در بازه انتخابی غایب است.
+        «مرخصی» یعنی اپراتور آن روز در موسسه نیست و آزاد است کار شخصی بگیرد؛ با
+        «مرخصی ساعتی» فقط در بازه انتخابی غایب است.
       </p>
 
       {/* پاپ‌آپ انتخاب وضعیت */}
@@ -1010,7 +1357,9 @@ function CalendarTab({ team }: { team: Member[] }) {
           day={popup.day}
           current={cells.get(`${popup.member.id}:${popup.day}`)}
           onClose={() => setPopup(null)}
-          onSave={(status, leaveFrom, leaveTo) => save(popup.member, popup.day, status, leaveFrom, leaveTo)}
+          onSave={(status, leaveFrom, leaveTo) =>
+            save(popup.member, popup.day, status, leaveFrom, leaveTo)
+          }
         />
       )}
     </div>
@@ -1023,7 +1372,14 @@ export default function InstituteManagePage() {
   const [team, setTeam] = useState<Member[] | null>(null);
   const [tab, setTab] = useState<TabKey>("reports");
 
-  const load = useCallback(() => api.get<Member[]>("/api/users/team").then(setTeam).catch(() => setTeam([])), []);
+  const load = useCallback(
+    () =>
+      api
+        .get<Member[]>("/api/users/team")
+        .then(setTeam)
+        .catch(() => setTeam([])),
+    [],
+  );
   useEffect(() => {
     load();
   }, [load]);
@@ -1033,7 +1389,11 @@ export default function InstituteManagePage() {
   const TABS: { key: TabKey; label: string; icon: string }[] = [
     { key: "reports", label: "گزارش‌ها", icon: "dashboard" },
     { key: "worklog", label: "کارکرد جزئی", icon: "clock" },
-    { key: "members", label: `اعضا (${team.length.toLocaleString("fa-IR")})`, icon: "users" },
+    {
+      key: "members",
+      label: `اعضا (${team.length.toLocaleString("fa-IR")})`,
+      icon: "users",
+    },
     { key: "invite", label: "دعوت و قرارداد", icon: "plus" },
     { key: "calendar", label: "تقویم", icon: "chat" },
   ];
@@ -1041,29 +1401,28 @@ export default function InstituteManagePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-black">مدیریت موسسه من</h1>
-        <p className="text-xs text-muted">گزارش‌ها، قرارداد اپراتورها و تقویم حضور</p>
+        <h1 className="page-title ">مدیریت موسسه من</h1>
+        <p className="text-xs text-muted">
+          گزارش‌ها، قرارداد اپراتورها و تقویم حضور
+        </p>
       </div>
 
-      {/* تب‌ها */}
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              tab === t.key
-                ? "border-brand bg-gradient-to-l from-brand to-brand/70 text-white shadow-sm shadow-brand/30"
-                : "border-line text-muted hover:border-brand/40 hover:text-ink"
-            }`}
-          >
-            <Icon name={t.icon} size={14} />
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <FilterTabs
+        value={tab}
+        onChange={setTab}
+        label="مدیریت مؤسسه"
+        items={TABS.map((item) => ({
+          value: item.key,
+          label: (
+            <>
+              <Icon name={item.icon} size={15} />
+              {item.label}
+            </>
+          ),
+        }))}
+      />
 
-      <div className="card p-5">
+      <div className="space-y-5">
         {tab === "reports" && <ReportsTab />}
         {tab === "worklog" && <WorkLogTab />}
         {tab === "members" && <MembersTab team={team} onReload={load} />}
