@@ -70,6 +70,7 @@
 ### جزئیات بک‌اند
 
 - **احراز هویت**: ورود با شماره موبایل + کد OTP (در حالت DEBUG کد ثابت `12345`) → توکن JWT با `sub/role/status`؛ هدر `Authorization: Bearer`
+- **پیامک**: سه ارائه‌دهنده پشتیبانی می‌شود — `mock` (پیش‌فرض، فقط لاگ)، `kavenegar` و **ملی پیامک** (وب‌سرویس REST روی `rest.payamak-panel.com`). ملی پیامک **غیرفعال** است و فقط از پنل مدیریت (تنظیمات) فعال می‌شود؛ مقادیر دیتابیس بر env اولویت دارند.
 - **نقش‌ها**: `customer`, `operator`, `institute_manager`, `support`, `admin` + مجوزهای تفکیکی پشتیبان (`permissions`)
 - **مهاجرت دیتابیس**: ماژول سبک `app/core/migrations.py` (idempotent، سازگار با SQLite و PostgreSQL) + `create_all` هنگام استارتاپ
 - **چت**: پیام‌ها فقط اضافه می‌شوند (غیرقابل حذف/ویرایش) و برای ادمین/پشتیبان read-only قابل مشاهده‌اند
@@ -96,11 +97,12 @@
 | `order:new` | operators, staff | درخواست کار جدید |
 | `order:status` / `order:paid` / `order:accepted` | order room, staff | تغییر وضعیت سفارش + سوییچ خودکار به چت |
 | `message:new` | order room, staff | پیام جدید چت سفارش |
+| `message:review` | order room, staff | نتیجه ریویو مدرک ضمیمه‌شده (بانک مدارک) توسط اپراتور |
 | `support:new-message` | staff / کاربر | پیام جدید پشتیبانی |
 | `wallet:charge-approved/rejected`, `settlement:paid/rejected` | user room | وضعیت کیف پول |
 | `user:presence` | همه | آنلاین/آفلاین شدن |
 | `institute:invited/invite-accepted/invite-rejected` | user / staff | دعوت به موسسه |
-| `wallet:charge-new`, `settlement:new`, `receipt:new`, `ticket:new`, `complaint:new`, `verdict:needs-execution` | staff | رخدادهای نیازمند بررسی تیم |
+| `wallet:charge-new`, `settlement:new`, `ticket:new`, `complaint:new`, `verdict:needs-execution` | staff | رخدادهای نیازمند بررسی تیم |
 
 **جریان به‌روزرسانی صفحات:**
 

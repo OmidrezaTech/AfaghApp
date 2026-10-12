@@ -30,6 +30,15 @@ class Cache:
                 pass
         self._mem[key] = (time.time() + ttl, value)
 
+    async def delete(self, key: str) -> None:
+        if self._redis is not None:
+            try:
+                await self._redis.delete(key)
+                return
+            except Exception:  # noqa
+                pass
+        self._mem.pop(key, None)
+
     async def get(self, key: str) -> str | None:
         if self._redis is not None:
             try:

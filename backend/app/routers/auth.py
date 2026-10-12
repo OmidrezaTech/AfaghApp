@@ -66,10 +66,12 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
 
     ok, code = await send_otp_sms(db, phone)
     if not ok:
-        raise HTTPException(status_code=500, detail="ارسال پیامک ناموفق بود")
+        # پیام واقعی سرویس (مثلاً موجودی ناکافی یا رمز اشتباه) به کاربر نشان داده می‌شود
+        raise HTTPException(status_code=502, detail=f"ارسال پیامک ناموفق بود: {code}")
 
     resp = {"ok": True}
-    if settings.DEBUG or settings.SMS_PROVIDER == "mock":
+    # کد فقط در حالت DEBUG برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
+    if settings.DEBUG:
         resp["devCode"] = code
     return resp
 

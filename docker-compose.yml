@@ -38,15 +38,15 @@ services:
       SMS_API_KEY: ""
       SMS_SENDER: ""
       KAVENEGAR_API_KEY: ""
-      ADMIN_CARD_NUMBER: "6037-9911-XXXX-XXXX"
-      ADMIN_CARD_HOLDER: "آفاق‌اپ"
-      ADMIN_SHEBA: "IR000000000000000000000000"
+      # ملی پیامک — غیرفعال؛ از پنل مدیریت (تنظیمات ← سرویس پیامک) فعال می‌شود
+      MELIPAYAMAK_ENABLED: "false"
+      MELIPAYAMAK_USER: ""
+      MELIPAYAMAK_PASSWORD: ""
+      MELIPAYAMAK_SENDER: ""
       COMMISSION_PERCENT: "15"
       CURRENCY_UNIT: "تومان"
       DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
       DEFAULT_COMMISSION_PERCENT: "15"
-      DEFAULT_ADMIN_CARD_NUMBER: "6037-9911-XXXX-XXXX"
-      DEFAULT_ADMIN_SHEBA: "IR000000000000000000000000"
       UPLOAD_DIR: /app/uploads
       CORS_ORIGINS: http://localhost:3000
     restart: unless-stopped
