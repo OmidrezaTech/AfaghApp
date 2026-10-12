@@ -186,10 +186,14 @@ const post = {
   body: "## شروع یک سفارش\nخدمت موردنظر را انتخاب کنید و مدارک را در گفتگوی اختصاصی بفرستید.\n## پیگیری نتیجه\nوضعیت سفارش را در فضای کار دنبال کنید.",
 };
 const settings = {
-  admin_card_number: { value: "6037990000000000", label: "شماره کارت" },
-  admin_card_holder: { value: "آفاق", label: "صاحب حساب" },
   operator_commission_percent: { value: "10", label: "کمیسیون اپراتور" },
   institute_commission_percent: { value: "8", label: "کمیسیون مؤسسه" },
+  support_phone: { value: "021-12345678", label: "تلفن پشتیبانی" },
+  app_title: { value: "آفاق‌اپ", label: "عنوان سایت" },
+  melipayamak_enabled: { value: "false", label: "ارسال پیامک ملی فعال است؟" },
+  melipayamak_user: { value: "", label: "نام کاربری ملی پیامک" },
+  melipayamak_password: { value: "", label: "رمز ملی پیامک" },
+  melipayamak_sender: { value: "", label: "شماره فرستنده ملی پیامک" },
 };
 const stats = {
   total: 25,
@@ -313,14 +317,19 @@ function fixture(url, current = user) {
         createdAt: stamp,
       },
     ];
-  if (p === "/api/payments/receipts/pending")
+  if (p === "/api/deposit-cards")
     return [
       {
         id: 1,
-        orderId: 1,
-        fileUrl: "/afagh-logo.png",
-        status: "pending",
-        createdAt: stamp,
+        title: "کارت اصلی",
+        cardNumber: "6037997599999999",
+        maskedNumber: "60379975****9999",
+        holder: "آفاق‌اپ",
+        sheba: "IR000000000000000000000001",
+        bankName: "بانک ملت",
+        note: "برای واریز بیش از ۱۰ میلیون",
+        isActive: true,
+        sortOrder: 0,
       },
     ];
   if (p === "/api/wallet/settlements/pending")

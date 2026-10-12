@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     SMS_SENDER: str = ""
     SMS_PROVIDER: str = "mock"
     OTP_EXPIRE_SECONDS: int = 120
+    # ملی پیامک — به‌صورت پیش‌فرض غیرفعال؛ از پنل مدیریت قابل فعال‌سازی است
+    MELIPAYAMAK_ENABLED: bool = False
+    MELIPAYAMAK_USER: str = ""
+    MELIPAYAMAK_PASSWORD: str = ""
+    MELIPAYAMAK_SENDER: str = ""
 
     # Debug / توسعه
     DEBUG: bool = False
@@ -29,9 +34,6 @@ class Settings(BaseSettings):
 
     # Payments
     COMMISSION_PERCENT: int = 15
-    ADMIN_CARD_NUMBER: str = ""
-    ADMIN_CARD_HOLDER: str = "آفاق‌اپ"
-    ADMIN_SHEBA: str = ""
 
     # Categories (comma-separated)
     DEFAULT_CATEGORIES: str = (

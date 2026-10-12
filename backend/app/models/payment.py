@@ -103,6 +103,10 @@ class WalletCharge(Base, TimestampMixin):
     """درخواست شارژ کیف پول مشتری (یا هر نقش) - کارت‌به‌کارت + رسید → تایید ادمین.
 
     status: pending | approved | rejected
+
+    مبلغی که کاربر اعلام کرده ممکن است با مبلغ واقعی واریزی فرق داشته باشد؛ ادمین
+    می‌تواند `amount` را اصلاح کند. مبلغ اولیه در `original_amount` حفظ می‌شود
+    (۰ یعنی هنوز اصلاح نشده و مقدار `amount` همان مبلغ اعلامی کاربر است).
     """
 
     __tablename__ = "wallet_charges"
@@ -110,6 +114,11 @@ class WalletCharge(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     amount: Mapped[int] = mapped_column(BigInteger)
+    # مبلغ اعلامی کاربر (پس از اصلاح ادمین دست‌نخورده می‌ماند) - ۰ = اصلاح نشده
+    original_amount: Mapped[int] = mapped_column(BigInteger, default=0)
+    amount_edited_by: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     receipt_file: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(20), default="pending")
     reviewed_by: Mapped[Optional[int]] = mapped_column(
