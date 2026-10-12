@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
-import { faDate, type ChatMessage } from "@/lib/types";
-import Icon from "@/components/Icon";
+import { faDate, money, REVIEW_FA, type ChatMessage } from "@/lib/types";
+import Icon, { type IconName } from "@/components/Icon";
 import VaultPicker from "@/components/VaultPicker";
 import { Alert, Empty, Spinner } from "@/components/ui";
 
@@ -13,10 +13,31 @@ export default function ChatBox({
   orderId,
   name,
   online = false,
+  /** فقط اپراتورِ همین سفارش اجازه ریویو مدارک ضمیمه‌شده را دارد */
+  canReview = false,
+  /** دکمه‌های هدر چت */
+  onComplaint,
+  onInvoice,
+  onDeliver,
+  onRate,
+  /** امتیاز اپراتور به مشتری (پس از پایان سفارش) */
+  onRateCustomer,
+  /** دکمه «انصراف از کار» در نوار سنجاق */
+  onCancel,
+  /** مشتری است (برای نمایش دکمه پرداخت و فرم تایید کار) */
+  isCustomer = false,
 }: {
   orderId: number;
   name?: string;
   online?: boolean;
+  canReview?: boolean;
+  onComplaint?: () => void;
+  onInvoice?: () => void;
+  onDeliver?: () => void;
+  onRate?: () => void;
+  onRateCustomer?: () => void;
+  onCancel?: () => void;
+  isCustomer?: boolean;
 }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -25,13 +46,40 @@ export default function ChatBox({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [vaultOpen, setVaultOpen] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [reviewing, setReviewing] = useState(0);
+  const [paying, setPaying] = useState(false);
+  /** سهم اپراتور پس از کمیسیون — مشتری هرگز این را دریافت نمی‌کند */
+  const [share, setShare] = useState<number | null>(null);
+
+  // این endpoint برای مشتری سهم را برنمی‌گرداند، پس نمایش‌اش امن است
+  useEffect(() => {
+    if (!canReview) {
+      setShare(null);
+      return;
+    }
+    let alive = true;
+    api
+      .get<{ operatorAmount?: number }>(`/api/orders/${orderId}/invoice`)
+      .then((inv) => {
+        if (alive) setShare(inv?.operatorAmount ?? null);
+      })
+      .catch(() => {
+        if (alive) setShare(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [orderId, canReview]);
 
   const push = (list: ChatMessage[]) =>
     setMessages((prev) => {
       const known = new Set(prev.map((m) => m.id));
       return [...prev, ...list.filter((m) => !known.has(m.id))];
     });
+
+  /** جایگزینی پیام موجود (برای به‌روزرسانی وضعیت ریویو) */
+  const replace = (msg: ChatMessage) =>
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
 
   useEffect(() => {
     setLoading(true);
@@ -52,21 +100,83 @@ export default function ChatBox({
         );
       }
     };
+    // نتیجه ریویو مدرک توسط اپراتور → همان پیام به‌روز می‌شود
+    const onReview = (data: { orderId: number; message: ChatMessage }) => {
+      if (data.orderId === orderId) replace(data.message);
+    };
     socket?.on("message:new", onNew);
+    socket?.on("message:review", onReview);
     return () => {
       socket?.off("message:new", onNew);
+      socket?.off("message:review", onReview);
     };
   }, [orderId]);
 
-  useEffect(() => {
-    const container = bottomRef.current?.parentElement;
-    container?.scrollTo({
-      top: container.scrollHeight,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
+  /**
+   * اسکرول به پایین چت.
+   * روی یک ref واقعی (نه parentElement حدس‌زده) و بعد از رندر شدن پیام‌ها؛
+   * تصاویر و کارت‌های مالی هم بعد از لود ارتفاع اضافه می‌کنند که با
+   * MutationObserver دیده می‌شود.
+   */
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+
+  const scrollToBottom = (smooth = true) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior:
+        smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "smooth"
+          : "auto",
     });
-  }, [messages.length]);
+  };
+
+  /**
+   * بعد از رندر پیام‌ها اسکرول می‌کنیم.
+   * یک فریم صبر می‌کنیم تا مرورگر ارتفاع واقعی محتوا را حساب کند؛ وگرنه
+   * scrollHeight هنوز صفر است و اسکرول انجام نمی‌شود.
+   */
+  const scrollAfterRender = (smooth: boolean) => {
+    requestAnimationFrame(() => {
+      scrollToBottom(smooth);
+      // یک فریم دیگر برای محتوایی که در همان چرخه قد می‌کشد (تصویر، فونت)
+      requestAnimationFrame(() => scrollToBottom(smooth));
+    });
+  };
+
+  useEffect(() => {
+    if (loading) return;
+    // در شروع گفتگو بدون انیمیشن، بعداً نرم
+    scrollAfterRender(messages.length <= 3);
+  }, [messages.length, loading]);
+
+  // اگر کاربر خودش بالا رفته باشد، پیام جدید او را به پایین نکشد
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottom.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+
+  // تغییر ارتفاع محتوا (تصویر/کارت مالی که دیرتر رندر می‌شود)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => {
+      if (stickToBottom.current) scrollToBottom(false);
+    });
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  // پس از پایان لود، دوباره مطمئن می‌شویم که آخرین پیام دیده می‌شود
+  useEffect(() => {
+    if (loading) return;
+    const t = setTimeout(() => scrollToBottom(false), 120);
+    return () => clearTimeout(t);
+  }, [loading]);
 
   /** ارسال پیام متنی */
   const send = async () => {
@@ -110,40 +220,180 @@ export default function ChatBox({
 
   const isStaff = user?.role === "admin" || user?.role === "support";
 
+  /**
+   * آیا بعد از این پیام، پیام پرداخت آمده است؟
+   * پیام‌ها تغییرناپذیرند، پس وضعیت پرداخت از روی پیام‌های بعدی محاسبه می‌شود.
+   */
+  const paidAfter = (messageId: number) =>
+    messages.some((m) => m.id > messageId && m.meta === "payment");
+
+  /** آیا سفارش بعد از این پیام تکمیل (تایید مشتری) شده است؟ */
+  const completedAfter = (messageId: number) =>
+    messages.some((m) => m.id > messageId && m.meta === "release");
+
+  /** پاپ‌آپ امتیاز هم از روی دکمه داخل چت باز می‌شود */
+  useEffect(() => {
+    const open = () =>
+      window.dispatchEvent(new CustomEvent("afagh:open-rating"));
+    window.addEventListener("afagh:rate", open);
+    return () => window.removeEventListener("afagh:rate", open);
+  }, []);
+
+  /** پرداخت فاکتور از کیف پول — از داخل چت */
+  const payFromWallet = async () => {
+    setPaying(true);
+    setError("");
+    try {
+      await api.post(`/api/orders/${orderId}/pay-from-wallet`);
+      window.dispatchEvent(
+        new CustomEvent("afagh:wallet:changed", { detail: { orderId } }),
+      );
+    } catch (e: any) {
+      // موجودی ناکافی: کاربر را به صفحه شارژ کیف پول می‌بریم
+      if (String(e.message).includes("موجودی")) {
+        window.location.href = "/app/wallet";
+        return;
+      }
+      setError(e.message);
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  /** تایید/رد مدرک ضمیمه‌شده توسط اپراتور */
+  const reviewDoc = async (messageId: number, approve: boolean) => {
+    let note = "";
+    if (!approve) {
+      // انصراف از پنجره = لغو عملیات، نه رد مدرک
+      const answer = window.prompt(
+        "دلیل رد مدرک را بنویسید (اختیاری).\nدلیل برای مشتری نمایش داده می‌شود.",
+      );
+      if (answer === null) return;
+      note = answer;
+    }
+    setReviewing(messageId);
+    setError("");
+    try {
+      const msg = await api.post<ChatMessage>(
+        `/api/orders/${orderId}/chat/${messageId}/review`,
+        { approve, note },
+      );
+      replace(msg);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setReviewing(0);
+    }
+  };
+
   return (
     <div className="chat-panel">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <span className="flex items-center gap-2 text-sm font-bold">
+      {/* هدر همیشه یک‌خط: نام طرف مقابل سمت راست، دکمه‌های اقدام سمت چپ */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
           {name ? (
             <>
               <span
-                className={`h-2.5 w-2.5 rounded-full ${online ? "bg-success" : "bg-muted/40"}`}
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${online ? "bg-success" : "bg-muted/40"}`}
               />
-              {name}
-              <span className="text-xs font-normal text-muted">
+              <span className="truncate">{name}</span>
+              {/* وضعیت آنلاین فقط در عرض کافی */}
+              <span className="hidden shrink-0 text-xs font-normal text-muted sm:inline">
                 {online ? "آنلاین" : "آفلاین"}
               </span>
             </>
           ) : (
             <>
-              <Icon name="chat" size={16} />
-              چت سفارش
+              <Icon name="chat" size={16} className="shrink-0" />
+              <span className="truncate">چت سفارش</span>
             </>
           )}
-        </span>
-        {isStaff && (
-          <span className="badge bg-warn/10 text-warn">حالت فقط-خواندنی</span>
-        )}
+        </div>
+        {/* هدر: سمت چپ دکمه‌های اقدام — آیکون‌های فشرده تا هدر همیشه یک‌خط بماند */}
+        <div className="flex shrink-0 items-center gap-1">
+          {/* صدور فاکتور (اپراتور) */}
+          {onInvoice && (
+            <button
+              type="button"
+              onClick={onInvoice}
+              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-accent"
+              title="صدور فاکتور"
+              aria-label="صدور فاکتور"
+            >
+              <Icon name="tag" size={15} />
+            </button>
+          )}
+
+          {/* تحویل کار به مشتری (اپراتور) */}
+          {onDeliver && (
+            <button
+              type="button"
+              onClick={onDeliver}
+              className="btn-primary btn-icon !h-8 !w-8 shrink-0"
+              title="تحویل کار به مشتری"
+              aria-label="تحویل کار به مشتری"
+            >
+              <Icon name="upload" size={15} />
+            </button>
+          )}
+
+          {/* تایید کار و امتیاز (مشتری) */}
+          {onRate && (
+            <button
+              type="button"
+              onClick={onRate}
+              className="btn-primary btn-icon !h-8 !w-8 shrink-0"
+              title="تایید کار و ثبت امتیاز"
+              aria-label="تایید کار و ثبت امتیاز"
+            >
+              <Icon name="star" size={15} />
+            </button>
+          )}
+
+          {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
+          {onRateCustomer && (
+            <button
+              type="button"
+              onClick={onRateCustomer}
+              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-warn"
+              title="امتیاز به مشتری"
+              aria-label="امتیاز به مشتری"
+            >
+              <Icon name="heart" size={15} />
+            </button>
+          )}
+
+          {/* ثبت شکایت */}
+          {onComplaint && (
+            <button
+              type="button"
+              onClick={onComplaint}
+              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-danger"
+              title="ثبت شکایت"
+              aria-label="ثبت شکایت"
+            >
+              <Icon name="gavel" size={15} />
+            </button>
+          )}
+
+          {isStaff && (
+            <span className="badge shrink-0 bg-warn/10 text-warn">
+              فقط-خواندنی
+            </span>
+          )}
+        </div>
       </div>
 
       <div
+        ref={scrollRef}
+        onScroll={onScroll}
         className="chat-messages"
         role="log"
         aria-label="پیام‌های سفارش"
         aria-live="polite"
       >
         {loading ? (
-          <Spinner label="در حال دریافت گفتگو..." />
+          <ChatSkeleton />
         ) : (
           !messages.length && (
             <Empty
@@ -155,6 +405,25 @@ export default function ChatBox({
         )}
         {messages.map((m) => {
           const mine = m.senderId === user?.id;
+
+          // پیام‌های مالی (فاکتور/پرداخت/آزادسازی پول) به شکل کارت خوانا
+          // وسط چت نمایش داده می‌شوند، نه مثل متن ساده.
+          if (m.kind === "system" && m.meta) {
+            return (
+              <SystemCard
+                key={m.id}
+                message={m}
+                isOperator={canReview}
+                isCustomer={isCustomer}
+                paid={paidAfter(m.id)}
+                paying={paying}
+                onPay={() => payFromWallet()}
+                completed={completedAfter(m.id)}
+                share={share}
+              />
+            );
+          }
+
           return (
             <div
               key={m.id}
@@ -207,6 +476,57 @@ export default function ChatBox({
                     {m.fileName || "فایل"}
                   </a>
                 )}
+
+                {/* ریویو مدرک ضمیمه‌شده از بانک مدارک */}
+                {m.reviewStatus && m.reviewStatus !== "none" && (
+                  <div className="mt-2 space-y-1.5 border-t border-current/15 pt-2 text-[11px]">
+                    <span
+                      className={`badge ${
+                        m.reviewStatus === "approved"
+                          ? "bg-success/15 text-success"
+                          : m.reviewStatus === "rejected"
+                            ? "bg-danger/15 text-danger"
+                            : "bg-warn/15 text-warn"
+                      }`}
+                    >
+                      <Icon
+                        name={
+                          m.reviewStatus === "approved"
+                            ? "check"
+                            : m.reviewStatus === "rejected"
+                              ? "x"
+                              : "clock"
+                        }
+                        size={11}
+                      />
+                      مدرک: {REVIEW_FA[m.reviewStatus]}
+                    </span>
+                    {m.reviewNote && (
+                      <p className="leading-5 opacity-80">
+                        توضیح اپراتور: {m.reviewNote}
+                      </p>
+                    )}
+                    {/* فقط اپراتور سفارش و فقط وقتی هنوز بررسی نشده */}
+                    {canReview && m.reviewStatus === "pending" && (
+                      <div className="flex gap-1.5 pt-0.5">
+                        <button
+                          className="btn-success !px-2.5 !py-1 text-[11px]"
+                          disabled={reviewing === m.id}
+                          onClick={() => reviewDoc(m.id, true)}
+                        >
+                          <Icon name="check" size={12} /> تایید مدرک
+                        </button>
+                        <button
+                          className="btn-danger !px-2.5 !py-1 text-[11px]"
+                          disabled={reviewing === m.id}
+                          onClick={() => reviewDoc(m.id, false)}
+                        >
+                          <Icon name="x" size={12} /> رد مدرک
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="mt-1 text-[10px] opacity-60">
                   {faDate(m.createdAt)}
                 </div>
@@ -214,7 +534,6 @@ export default function ChatBox({
             </div>
           );
         })}
-        <div ref={bottomRef} />
       </div>
 
       {!isStaff && (
@@ -225,14 +544,14 @@ export default function ChatBox({
             </div>
           )}
 
-          {/* نوار سنجاق: آپلود فایل تازه یا برداشتن قلم آماده از بانک مدارک */}
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+          {/* نوار سنجاق: فایل تازه، بانک مدارک و اقدامات سفارش */}
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <label
-              className="btn-ghost cursor-pointer !px-3"
+              className="btn-ghost cursor-pointer !px-2.5 !py-1.5"
               title="ارسال فایل تازه"
             >
-              <Icon name="clip" size={16} />
-              <span className="text-[12px]">فایل تازه</span>
+              <Icon name="clip" size={14} />
+              <span className="text-[11px]">فایل تازه</span>
               <input
                 type="file"
                 className="sr-only"
@@ -244,17 +563,28 @@ export default function ChatBox({
               />
             </label>
             <button
-              className="btn-accent"
+              className="btn-accent !px-2.5 !py-1.5"
               onClick={() => setVaultOpen(true)}
               title="ارسال اطلاعات و مدارک ذخیره‌شده، بدون آپلود دوباره"
             >
-              <Icon name="archive" size={16} />
-              <span className="text-[12px]">از بانک مدارک</span>
+              <Icon name="archive" size={14} />
+              <span className="text-[11px]">بانک مدارک</span>
             </button>
-            <span className="text-[10px] leading-5 text-muted">
-              اطلاعات تکراری را از بانک مدارک بفرستید — بدون تایپ یا آپلود
-              دوباره.
-            </span>
+
+            {/* جداکننده — اقدامات مرحله‌ای سفارش */}
+            {onCancel && (
+              <>
+                <span className="mx-0.5 h-5 w-px shrink-0 bg-line" />
+                <button
+                  className="btn-ghost !px-2.5 !py-1.5 text-danger"
+                  onClick={onCancel}
+                  title="انصراف از این سفارش"
+                >
+                  <Icon name="x" size={14} />
+                  <span className="text-[11px]">انصراف</span>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -286,6 +616,292 @@ export default function ChatBox({
         onClose={() => setVaultOpen(false)}
         onSent={(list) => push(list as ChatMessage[])}
       />
+    </div>
+  );
+}
+
+/**
+ * اسکلت لود چت.
+ * چند حباب خاکستری با ارتفاع تقریبی پیام واقعی می‌سازد تا ظرف پیام‌ها از همان
+ * ابتدا ارتفاع درست داشته باشد؛ در نتیجه اسکرول بعد از لود درست کار می‌کند.
+ */
+function ChatSkeleton() {
+  // ارتفاع‌های متفاوت تا حس گفتگوی واقعی بدهد
+  const bubbles = [
+    { w: "w-2/5", side: "start", h: "h-9" },
+    { w: "w-1/2", side: "end", h: "h-12" },
+    { w: "w-1/3", side: "start", h: "h-9" },
+    { w: "w-3/5", side: "end", h: "h-16" },
+  ];
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="در حال بارگذاری گفتگو">
+      {bubbles.map((b, i) => (
+        <div
+          key={i}
+          className={`flex ${b.side === "start" ? "justify-start" : "justify-end"}`}
+        >
+          <div
+            className={`animate-pulse rounded-lg bg-panel2 ${b.w} ${b.h}`}
+            style={{ animationDelay: `${i * 0.12}s` }}
+          />
+        </div>
+      ))}
+      <p className="pt-2 text-center text-[11px] text-muted">
+        در حال دریافت گفتگو...
+      </p>
+    </div>
+  );
+}
+
+/* ---------------- پیام‌های مالی و نظر داخل چت ---------------- */
+
+const META_FA: Record<string, { label: string; icon: IconName; tone: string }> = {
+  invoice: { label: "فاکتور", icon: "clip", tone: "text-accent" },
+  payment_request: { label: "پرداخت", icon: "wallet", tone: "text-accent" },
+  payment: { label: "پرداخت شد", icon: "check", tone: "text-success" },
+  release: { label: "پایان کار", icon: "check", tone: "text-success" },
+  rating: { label: "نظر", icon: "star", tone: "text-warn" },
+  customer_rating: { label: "نظر", icon: "heart", tone: "text-warn" },
+  confirm_request: { label: "تایید کار", icon: "check", tone: "text-accent" },
+};
+
+/**
+ * ستاره‌های امتیاز با انیمیشن ورود پلکانی و ظاهر طلایی.
+ * نیم‌امتیاز هم نمایش درست دارد.
+ */
+function Stars({ value }: { value: number }) {
+  const full = Math.floor(value);
+  const half = value - full >= 0.5;
+  const size = 22;
+
+  return (
+    <span className="inline-flex items-center gap-0.5" dir="ltr">
+      {[0, 1, 2, 3, 4].map((i) => {
+        const isFull = i < full;
+        const isHalf = i === full && half;
+        return (
+          <span
+            key={i}
+            className="relative inline-block leading-none"
+            style={{ width: size, height: size }}
+            aria-hidden="true"
+          >
+            <span
+              className="star-item star-empty block"
+              style={{ fontSize: size, animationDelay: `${i * 0.1}s` }}
+            >
+              ★
+            </span>
+            {(isFull || isHalf) && (
+              <span
+                className="star-item star-gold star-gold-animated absolute inset-0 block"
+                style={{
+                  fontSize: size,
+                  width: isHalf ? size / 2 : size,
+                  overflow: "hidden",
+                  animationDelay: `${i * 0.1}s`,
+                }}
+              >
+                ★
+              </span>
+            )}
+          </span>
+        );
+      })}
+      <span className="mr-1.5 text-xs font-bold text-warn" dir="ltr">
+        {Number(value).toFixed(1)}
+      </span>
+    </span>
+  );
+}
+
+
+/**
+ * کارت رویداد داخل چت: فاکتور، درخواست پرداخت، پرداخت، آزادسازی پول و نظر.
+ * دکمه پرداخت همین‌جاست تا کاربر برای پرداخت از چت بیرون نرود.
+ */
+function SystemCard({
+  message,
+  isOperator,
+  isCustomer,
+  paid,
+  paying,
+  onPay,
+  completed,
+  share,
+}: {
+  message: ChatMessage;
+  isOperator: boolean;
+  isCustomer: boolean;
+  /** آیا سفارش پرداخت شده (پیام پرداخت بعد از این آمده) */
+  paid: boolean;
+  paying: boolean;
+  onPay: () => void;
+  /** آیا سفارش بعد از این پیام تکمیل شده است */
+  completed: boolean;
+  /** سهم اپراتور پس از کمیسیون — فقط برای اپراتور، از endpoint مجاز */
+  share: number | null;
+}) {
+  const meta = META_FA[message.meta ?? ""] ?? {
+    label: "اطلاع",
+    icon: "info" as IconName,
+    tone: "text-muted",
+  };
+  const data = (message.data ?? {}) as Record<string, any>;
+
+  return (
+    <div className="flex justify-center py-1">
+      <div className="w-full max-w-[92%] rounded-2xl border border-line bg-panel2/60 p-3.5 shadow-sm sm:max-w-[80%]">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold">
+          <span className={meta.tone}>
+            <Icon name={meta.icon} size={13} className="inline" /> {meta.label}
+          </span>
+          <span className="mr-auto font-normal text-muted">
+            {faDate(message.createdAt)}
+          </span>
+        </div>
+
+        {/* فاکتور: اقلام + جمع */}
+        {message.meta === "invoice" && (
+          <div className="space-y-2 text-sm">
+            {Array.isArray(data.items) && data.items.length > 0 && (
+              <div className="space-y-1.5">
+                {data.items.map((it: any, i: number) => (
+                  <div
+                    key={i}
+                    className="flex items-start justify-between gap-3 border-b border-line/50 pb-1.5 last:border-0"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold">{it.title}</div>
+                      {it.note && (
+                        <div className="text-[11px] leading-5 text-muted">
+                          {it.note}
+                        </div>
+                      )}
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap">
+                      {money(it.unitPrice)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-between border-t border-line pt-2 font-bold">
+              <span>جمع کل</span>
+              <span className="text-accent">{money(data.amount)}</span>
+            </div>
+            {isOperator && (
+              <div className="flex items-center justify-between text-[11px] text-success">
+                <span>سهم شما پس از کمیسیون</span>
+                {share === null ? (
+                  <span className="text-muted">در حال محاسبه...</span>
+                ) : (
+                  <span>{money(share)}</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* درخواست پرداخت — دکمه پرداخت اینجاست */}
+        {message.meta === "payment_request" && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-sm">
+              <span>مبلغ قابل پرداخت</span>
+              <span className="font-bold text-accent">
+                {money(data.amount)}
+              </span>
+            </div>
+            {paid ? (
+              <p className="rounded-lg bg-success/10 px-3 py-2 text-center text-xs font-bold text-success">
+                این فاکتور پرداخت شده است ✓
+              </p>
+            ) : isCustomer ? (
+              <button
+                className="btn-primary w-full"
+                disabled={paying}
+                onClick={onPay}
+              >
+                <Icon name="wallet" size={15} />
+                {paying ? "در حال پرداخت..." : "پرداخت از کیف پول"}
+              </button>
+            ) : (
+              <p className="rounded-lg bg-panel2 px-3 py-2 text-center text-xs text-muted">
+                در انتظار پرداخت مشتری
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* پرداخت انجام‌شده */}
+        {message.meta === "payment" && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Icon name="check" size={15} className="text-success" />
+              پرداخت از کیف پول
+            </span>
+            <span className="font-bold text-success">{money(data.amount)}</span>
+          </div>
+        )}
+
+        {/* پایان کار — بدون مبلغ (تقسیم‌بندی مالی به مشتری نشان داده نمی‌شود) */}
+        {message.meta === "release" && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Icon name="check" size={15} className="text-success" />
+              کار تکمیل و وجه آزاد شد
+            </span>
+            <Icon name="check" size={15} className="text-success" />
+          </div>
+        )}
+
+        {/* نظر و بازخورد — ستاره انیمیشنی + متن */}
+        {(message.meta === "rating" || message.meta === "customer_rating") && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Stars value={Number(data.rating) || 0} />
+              <span className="text-[11px] font-bold text-muted">
+                {message.meta === "customer_rating"
+                  ? "نظر اپراتور درباره همکاری شما"
+                  : data.by === "operator"
+                    ? "نظر اپراتور"
+                    : "نظر مشتری"}
+              </span>
+            </div>
+            {data.comment ? (
+              <p className="whitespace-pre-wrap rounded-lg bg-panel/60 p-3 text-sm leading-7">
+                {data.comment}
+              </p>
+            ) : (
+              <p className="text-[11px] text-muted">بدون توضیح</p>
+            )}
+          </div>
+        )}
+
+        {/* تایید دریافت کار — فرم در پاپ‌آپ هدر چت باز می‌شود */}
+        {message.meta === "confirm_request" &&
+          (completed ? (
+            <p className="rounded-lg bg-success/10 px-3 py-2 text-center text-xs font-bold text-success">
+              این کار تایید شد ✓
+            </p>
+          ) : isCustomer ? (
+            <button
+              className="btn-primary w-full"
+              onClick={() => window.dispatchEvent(new CustomEvent("afagh:rate"))}
+            >
+              <Icon name="star" size={15} />
+              تایید کار و ثبت امتیاز
+            </button>
+          ) : (
+            <p className="rounded-lg bg-panel2 px-3 py-2 text-center text-xs text-muted">
+              در انتظار تایید مشتری
+            </p>
+          ))}
+
+        {message.body && (
+          <p className="mt-2 text-[11px] leading-5 text-muted">{message.body}</p>
+        )}
+      </div>
     </div>
   );
 }

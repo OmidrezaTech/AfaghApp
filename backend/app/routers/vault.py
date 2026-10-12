@@ -189,8 +189,14 @@ class ShareIn(BaseModel):
 
 
 def _vault_message(conv: Conversation, user: User, it: VaultItem) -> Message:
-    """پیام حاوی یک قلم بانک مدارک — عنوان، گروه و مقدار همه با هم می‌رود."""
+    """پیام حاوی یک قلم بانک مدارک — عنوان، گروه و مقدار همه با هم می‌رود.
+
+    فایل مدرک (مثل تصویر کارت ملی) با وضعیت «در انتظار بررسی» فرستاده می‌شود تا
+    اپراتورِ سفارش بتواند در همان چت آن را تایید یا رد کند. متن‌های اطلاعاتی
+    نیازی به ریویو ندارند.
+    """
     group = (it.group_name or DEFAULT_GROUP).strip() or DEFAULT_GROUP
+    is_file = bool(it.file_url)
     return Message(
         conversation_id=conv.id,
         sender_id=user.id,
@@ -200,7 +206,8 @@ def _vault_message(conv: Conversation, user: User, it: VaultItem) -> Message:
         body=(it.value or "").strip()[:2000],
         file_url=it.file_url,
         file_name=it.file_name,
-        kind="file" if it.file_url else "text",
+        kind="file" if is_file else "text",
+        review_status="pending" if is_file else "none",
     )
 
 
@@ -215,6 +222,9 @@ def _message_dict(m: Message) -> dict:
         "fileUrl": m.file_url,
         "fileName": m.file_name,
         "kind": m.kind,
+        "reviewStatus": m.review_status or "none",
+        "reviewNote": m.review_note,
+        "reviewedAt": m.reviewed_at.isoformat() if m.reviewed_at else None,
         "createdAt": m.created_at.isoformat() if m.created_at else None,
     }
 
@@ -287,8 +297,9 @@ async def share_to_chat(
         sent.append(_message_dict(msg))
 
     await db.commit()
+    parties = [conv.customer_id, conv.operator_id]
     for data in sent:
-        await notify.emit_message_new(body.orderId, data)
+        await notify.emit_message_new(body.orderId, data, parties)
     return {
         "sent": len(sent),
         "messages": sent,

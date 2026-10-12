@@ -1,7 +1,11 @@
 """چت اختصاصی سفارش - پیام‌ها فقط اضافه می‌شوند و حذف نمی‌شوند."""
 from __future__ import annotations
 
+import json
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,11 +91,17 @@ async def send_message(
     await db.refresh(msg)
 
     data = _msg_dict(msg)
-    await notify.emit_message_new(order_id, data)
+    await notify.emit_message_new(order_id, data, [conv.customer_id, conv.operator_id])
     return data
 
 
 def _msg_dict(m: Message) -> dict:
+    payload = None
+    if m.data:
+        try:
+            payload = json.loads(m.data)
+        except (TypeError, ValueError):
+            payload = None
     return {
         "id": m.id,
         "conversationId": m.conversation_id,
@@ -102,5 +112,70 @@ def _msg_dict(m: Message) -> dict:
         "fileUrl": m.file_url,
         "fileName": m.file_name,
         "kind": m.kind,
+        # داده ساختاریافته پیام سیستمی (اقلام فاکتور، مبلغ پرداخت و...)
+        "data": payload,
+        "reviewStatus": m.review_status or "none",
+        "reviewNote": m.review_note,
+        "reviewedAt": m.reviewed_at.isoformat() if m.reviewed_at else None,
         "createdAt": m.created_at.isoformat() if m.created_at else None,
     }
+
+
+# ---------- ریویو مدرک ضمیمه‌شده توسط اپراتور ----------
+
+
+class ReviewDoc(BaseModel):
+    approve: bool
+    note: str = ""
+
+
+@router.post("/{message_id}/review")
+async def review_document(
+    order_id: int,
+    message_id: int,
+    body: ReviewDoc,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """تایید یا رد مدرکی که مشتری از بانک مدارک برای این سفارش فرستاده است.
+
+    فقط اپراتورِ همین سفارش (یا مدیر موسسه‌ای که همین سفارش به آن وابسته است)
+    می‌تواند مدرک را بررسی کند؛ فرستنده و کاربران دیگر دسترسی ندارند.
+    """
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+
+    is_operator = order.operator_id == user.id
+    is_institute_manager = (
+        user.role == UserRole.INSTITUTE_MANAGER
+        and order.institute_id is not None
+        and order.institute_id == user.institute_id
+    )
+    if not (is_operator or is_institute_manager):
+        raise HTTPException(403, "فقط اپراتور سفارش می‌تواند مدرک را بررسی کند")
+
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == order_id))
+    if conv is None:
+        raise HTTPException(404, "گفتگوی این سفارش هنوز شروع نشده است")
+
+    msg = await db.get(Message, message_id)
+    if msg is None or msg.conversation_id != conv.id:
+        raise HTTPException(404, "مدرک یافت نشد")
+
+    # فقط فایل‌های ضمیمه‌شده از بانک مدارک ریویو می‌شوند (متن‌ها نیازی ندارند)
+    if not msg.file_url or msg.review_status == "none":
+        raise HTTPException(400, "این پیام نیازی به بررسی ندارد")
+
+    msg.review_status = "approved" if body.approve else "rejected"
+    msg.reviewed_by = user.id
+    msg.review_note = (body.note or "").strip()[:500] or None
+    msg.reviewed_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(msg)
+
+    data = _msg_dict(msg)
+    await notify.emit_message_review(
+        order_id, data, [conv.customer_id, conv.operator_id]
+    )
+    return data

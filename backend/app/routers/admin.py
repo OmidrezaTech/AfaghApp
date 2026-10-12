@@ -13,15 +13,26 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin
+from app.core.security import get_current_admin, require_permission
 from app.database import get_db
 from app.models.chat import Conversation, Message
+from app.models.documents import OperatorDocument
 from app.models.order import Order, OrderStatus
 from app.models.payment import PaymentReceipt, Settlement, Transaction, WalletCharge
 from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation
 from app.models.user import AccountStatus, Institute, User, UserRole
 from app.services import notify
 from app.services.wallet import customer_balance, wallet_balance
+
+# برچسب فارسی نوع مدرک اپراتور (برای نمایش در پنل مدیریت)
+DOC_TYPE_FA: dict[str, str] = {
+    "ownership_lease": "اجاره‌نامه",
+    "ownership_deed": "سند مالکیت",
+    "national_card": "تصویر کارت ملی",
+    "technical_cert": "مدرک فنی",
+    "work_history": "سابقه کار",
+    "other": "سایر",
+}
 
 logger = logging.getLogger("afagh.admin")
 
@@ -260,6 +271,66 @@ class EditUser(BaseModel):
     postalCode: str | None = None
     sheba: str | None = None
     role: str | None = None
+
+
+@router.get("/users/{user_id}/documents")
+async def user_documents(
+    user_id: int,
+    admin: User = Depends(require_permission("users")),
+    db: AsyncSession = Depends(get_db),
+):
+    """مدارک ثبت‌نام اپراتور — فقط خواندنی، برای بررسی در پنل مدیریت."""
+    u = await db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "کاربر یافت نشد")
+
+    rows = (
+        (
+            await db.execute(
+                select(OperatorDocument)
+                .where(OperatorDocument.user_id == user_id)
+                .order_by(OperatorDocument.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    docs = [
+        {
+            "id": d.id,
+            "docType": d.doc_type,
+            "label": DOC_TYPE_FA.get(d.doc_type, d.doc_type),
+            "fileUrl": d.file_url,
+            "fileName": d.file_name,
+            "note": d.note,
+            "createdAt": d.created_at.isoformat() if d.created_at else None,
+        }
+        for d in rows
+    ]
+    # کارت ملی که هنگام ثبت‌نام روی خود کاربر ذخیره می‌شود
+    national_card = None
+    if u.national_card_file:
+        national_card = {
+            "id": None,
+            "docType": "national_card",
+            "label": "تصویر کارت ملی",
+            "fileUrl": u.national_card_file,
+            "fileName": "",
+            "note": "",
+            "createdAt": None,
+        }
+    if national_card:
+        docs.insert(0, national_card)
+
+    return {
+        "user": {
+            "id": u.id,
+            "fullName": u.full_name,
+            "phone": u.phone,
+            "role": u.role.value,
+        },
+        "documents": docs,
+    }
 
 
 @router.patch("/users/{user_id}")

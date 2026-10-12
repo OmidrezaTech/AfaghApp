@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fileUrl } from "@/lib/api";
 import { Alert, Spinner, Stars, StatusBadge } from "@/components/ui";
 import Icon from "@/components/Icon";
 import OperatorStats from "@/components/OperatorStats";
@@ -327,6 +327,11 @@ export default function AdminUserDetail() {
         </div>
       </div>
 
+      {/* مدارک ثبت‌نام اپراتور — فایل‌ها برای بررسی مدیر */}
+      {(d.role === "operator" || d.role === "institute_manager") && (
+        <OperatorDocuments userId={d.id} />
+      )}
+
       {/* نمودار عملکرد اپراتور (برای مدیریت بهتر و دیدن نقاط ضعف) */}
       {(d.role === "operator" || d.role === "institute_manager") && (
         <div className="card space-y-4 p-5">
@@ -420,6 +425,112 @@ export default function AdminUserDetail() {
           )}
         </Section>
       </div>
+    </div>
+  );
+}
+
+/** مدارک ثبت‌نام اپراتور — فقط خواندنی، با پیش‌نمایش و دانلود فایل */
+function OperatorDocuments({ userId }: { userId: number }) {
+  const [docs, setDocs] = useState<
+    | {
+        id: number | null;
+        docType: string;
+        label: string;
+        fileUrl: string;
+        fileName: string;
+        note: string;
+      }[]
+    | null
+  >(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api
+      .get<{ documents: any[] }>(`/api/admin/users/${userId}/documents`)
+      .then((r) => setDocs(r.documents ?? []))
+      .catch((e) => {
+        setError(e.message);
+        setDocs([]);
+      });
+  }, [userId]);
+
+  return (
+    <div className="card space-y-3 p-5">
+      <h2 className="flex items-center gap-2 text-sm font-bold">
+        <Icon name="clip" size={16} className="text-accent" />
+        مدارک ثبت‌نام اپراتور
+      </h2>
+
+      {error && <Alert>{error}</Alert>}
+
+      {docs === null ? (
+        <Spinner />
+      ) : docs.length === 0 ? (
+        <p className="text-xs text-muted">مدارکی برای این اپراتور ثبت نشده است.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {docs.map((doc) => {
+            const url = fileUrl(doc.fileUrl);
+            const isImage = /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(doc.fileUrl);
+            return (
+              <div
+                key={doc.id ?? doc.fileUrl}
+                className="overflow-hidden rounded-xl border border-line bg-panel2/30"
+              >
+                {/* پیش‌نمایش */}
+                <a
+                  href={url ?? "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex h-32 items-center justify-center overflow-hidden bg-panel"
+                >
+                  {isImage && url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={url}
+                      alt={doc.label}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 text-muted">
+                      <Icon name="doc" size={30} />
+                      <span className="text-[10px]">پیش‌نمایش ندارد</span>
+                    </div>
+                  )}
+                </a>
+
+                <div className="space-y-1.5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">{doc.label}</span>
+                    <a
+                      href={url ?? "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="btn-ghost !px-2 !py-1 text-[10px]"
+                      title="دانلود فایل اصلی"
+                    >
+                      <Icon name="upload" size={12} /> دانلود
+                    </a>
+                  </div>
+                  {doc.fileName && (
+                    <div
+                      className="truncate text-[10px] text-muted"
+                      dir="ltr"
+                      title={doc.fileName}
+                    >
+                      {doc.fileName}
+                    </div>
+                  )}
+                  {doc.note && (
+                    <p className="text-[11px] leading-5 text-muted">{doc.note}</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

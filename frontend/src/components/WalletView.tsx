@@ -14,6 +14,7 @@ import {
   faDate,
   money,
   WALLET_KIND_FA,
+  type DepositCard,
   type WalletCharge,
   type WalletInfo,
 } from "@/lib/types";
@@ -155,10 +156,7 @@ export default function WalletView() {
       {!isEarner && (
         <div className="card space-y-3 p-5">
           <h2 className="text-sm font-bold">شارژ کیف پول (کارت‌به‌کارت)</h2>
-          <div className="rounded-xl border border-brand/40 bg-accent/5 p-3 text-sm">
-            <div className="mb-1 text-xs text-muted">واریز کنید به کارت:</div>
-            <AdminCard />
-          </div>
+          <DepositCardPicker />
           <label className="field">
             <span className="label">مبلغ شارژ (تومان)</span>
             <input
@@ -309,26 +307,106 @@ export default function WalletView() {
   );
 }
 
-function AdminCard() {
-  const [card, setCard] = useState("...");
-  const [holder, setHolder] = useState("");
+/**
+ * انتخاب کارت واریز — چند کارت فعال نمایش داده می‌شود تا اگر یکی به مشکل
+ * بخورد، کاربر بتواند روی کارت دیگری واریز کند.
+ */
+function DepositCardPicker() {
+  const [cards, setCards] = useState<DepositCard[] | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+
   useEffect(() => {
     api
-      .get<Record<string, { value: string }>>("/api/settings")
-      .then((s) => {
-        setCard(s.admin_card_number?.value || "تنظیم نشده");
-        setHolder(s.admin_card_holder?.value || "");
+      .get<DepositCard[]>("/api/deposit-cards")
+      .then((list) => {
+        setCards(list);
+        setPicked(list[0]?.id ?? null);
       })
-      .catch(() => {});
+      .catch(() => setCards([]));
   }, []);
+
+  if (cards === null) return <div className="h-24 animate-pulse rounded-xl bg-panel2/50" />;
+
+  if (cards.length === 0) {
+    return (
+      <Alert tone="warn">
+        در حال حاضر کارتی برای واریز فعال نیست؛ لطفاً با پشتیبانی تماس بگیرید.
+      </Alert>
+    );
+  }
+
+  const active = cards.find((c) => c.id === picked) ?? cards[0];
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(active.cardNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
-    <div>
-      <div className="font-semibold tracking-wider" dir="ltr">
-        {card}
+    <div className="space-y-2">
+      <div className="text-xs text-muted">
+        کارت واریز را انتخاب کنید و مبلغ را به همان کارت بفرستید:
       </div>
-      {holder && (
-        <div className="mt-1 text-xs text-muted">به نام: {holder}</div>
+
+      {/* انتخاب کارت (اگر بیش از یک کارت فعال باشد) */}
+      {cards.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {cards.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setPicked(c.id)}
+              className={`rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                active.id === c.id
+                  ? "border-brand bg-accent/10 font-bold text-accent"
+                  : "border-line text-muted hover:border-muted"
+              }`}
+            >
+              {c.title}
+            </button>
+          ))}
+        </div>
       )}
+
+      {/* مشخصات کارت انتخاب‌شده */}
+      <div className="rounded-xl border border-brand/40 bg-accent/5 p-3">
+        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{active.title}</span>
+          {active.bankName && <span>{active.bankName}</span>}
+        </div>
+
+        <button
+          type="button"
+          onClick={copy}
+          className="group flex w-full items-center justify-between gap-2"
+          title="کپی شماره کارت"
+        >
+          <span className="text-base font-semibold tracking-widest" dir="ltr">
+            {active.cardNumber.replace(/(\d{4})(?=\d)/g, "$1 ")}
+          </span>
+          <span className="shrink-0 text-[11px] text-accent">
+            {copied ? "کپی شد ✓" : "کپی"}
+          </span>
+        </button>
+
+        <div className="mt-1 text-xs text-muted">به نام: {active.holder}</div>
+        {active.sheba && (
+          <div className="mt-0.5 text-[11px] text-muted" dir="ltr">
+            شبا: {active.sheba}
+          </div>
+        )}
+        {active.note && (
+          <p className="mt-2 rounded-md bg-warn/10 p-2 text-[11px] leading-5 text-warn">
+            {active.note}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

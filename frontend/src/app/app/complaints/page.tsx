@@ -1,12 +1,8 @@
 "use client";
 
-import Shell from "@/components/Shell";
 import ComplaintPanel from "@/components/ComplaintPanel";
 
+// پوسته (Shell) در app/layout.tsx رندر می‌شود؛ اینجا نباید دوباره بیاید
 export default function CustomerComplaintsPage() {
-  return (
-    <Shell>
-      <ComplaintPanel chatBase="/app" />
-    </Shell>
-  );
+  return <ComplaintPanel chatBase="/app" />;
 }

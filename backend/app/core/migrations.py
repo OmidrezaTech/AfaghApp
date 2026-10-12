@@ -60,12 +60,27 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
     # عنوان و منبع پیام (برای ارسال قلم‌های بانک مدارک)
     ("messages", "title", "VARCHAR(160)", "VARCHAR(160)"),
     ("messages", "meta", "VARCHAR(160)", "VARCHAR(160)"),
+    # ریویو مدرک ضمیمه‌شده (مدرک بانک مدارک که برای سفارش فرستاده می‌شود)
+    ("messages", "review_status", "VARCHAR(20) DEFAULT 'none' NOT NULL", "VARCHAR(20) DEFAULT 'none' NOT NULL"),
+    ("messages", "reviewed_by", "INTEGER", "INTEGER"),
+    ("messages", "review_note", "VARCHAR(500)", "VARCHAR(500)"),
+    ("messages", "reviewed_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    # داده ساختاریافته پیام سیستمی (اقلام فاکتور/مبلغ پرداخت به‌صورت JSON)
+    ("messages", "data", "TEXT", "TEXT"),
+    # اصلاح مبلغ شارژ کیف پول توسط ادمین (مبلغ اعلامی کاربر حفظ می‌شود)
+    ("wallet_charges", "original_amount", "BIGINT DEFAULT 0 NOT NULL", "BIGINT DEFAULT 0 NOT NULL"),
+    ("wallet_charges", "amount_edited_by", "INTEGER", "INTEGER"),
+    # رسید کارت‌به‌کارت به فاکتور همان سفارش منتسب می‌شود
+    ("payment_receipts", "invoice_id", "INTEGER", "INTEGER"),
     ("invoices", "operator_amount", "BIGINT DEFAULT 0", "BIGINT DEFAULT 0"),
     ("invoices", "note", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     ("invoice_items", "note", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     ("invoices", "status", "VARCHAR(20) DEFAULT 'issued' NOT NULL", "VARCHAR(20) DEFAULT 'issued' NOT NULL"),
     ("orders", "service_type_id", "INTEGER", "INTEGER"),
     ("orders", "operator_amount", "BIGINT DEFAULT 0", "BIGINT DEFAULT 0"),
+    # امتیاز اپراتور به مشتری (+ نظر کوتاه)
+    ("orders", "customer_rating", "DOUBLE PRECISION", "REAL"),
+    ("orders", "customer_rating_comment", "VARCHAR(500) DEFAULT '' NOT NULL", "VARCHAR(500) DEFAULT '' NOT NULL"),
     # دفاعیه طرف مقابل در پرونده شکایت
     ("complaints", "defense_text", "TEXT", "TEXT"),
     ("complaints", "defense_by", "INTEGER", "INTEGER"),
@@ -98,6 +113,33 @@ async def _column_exists(conn: AsyncConnection, dialect: str, table: str, column
     return res.first() is not None
 
 
+async def _column_type(conn: AsyncConnection, dialect: str, table: str, column: str) -> str:
+    """نوع فعلی ستون (برای تشخیص نیاز به تغییر نوع)."""
+    if dialect == "sqlite":
+        rows = await conn.execute(text(f'PRAGMA table_info("{table}")'))
+        for r in rows.fetchall():
+            if r[1] == column:
+                return (r[2] or "").upper()
+        return ""
+    res = await conn.execute(
+        text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name = :t AND column_name = :c LIMIT 1"
+        ),
+        {"t": table, "c": column},
+    )
+    row = res.first()
+    return (row[0] if row else "").lower()
+
+
+# تغییر نوع ستون‌های موجود (idempotent)
+TYPE_CHANGES: list[tuple[str, str, str, str]] = [
+    # امتیاز سفارش اعشاری شد تا نیم‌امتیاز (۳٫۵) هم پذیرفته شود
+    ("orders", "rating", "DOUBLE PRECISION", "REAL"),
+    ("orders", "customer_rating", "DOUBLE PRECISION", "REAL"),
+]
+
+
 async def run_column_migrations() -> None:
     """هر ستونِ موجود در لیست که در دیتابیس نیست را اضافه می‌کند."""
     dialect = engine.dialect.name
@@ -109,6 +151,33 @@ async def run_column_migrations() -> None:
                 await conn.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl}'))
                 logger.info("🛠 ستون اضافه شد: %s.%s", table, column)
                 added += 1
+
+        # تغییر نوع ستون‌های موجود (مثلاً orders.rating به اعشاری)
+        for table, column, new_pg, new_sqlite in TYPE_CHANGES:
+            if not await _column_exists(conn, dialect, table, column):
+                continue
+            current = await _column_type(conn, dialect, table, column)
+            wanted = (new_sqlite if dialect == "sqlite" else new_pg).lower()
+            # نوع‌های عددی معادل در نظر گرفته می‌شوند (double/real/numeric)
+            if current in (wanted, "double precision", "real", "numeric", "float"):
+                continue
+            if dialect == "sqlite":
+                # SQLite نوع ستون را در عمل تغییر نمی‌دهد؛ چون SQLite
+                # ذخیره‌سازی اعشار را به‌صورت خودکار (NUMERIC affinity) انجام
+                # می‌دهد، برای همین نیازی به بازسازی جدول نیست.
+                logger.info(
+                    "🛠 نوع %s.%s روی SQLite (%s) نیاز به تغییر ندارد",
+                    table, column, current,
+                )
+                continue
+            await conn.execute(
+                text(
+                    f'ALTER TABLE "{table}" ALTER COLUMN "{column}" '
+                    f'TYPE {new_pg} USING "{column}"::double precision'
+                )
+            )
+            logger.info("🛠 نوع ستون تغییر کرد: %s.%s → %s", table, column, wanted)
+            added += 1
 
         # ستون‌های legacy: NOT NULL را بردار تا INSERT بدون آن‌ها کار کند
         if dialect != "sqlite":

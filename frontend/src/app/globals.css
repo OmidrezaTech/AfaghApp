@@ -569,17 +569,79 @@
     @apply mx-auto w-full max-w-[380px] space-y-6;
   }
   .chat-panel {
-    @apply flex min-h-[420px] flex-col overflow-hidden border border-line bg-panel;
+    @apply flex flex-col overflow-hidden border border-line bg-panel;
     padding: 0;
     border-radius: var(--radius-surface);
-    height: min(640px, 70dvh);
+    /* ارتفاع ثابت تا لیست پیام‌ها اسکرول داخلی داشته باشد و صفحه اسکرول نخورد */
+    height: min(640px, calc(100dvh - 200px));
+    min-height: 400px;
   }
   .chat-messages {
-    @apply min-h-0 flex-1 space-y-4 overflow-y-auto bg-bg/50 p-4 sm:p-5;
+    @apply min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-bg/50 p-4 sm:p-5;
+    scrollbar-gutter: stable;
   }
   .chat-bubble {
     @apply max-w-[85%] break-words rounded-lg px-3.5 py-2.5 text-sm leading-7;
     overflow-wrap: anywhere;
+  }
+  /* ستاره امتیاز — با تأخیر پلکانی یکی‌یکی روشن می‌شوند */
+  @keyframes star-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.3) rotate(-25deg);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.25) rotate(6deg);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+  }
+  .star-item {
+    display: inline-block;
+    animation: star-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .star-item-dim {
+    display: inline-block;
+    opacity: 0.22;
+  }
+
+  /* ستاره طلایی — گرادیان طلایی و درخشش ملایم */
+  .star-gold {
+    background: linear-gradient(
+      150deg,
+      #ffe9a8 0%,
+      #f5c542 28%,
+      #d99a12 52%,
+      #f7d774 76%,
+      #c98a06 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+  }
+  .star-empty {
+    color: var(--line);
+    opacity: 0.55;
+  }
+  /* درخشش آرام برای ستاره‌های پرشده */
+  @keyframes star-glow {
+    0%,
+    100% {
+      filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+    }
+    50% {
+      filter: drop-shadow(0 0 4px rgb(245 197 66 / 0.55));
+    }
+  }
+  .star-gold-animated {
+    animation:
+      star-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+      star-glow 2.6s ease-in-out 0.6s infinite;
   }
   .rmdp-container {
     max-width: 100%;

@@ -104,7 +104,7 @@ export default function OperatorJobs() {
   const list = tab === "active" ? active : archive;
   const earned = archive
     .filter((o) => o.status === "completed")
-    .reduce((s, o) => s + o.operatorAmount, 0);
+    .reduce((s, o) => s + (o.operatorAmount ?? 0), 0);
 
   return (
     <div className="space-y-4">

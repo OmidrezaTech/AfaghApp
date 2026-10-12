@@ -52,10 +52,29 @@ export interface WalletInfo {
 export interface WalletCharge {
   id: number;
   amount: number;
+  /** مبلغی که کاربر اعلام کرده (اگر ادمین اصلاح کرده باشد با amount فرق دارد) */
+  declaredAmount: number;
+  /** آیا ادمین مبلغ را اصلاح کرده است؟ */
+  amountEdited: boolean;
   receiptUrl: string;
   status: "pending" | "approved" | "rejected";
   reviewNote: string | null;
   createdAt: string | null;
+}
+
+/** کارت بانکی برای واریز به کیف پول */
+export interface DepositCard {
+  id: number;
+  title: string;
+  cardNumber: string;
+  /** شماره با چهار رقم آخر پنهان — برای نمایش خلاصه */
+  maskedNumber: string;
+  holder: string;
+  sheba: string | null;
+  bankName: string | null;
+  note: string | null;
+  isActive: boolean;
+  sortOrder: number;
 }
 
 export const WALLET_KIND_FA: Record<string, string> = {
@@ -73,6 +92,7 @@ export interface Order {
   id: number;
   customerId: number;
   operatorId: number | null;
+  instituteId?: number | null;
   categoryId?: number;
   serviceTypeId?: number | null;
   serviceTypeName?: string | null;
@@ -83,9 +103,13 @@ export interface Order {
   attachmentUrl: string | null;
   status: string;
   amount: number;
-  commission: number;
-  operatorAmount: number;
+  /** سهم اپراتور و کمیسیون فقط برای اپراتور/موسسه/ادمین ارسال می‌شود */
+  commission?: number;
+  operatorAmount?: number;
   rating: number | null;
+  /** امتیازی که اپراتور به مشتری داده */
+  customerRating?: number | null;
+  customerRatingComment?: string;
   createdAt: string | null;
   updatedAt?: string | null;
   customerName: string | null;
@@ -99,6 +123,40 @@ export const ACTIVE_STATUSES = ["created", "accepted", "invoiced", "paid", "in_p
 /** وضعیت‌های آرشیوی (پایان‌یافته) */
 export const ARCHIVED_STATUSES = ["completed", "cancelled"];
 
+/** اقلام فاکتور داخل پیام سیستمی چت */
+export interface InvoiceMessageData {
+  invoiceId: number;
+  amount: number;
+  items: { title: string; unitPrice: number; note?: string | null }[];
+}
+
+/** پرداخت از کیف پول داخل پیام سیستمی چت */
+export interface PaymentMessageData {
+  amount: number;
+  kind: "wallet";
+  remainingBalance: number;
+}
+
+/** درخواست پرداخت فاکتور از کیف پول (پیام داخل چت) */
+export interface PaymentRequestData {
+  amount: number;
+  orderId: number;
+}
+
+/** نظر/بازخورد ثبت‌شده به‌صورت پیام در چت */
+export interface RatingMessageData {
+  rating: number;
+  comment: string;
+  /** چه کسی نظر را ثبت کرده است */
+  by: "customer" | "operator";
+}
+
+/** آزادسازی پول به اپراتور (پیام داخل چت) */
+export interface ReleaseMessageData {
+  operatorAmount: number;
+  commission: number;
+}
+
 export interface ChatMessage {
   id: number;
   conversationId: number;
@@ -111,8 +169,29 @@ export interface ChatMessage {
   fileUrl: string | null;
   fileName: string | null;
   kind: string;
+  /** داده ساختاریافته پیام سیستمی (فاکتور/پرداخت/نظر/آزادسازی پول) */
+  data?:
+    | InvoiceMessageData
+    | PaymentMessageData
+    | PaymentRequestData
+    | RatingMessageData
+    | ReleaseMessageData
+    | Record<string, unknown>
+    | null;
+  /** وضعیت ریویو مدرک: none | pending | approved | rejected */
+  reviewStatus: "none" | "pending" | "approved" | "rejected";
+  /** توضیح اپراتور هنگام تایید یا رد مدرک */
+  reviewNote: string | null;
+  reviewedAt: string | null;
   createdAt: string | null;
 }
+
+export const REVIEW_FA: Record<ChatMessage["reviewStatus"], string> = {
+  none: "",
+  pending: "در انتظار بررسی",
+  approved: "تایید شده",
+  rejected: "رد شده",
+};
 
 export const ORDER_STATUS_FA: Record<string, string> = {
   created: "ثبت شد",

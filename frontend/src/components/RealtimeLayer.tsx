@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
@@ -54,9 +54,29 @@ export default function RealtimeLayer() {
   const role = user?.role;
   const userId = user?.id;
 
+  // مسیر فعلی در ref نگه‌داری می‌شود تا با هر ناوبری، افکت اصلی دوباره اجرا و
+  // همه‌ی listenerها حذف/اضافه نشوند (اتصال realtime پایدار می‌ماند).
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
+
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
+
+    // ---------- پایداری اتصال ----------
+    // اگر ارتباط قطع شد، همه‌چیز دوباره زنده می‌شود (بعد از برقراری مجدد).
+    const onReconnect = () => {
+      // رویدادهای جاافتاده در زمان قطعی با یک fetch سبک جبران می‌شوند
+      emitLocal("socket:reconnected", {});
+    };
+    socket.on("connect", onReconnect);
+    socket.on("disconnect", (reason: string) => {
+      // قطع موقت: کلاینت خودش دوباره وصل می‌شود؛ فقط به کاربر اطلاع می‌دهیم
+      // تا با رفرس دستی نتواند چیزی را از دست بدهد.
+      if (reason !== "io client disconnect") {
+        emitLocal("socket:offline", {});
+      }
+    });
 
     // ---------- سفارش‌ها ----------
 
@@ -82,7 +102,8 @@ export default function RealtimeLayer() {
     const onOrderAccepted = (d: { orderId: number }) => {
       emitLocal("order:accepted", d);
       const target = `/app/orders/${d.orderId}`;
-      if (pathname !== target && !pathname?.startsWith("/app/orders/")) {
+      const here = pathRef.current;
+      if (here !== target && !here?.startsWith("/app/orders/")) {
         if (role === "operator" || role === "institute_manager") {
           notify("سفارش قبول شد", "به گفتگو با مشتری متصل شدید", "success");
           router.push(target);
@@ -120,10 +141,29 @@ export default function RealtimeLayer() {
 
     const onMessageNew = (d: { orderId: number; message: { id: number; senderId: number } }) => {
       emitLocal("message:new", d);
-      if (d.message?.senderId !== userId && !pathname?.startsWith(`/app/orders/${d.orderId}`)) {
+      const here = pathRef.current;
+      if (d.message?.senderId !== userId && !here?.startsWith(`/app/orders/${d.orderId}`)) {
         beep();
         notify(`پیام جدید — سفارش #${d.orderId}`, undefined, "info", `/app/orders/${d.orderId}`);
       }
+    };
+
+    // نتیجه ریویو مدرک ضمیمه‌شده (بانک مدارک) توسط اپراتور
+    const onMessageReview = (d: {
+      orderId: number;
+      message: { id: number; senderId: number; reviewStatus: string; title?: string | null };
+    }) => {
+      emitLocal("message:review", d);
+      const m = d.message;
+      if (!m || m.senderId === userId) return;  // خود اپراتور نیازی به نوتیفیکیشن ندارد
+      const ok = m.reviewStatus === "approved";
+      beep();
+      notify(
+        ok ? "مدرک تایید شد" : "مدرک رد شد",
+        `${m.title ?? "مدرک"} — سفارش #${d.orderId}`,
+        ok ? "success" : "warn",
+        `/app/orders/${d.orderId}`,
+      );
     };
 
     const onSupportNew = (d: { conversationId?: number; fromSupport?: boolean; userId?: number; userName?: string }) => {
@@ -211,13 +251,12 @@ export default function RealtimeLayer() {
 
     // ---------- تیم پشتیبانی ----------
     // رخدادهای تیم پشتیبانی (ادمین/پشتیبان) - event name های مخصوص staff
-    const staffEvents = ["wallet:charge-new", "settlement:new", "receipt:new", "ticket:new", "complaint:new", "verdict:needs-execution"];
+    const staffEvents = ["wallet:charge-new", "settlement:new", "ticket:new", "complaint:new", "verdict:needs-execution"];
     const staffHandlers: Record<string, (d: Record<string, unknown>) => void> = {};
     if (role === "admin" || role === "support") {
       const meta: Record<string, { title: string; body?: string; href: string }> = {
         "wallet:charge-new": { title: "درخواست شارژ کیف پول", body: "بررسی و تایید کنید", href: "/admin/payments" },
         "settlement:new": { title: "درخواست تسویه جدید", body: "بررسی و واریز کنید", href: "/admin/payments" },
-        "receipt:new": { title: "رسید پرداخت سفارش", body: "بررسی و تایید کنید", href: "/admin/payments" },
         "ticket:new": { title: "گفتگوی پشتیبانی جدید", href: "/support" },
         "complaint:new": { title: "شکایت جدید", body: "نیاز به داوری", href: "/support/complaints" },
         "verdict:needs-execution": { title: "رأی داوری منتظر اجرا", href: "/support/complaints" },
@@ -241,6 +280,7 @@ export default function RealtimeLayer() {
     socket.on("order:accepted", onOrderAccepted);
     socket.on("order:paid", onOrderStatus);
     socket.on("message:new", onMessageNew);
+    socket.on("message:review", onMessageReview);
     socket.on("support:new-message", onSupportNew);
     socket.on("wallet:charge-approved", onChargeApproved);
     socket.on("wallet:charge-rejected", onChargeRejected);
@@ -249,6 +289,7 @@ export default function RealtimeLayer() {
     socket.on("complaint:defense", onComplaintDefense);
 
     return () => {
+      socket.off("connect", onReconnect);
       socket.off("order:new", onOrderNew);
       socket.off("order:status", onOrderStatus);
       socket.off("institute:invited", onInstituteInvited);
@@ -257,6 +298,7 @@ export default function RealtimeLayer() {
       socket.off("order:accepted", onOrderAccepted);
       socket.off("order:paid", onOrderStatus);
       socket.off("message:new", onMessageNew);
+      socket.off("message:review", onMessageReview);
       socket.off("support:new-message", onSupportNew);
       socket.off("wallet:charge-approved", onChargeApproved);
       socket.off("wallet:charge-rejected", onChargeRejected);
@@ -269,7 +311,7 @@ export default function RealtimeLayer() {
         if (staffHandlers[ev]) socket.off(ev, staffHandlers[ev]);
       }
     };
-  }, [role, userId, pathname, router, user]);
+  }, [role, userId, router]);
 
   return null;
 }

@@ -38,6 +38,7 @@ from app.routers import (
     content,
     announcements,
     vault,
+    deposit_cards,
     settings as settings_router,
     services as services_router,
 )
@@ -118,6 +119,7 @@ core_app.include_router(complaints.router)
 core_app.include_router(content.router)
 core_app.include_router(announcements.router)
 core_app.include_router(vault.router)
+core_app.include_router(deposit_cards.router)
 core_app.include_router(services_router.router)
 core_app.include_router(settings_router.router)
 

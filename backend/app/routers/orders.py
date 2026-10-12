@@ -1,6 +1,9 @@
 """چرخه کامل سفارش: فرم خلاصه (نوع خدمت) → قبول اپراتور → فاکتور چنداقلامی از نرخنامه → پرداخت → تحویل → تکمیل."""
 from __future__ import annotations
 
+import json
+import logging
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -14,8 +17,10 @@ from app.models.payment import Invoice, InvoiceItem
 from app.models.services import ServiceItem, ServiceType
 from app.models.support import Complaint, ComplaintStatus
 from app.models.user import AccountStatus, User, UserRole
-from app.services import notify, wallet
+from app.services import notify, sms, wallet
 from app.services.uploads import save_upload
+
+logger = logging.getLogger("afagh.orders")
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -141,7 +146,7 @@ async def create_order(
     db: AsyncSession = Depends(get_db),
 ):
     order = await _new_order(user, db, body.serviceTypeId, body.description.strip(), body.location, None)
-    return _order_dict(order)
+    return _order_dict(order, viewer=user)
 
 
 @router.post("/with-file")
@@ -155,7 +160,7 @@ async def create_order_with_file(
 ):
     file_url = await save_upload(file, subdir="orders") if file else None
     order = await _new_order(user, db, serviceTypeId, description.strip(), location or None, file_url)
-    return _order_dict(order)
+    return _order_dict(order, viewer=user)
 
 
 async def _get_order_for_operator_or_customer(order_id: int, user: User, db: AsyncSession) -> Order:
@@ -167,6 +172,94 @@ async def _get_order_for_operator_or_customer(order_id: int, user: User, db: Asy
     if not (is_party or is_staff):
         raise HTTPException(403, "دسترسی مجاز نیست")
     return order
+
+
+async def _broadcast_order(order: Order, status: str, db: AsyncSession | None = None) -> None:
+    """تغییر وضعیت سفارش به همه‌ی طرف‌های درگیر + تیم نظارت.
+
+    طرفین در اتاق شخصی خودشان هم رویداد را می‌گیرند تا لیست سفارش/گفتگویشان
+    بدون باز بودن صفحه چت هم به‌روز شود. اگر سرویس پیامک فعال باشد، همان
+    اعلان با پیامک هم فرستاده می‌شود.
+    """
+    await notify.emit_order_status_for_users(
+        order.id, status, [order.customer_id, order.operator_id]
+    )
+    if db is None:
+        return
+    try:
+        phones = []
+        for uid in (order.customer_id, order.operator_id):
+            if not uid:
+                continue
+            party = await db.get(User, uid)
+            if party and party.phone:
+                phones.append(party.phone)
+        await sms.notify_order_status(
+            db, status=status, order_id=order.id, phones=phones
+        )
+    except Exception:  # noqa: BLE001 — اعلان نباید جریان سفارش را خراب کند
+        logger.exception("ارسال اعلان وضعیت سفارش %s ناموفق بود", order.id)
+
+
+async def add_system_message(
+    db: AsyncSession,
+    order_id: int,
+    body: str,
+    *,
+    meta: str | None = None,
+    payload: dict | None = None,
+    sender_id: int | None = None,
+) -> Message | None:
+    """ثبت یک پیام سیستمی در گفتگوی سفارش.
+
+    پیام‌های غیرقابل‌حذف‌اند و رویدادشان real-time به طرفین می‌رسد تا نمایش
+    فاکتور/پرداخت داخل چت بدون لود تازه انجام شود. اگر گفتگو هنوز شروع نشده
+    باشد، پیام نادیده گرفته می‌شود (خطایی رخ نمی‌دهد).
+    """
+    conv = await db.scalar(select(Conversation).where(Conversation.order_id == order_id))
+    if conv is None:
+        return None
+    msg = Message(
+        conversation_id=conv.id,
+        sender_id=sender_id or conv.operator_id or conv.customer_id,
+        kind="system",
+        body=body,
+        meta=meta,
+        data=json.dumps(payload, ensure_ascii=False) if payload else None,
+    )
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+    # طرفین گفتگو در اتاق شخصی خودشان هم رویداد را می‌گیرند (برای لیست‌ها)
+    await notify.emit_message_new(
+        order_id,
+        _system_msg_dict(msg),
+        [conv.customer_id, conv.operator_id],
+    )
+    return msg
+
+
+def _system_msg_dict(m: Message) -> dict:
+    """شکل پیام سیستمی همسان با پیام‌های چت (برای real-time)."""
+    payload = None
+    if m.data:
+        try:
+            payload = json.loads(m.data)
+        except (TypeError, ValueError):
+            payload = None
+    return {
+        "id": m.id,
+        "conversationId": m.conversation_id,
+        "senderId": m.sender_id,
+        "body": m.body,
+        "title": None,
+        "meta": m.meta,
+        "fileUrl": None,
+        "fileName": None,
+        "kind": "system",
+        "data": payload,
+        "createdAt": m.created_at.isoformat() if m.created_at else None,
+    }
 
 
 @router.get("/available")
@@ -193,7 +286,7 @@ async def available_orders(user: User = Depends(get_current_user), db: AsyncSess
         .scalars()
         .all()
     )
-    return [_order_dict(o) for o in rows]
+    return [_order_dict(o, viewer=user) for o in rows]
 
 
 @router.get("/mine")
@@ -203,7 +296,7 @@ async def my_orders(user: User = Depends(get_current_user), db: AsyncSession = D
     else:
         q = select(Order).where(Order.operator_id == user.id)
     rows = (await db.execute(q.order_by(Order.created_at.desc()))).scalars().all()
-    return [_order_dict(o) for o in rows]
+    return [_order_dict(o, viewer=user) for o in rows]
 
 
 @router.get("/institute")
@@ -221,20 +314,20 @@ async def institute_orders(user: User = Depends(get_current_user), db: AsyncSess
         .scalars()
         .all()
     )
-    return [_order_dict(o) for o in rows]
+    return [_order_dict(o, viewer=user) for o in rows]
 
 
 @router.get("/{order_id}")
 async def get_order(order_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     order = await _get_order_for_operator_or_customer(order_id, user, db)
-    data = _order_dict(order)
+    data = _order_dict(order, viewer=user)
 
     # آخرین فاکتور با آیتم‌ها
     inv = await db.scalar(
         select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
     )
     if inv:
-        data["invoice"] = _invoice_dict(inv)
+        data["invoice"] = _invoice_dict(inv, viewer=user)
     return data
 
 
@@ -292,7 +385,7 @@ async def accept_order(
             )
         )
         await db.commit()
-        await notify.emit_order_status(order.id, "accepted")
+        await _broadcast_order(order, "accepted", db)
         await notify.emit_to_user(order.customer_id, "order:accepted", {"orderId": order.id})
         # به خود اپراتور هم اطلاع بده تا سوییچ خودکار به پیام‌رسان انجام شود
         await notify.emit_to_user(user.id, "order:accepted", {"orderId": order.id})
@@ -306,7 +399,11 @@ async def accept_order(
         if existing is None:
             db.add(OrderReject(order_id=order.id, user_id=user.id))
             await db.commit()
-    return _order_dict(order)
+
+    # بعد از commit، ستون‌های onupdate (مثل updated_at) منقضی می‌شوند و خواندنشان
+    # در حالت async خطای MissingGreenlet می‌دهد؛ پس قبل از ساخت پاسخ، تازه‌سازی می‌کنیم.
+    await db.refresh(order)
+    return _order_dict(order, viewer=user)
 
 
 # ---------------- فاکتور چنداقلامی ----------------
@@ -324,13 +421,12 @@ class InvoiceIn(BaseModel):
     note: str = ""
 
 
-def _invoice_dict(inv: Invoice) -> dict:
-    return {
+def _invoice_dict(inv: Invoice, *, viewer: User | None = None) -> dict:
+    """نمایش فاکتور — سهم اپراتور و کمیسیون فقط برای غیر مشتری."""
+    data = {
         "id": inv.id,
         "orderId": inv.order_id,
         "amount": inv.amount,
-        "commission": inv.commission,
-        "operatorAmount": inv.operator_amount,
         "note": inv.note,
         "status": inv.status,
         "createdAt": inv.created_at.isoformat() if inv.created_at else None,
@@ -347,6 +443,11 @@ def _invoice_dict(inv: Invoice) -> dict:
             for it in inv.items
         ],
     }
+    if viewer is not None and viewer.role == UserRole.CUSTOMER:
+        return data
+    data["commission"] = inv.commission
+    data["operatorAmount"] = inv.operator_amount
+    return data
 
 
 @router.post("/{order_id}/invoice")
@@ -379,6 +480,7 @@ async def issue_invoice(
 
     total = 0
     seen_items: set[int] = set()
+    _invoice_items_with_names: list[tuple[InvoiceItemIn, ServiceItem]] = []
     for idx, it in enumerate(body.items):
         si = await db.get(ServiceItem, it.serviceItemId)
         if si is None or not si.is_active:
@@ -392,6 +494,7 @@ async def issue_invoice(
             raise HTTPException(400, f"آیتم {idx + 1}: قیمت زیرخدمت در نرخنامه تنظیم نشده است")
         row_total = unit_price  # تعداد حذف شد - هر زیرخدمت یک‌بار
         total += row_total
+        _invoice_items_with_names.append((it, si))
         db.add(
             InvoiceItem(
                 invoice_id=inv.id,
@@ -420,8 +523,37 @@ async def issue_invoice(
     await db.commit()
     await db.refresh(inv)
 
-    await notify.emit_order_status(order.id, "invoiced")
+    # فاکتور به شکل یک پیام سیستمی در چت ثبت می‌شود تا همه رویه‌های مالی
+    # در همان گفتگو دیده شوند (نه فقط در پنل کناری صفحه سفارش).
+    await add_system_message(
+        db,
+        order.id,
+        f"فاکتور #{inv.id} صادر شد — جمع کل {total:,} تومان",
+        meta="invoice",
+        payload={
+            "invoiceId": inv.id,
+            "amount": total,
+            # سهم اپراتور/کمیسیون عمداً اینجا نیست؛ این پیام به مشتری هم می‌رسد
+            "items": [
+                {"title": si.name, "unitPrice": si.base_price, "note": it.note.strip()[:500]}
+                for it, si in _invoice_items_with_names
+            ],
+        },
+        sender_id=order.operator_id or order.customer_id,
+    )
+
+    await _broadcast_order(order, "invoiced", db)
     await notify.emit_to_user(order.customer_id, "order:invoiced", {"orderId": order.id})
+
+    # درخواست پرداخت هم یک پیام است تا دکمه «پرداخت از کیف پول» داخل چت باشد
+    await add_system_message(
+        db,
+        order.id,
+        f"برای تکمیل سفارش، فاکتور به مبلغ {total:,} تومان از کیف پول پرداخت شود.",
+        meta="payment_request",
+        payload={"amount": total, "orderId": order.id},
+        sender_id=order.operator_id or order.customer_id,
+    )
     return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
 
 
@@ -437,7 +569,7 @@ async def get_invoice(
     )
     if inv is None:
         return None
-    return _invoice_dict(inv)
+    return _invoice_dict(inv, viewer=user)
 
 
 # ---------------- انصراف ----------------
@@ -486,7 +618,7 @@ async def cancel_order(
         )
     await db.commit()
 
-    await notify.emit_order_status(order.id, "cancelled")
+    await _broadcast_order(order, "cancelled", db)
     await notify.emit_to_user(order.customer_id, "order:cancelled", {"orderId": order.id})
     if order.operator_id:
         await notify.emit_to_user(order.operator_id, "order:cancelled", {"orderId": order.id})
@@ -603,7 +735,21 @@ async def pay_from_wallet(
     order.status = OrderStatus.PAID
     await db.commit()
 
-    await notify.emit_order_status(order.id, "paid")
+    # رسید پرداخت از کیف پول هم به شکل پیام سیستمی در چت ثبت می‌شود
+    await add_system_message(
+        db,
+        order.id,
+        f"پرداخت از کیف پول انجام شد — {order.amount:,} تومان به صندوق امانی سفارش واریز شد.",
+        meta="payment",
+        payload={
+            "amount": order.amount,
+            "kind": "wallet",
+            "remainingBalance": balance - order.amount,
+        },
+        sender_id=user.id,
+    )
+
+    await _broadcast_order(order, "paid", db)
     await notify.emit_to_user(order.customer_id, "order:paid", {"orderId": order.id})
     if order.operator_id:
         await notify.emit_to_user(order.operator_id, "order:paid", {"orderId": order.id})
@@ -627,13 +773,34 @@ async def deliver_order(
         raise HTTPException(400, "پرداخت تایید نشده است")
     order.status = OrderStatus.DELIVERED
     await db.commit()
-    await notify.emit_order_status(order.id, "delivered")
+    await add_system_message(
+        db, order.id, "اپراتور کار را به مشتری تحویل داد.", sender_id=user.id
+    )
+    # درخواست تایید + نظر داخل چت
+    await add_system_message(
+        db,
+        order.id,
+        "کار تحویل داده شد؛ با تایید شما وجه آزاد می‌شود.",
+        # بدون مبلغ — تقسیم‌بندی مالی نباید به مشتری نمایش داده شود
+        meta="confirm_request",
+        payload={},
+        sender_id=user.id,
+    )
+    await _broadcast_order(order, "delivered", db)
     await notify.emit_to_user(order.customer_id, "order:delivered", {"orderId": order.id})
     return {"ok": True}
 
 
 class CompleteIn(BaseModel):
-    rating: int | None = None
+    rating: float | None = None
+    comment: str = ""
+
+
+def _valid_rating(value: float | None) -> bool:
+    """امتیاز باید بین ۰٫۵ تا ۵ و با گام نیم باشد (۳٫۵ مجاز، ۳٫۳ نه)."""
+    if value is None:
+        return False
+    return 0.5 <= value <= 5 and abs(value * 2 - round(value * 2)) < 1e-6
 
 
 @router.post("/{order_id}/complete")
@@ -650,12 +817,12 @@ async def complete_order(
         raise HTTPException(400, "کار هنوز تحویل نشده است")
 
     if body.rating is not None:
-        if not (1 <= body.rating <= 5):
-            raise HTTPException(400, "امتیاز باید بین ۱ تا ۵ باشد")
-        order.rating = body.rating
+        if not _valid_rating(body.rating):
+            raise HTTPException(400, "امتیاز باید بین ۰٫۵ تا ۵ و با گام نیم باشد")
+        order.rating = float(body.rating)
         op = await db.get(User, order.operator_id)
         if op:
-            total = op.avg_rating * op.rating_count + body.rating
+            total = float(op.avg_rating or 0) * op.rating_count + float(body.rating)
             op.rating_count += 1
             op.avg_rating = total / op.rating_count
 
@@ -675,7 +842,127 @@ async def complete_order(
     await wallet.add_transaction(db, None, order.id, "commission", order.commission, "کمیسیون پلتفرم")
     await db.commit()
 
-    await notify.emit_order_status(order.id, "completed")
+    # ابتدا نظر مشتری ثبت می‌شود و بعد آزادسازی پول؛ تا در گفتگو اول نظر
+    # مشتری دیده شود و سپس نتیجه مالی کار.
+    if body.rating is not None:
+        await add_system_message(
+            db,
+            order.id,
+            "نظر مشتری درباره این کار ثبت شد.",
+            meta="rating",
+            payload={
+                "rating": body.rating,
+                "comment": (body.comment or "").strip()[:600],
+                "by": "customer",
+            },
+            sender_id=user.id,
+        )
+
+    await add_system_message(
+        db,
+        order.id,
+        "کار تایید نهایی شد و وجه به‌صورت خودکار آزاد شد.",
+        # مبلغ فقط در دیتابیس ثبت می‌شود؛ در پیام چت نیست چون مشتری
+        # نباید از تقسیم‌بندی (سهم اپراتور و کمیسیون) باخبر شود.
+        meta="release",
+        payload={"released": True},
+        sender_id=user.id,
+    )
+
+    await _broadcast_order(order, "completed", db)
+    return {"ok": True}
+
+
+class CustomerRatingIn(BaseModel):
+    """امتیاز اپراتور به مشتری — نیم‌امتیاز مجاز است و نظر اختیاری."""
+
+    rating: float
+    comment: str = ""
+
+
+@router.post("/{order_id}/customer-rating")
+async def rate_customer(
+    order_id: int,
+    body: CustomerRatingIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """اپراتور به مشتریِ همین سفارش امتیاز می‌دهد.
+
+    فقط بعد از پایان سفارش و فقط یک‌بار. نتیجه هم به‌صورت پیام در گفتگو ثبت
+    می‌شود (پیام‌ها تغییرناپذیرند، پس امتیاز تکراری پذیرفته نمی‌شود).
+    """
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور این سفارش می‌تواند امتیاز بدهد")
+    if order.status != OrderStatus.COMPLETED:
+        raise HTTPException(400, "امتیازدهی فقط پس از پایان سفارش ممکن است")
+    if order.customer_rating is not None:
+        raise HTTPException(400, "برای این سفارش قبلاً امتیاز ثبت شده است")
+    if not _valid_rating(body.rating):
+        raise HTTPException(400, "امتیاز باید بین ۰٫۵ تا ۵ و با گام نیم باشد")
+
+    order.customer_rating = float(body.rating)
+    order.customer_rating_comment = (body.comment or "").strip()[:500]
+
+    customer = await db.get(User, order.customer_id)
+    if customer:
+        total = float(customer.avg_rating or 0) * customer.rating_count + float(body.rating)
+        customer.rating_count += 1
+        customer.avg_rating = round(total / customer.rating_count, 2)
+    await db.commit()
+
+    await add_system_message(
+        db,
+        order.id,
+        "اپراتور به همکاری شما امتیاز داد.",
+        meta="customer_rating",
+        payload={
+            "rating": order.customer_rating,
+            "comment": order.customer_rating_comment,
+            "by": "operator",
+        },
+        sender_id=user.id,
+    )
+    await notify.emit_to_user(order.customer_id, "user:rated", {"orderId": order.id})
+    return {"ok": True, "avgRating": customer.avg_rating if customer else None}
+
+
+class ReviewIn(BaseModel):
+    """ثبت نظر/بازخورد درباره طرف مقابل — به‌صورت پیام در چت."""
+
+    rating: float
+    comment: str = ""
+
+
+@router.post("/{order_id}/review")
+async def review_counterpart(
+    order_id: int,
+    body: ReviewIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """اپراتور پس از پایان کار می‌تواند نظرش را درباره مشتری به‌صورت پیام بفرستد."""
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش")
+    if order.status != OrderStatus.COMPLETED:
+        raise HTTPException(400, "ثبت نظر پس از پایان کار امکان‌پذیر است")
+    if not _valid_rating(body.rating):
+        raise HTTPException(400, "امتیاز باید بین ۰٫۵ تا ۵ و با گام نیم باشد")
+
+    await add_system_message(
+        db,
+        order.id,
+        "نظر اپراتور درباره این مشتری ثبت شد.",
+        meta="rating",
+        payload={
+            "rating": float(body.rating),
+            "comment": (body.comment or "").strip()[:600],
+            "by": "operator",
+        },
+        sender_id=user.id,
+    )
     return {"ok": True}
 
 
@@ -754,6 +1041,7 @@ async def file_complaint(
     await db.refresh(complaint)
 
     await notify.emit_to_staff("complaint:new", {"orderId": order.id, "complaintId": complaint.id})
+    await _broadcast_order(order, "disputed", db)
     # طرف مقابل از ثبت شکایت باخبر می‌شود تا بتواند دفاعیه بنویسد
     if against:
         await notify.emit_to_user(
@@ -768,11 +1056,17 @@ async def file_complaint(
     return {"ok": True, "complaintId": complaint.id}
 
 
-def _order_dict(o: Order) -> dict:
-    return {
+def _order_dict(o: Order, *, viewer: User | None = None) -> dict:
+    """نمایش سفارش.
+
+    `commission` و `operatorAmount` فقط به اپراتور/موسسه/ادمین نشان داده می‌شود؛
+    مشتری نباید تقسیم‌بندی مالی (سهم اپراتور و کمیسیون) را ببیند.
+    """
+    data = {
         "id": o.id,
         "customerId": o.customer_id,
         "operatorId": o.operator_id,
+        "instituteId": o.institute_id,
         "serviceTypeId": o.service_type_id,
         "serviceTypeName": o.service_type.name if o.service_type else None,
         "categoryName": o.service_type.name if o.service_type else None,  # سازگاری
@@ -782,9 +1076,10 @@ def _order_dict(o: Order) -> dict:
         "attachmentUrl": o.attachment_file,
         "status": o.status.value,
         "amount": o.amount,
-        "commission": o.commission,
-        "operatorAmount": o.operator_amount,
         "rating": o.rating,
+        # امتیازی که اپراتور به مشتری داده — هر دو طرف می‌بینند
+        "customerRating": o.customer_rating,
+        "customerRatingComment": o.customer_rating_comment or "",
         "createdAt": o.created_at.isoformat() if o.created_at else None,
         "updatedAt": o.updated_at.isoformat() if o.updated_at else None,
         "customerName": o.customer.full_name if o.customer else None,
@@ -792,3 +1087,8 @@ def _order_dict(o: Order) -> dict:
         "customerOnline": bool(o.customer.is_online) if o.customer else False,
         "operatorOnline": bool(o.operator.is_online) if o.operator else False,
     }
+    if viewer is not None and viewer.role == UserRole.CUSTOMER:
+        return data
+    data["commission"] = o.commission
+    data["operatorAmount"] = o.operator_amount
+    return data

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Alert, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -9,7 +10,19 @@ interface Row {
   key: string;
   value: string;
   label: string;
+  /** تنظیمات حساس — مقدار واقعی هرگز به مرورگر نمی‌آید */
+  isSecret?: boolean;
+  hasValue?: boolean;
 }
+
+/** تنظیمات ملی پیامک — خصوصی‌اند و در بخش عمومی نمایش داده نمی‌شوند */
+const MELI_KEYS = [
+  "melipayamak_enabled",
+  "melipayamak_user",
+  "melipayamak_password",
+  "melipayamak_sender",
+  "sms_order_notifications",
+];
 
 export default function AdminSettings() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -17,26 +30,123 @@ export default function AdminSettings() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
 
-  useEffect(() => {
+  // --- ملی پیامک ---
+  const [showPass, setShowPass] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [testPhone, setTestPhone] = useState("");
+  const [credit, setCredit] = useState<{
+    ok: boolean;
+    credit?: number | string;
+    error?: string;
+    message?: string;
+  } | null>(null);
+  const [numbers, setNumbers] = useState<
+    { ok: boolean; error?: string; numbers?: { number: string; sender: string }[] }
+  | null>(null);
+
+  const load = useCallback(() => {
+    // /all شامل تنظیمات خصوصی است (مثل ملی پیامک) — رمزها به‌صورت خالی می‌آیند
     api
-      .get<Record<string, { value: string; label: string }>>("/api/settings")
+      .get<Record<string, Omit<Row, "key">>>("/api/settings/all")
       .then((data) => {
-        const list = Object.entries(data).map(([key, v]) => ({ key, ...v }));
+        const list: Row[] = Object.entries(data).map(([key, v]) => ({
+          key,
+          value: v.value,
+          label: v.label,
+          isSecret: v.isSecret,
+          hasValue: v.hasValue,
+        }));
         setRows(list);
         setDrafts(Object.fromEntries(list.map((r) => [r.key, r.value])));
       })
       .catch((e) => setError(e.message));
   }, []);
 
-  const save = async (key: string) => {
+  useEffect(load, [load]);
+
+  const flash = (msg: string) => {
+    setOk(msg);
+    setTimeout(() => setOk(""), 2500);
+  };
+
+  const save = async (key: string, valueOverride?: string) => {
     setError("");
     setOk("");
     try {
-      await api.post("/api/settings", { key, value: drafts[key] });
-      setOk("ذخیره شد ✓");
-      setTimeout(() => setOk(""), 2000);
+      await api.post("/api/settings", {
+        key,
+        value: valueOverride ?? drafts[key] ?? "",
+      });
+      flash("ذخیره شد ✓");
+      // وضعیت سرویس پیامک ممکن است تغییر کند
+      if (MELI_KEYS.includes(key)) {
+        setCredit(null);
+        setNumbers(null);
+      }
     } catch (e: any) {
       setError(e.message);
+    }
+  };
+
+  /** ذخیره همه فیلدهای ملی پیامک یک‌جا */
+  const saveAll = async () => {
+    setError("");
+    setOk("");
+    setBusy(true);
+    try {
+      for (const key of MELI_KEYS) {
+        await api.post("/api/settings", { key, value: drafts[key] ?? "" });
+      }
+      flash("تنظیمات ملی پیامک ذخیره شد ✓");
+      setCredit(null);
+      setNumbers(null);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadCredit = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      setCredit(await api.get("/api/settings/sms/melipayamak/credit"));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadNumbers = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      setNumbers(await api.get("/api/settings/sms/melipayamak/numbers"));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    setError("");
+    setOk("");
+    const phone = testPhone.trim();
+    if (!phone) return setError("شماره برای تست را وارد کنید");
+    setBusy(true);
+    try {
+      await api.post(
+        `/api/settings/sms/melipayamak/test?phone=${encodeURIComponent(phone)}`,
+      );
+      flash("پیامک آزمایشی ارسال شد ✓");
+      setTestPhone("");
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -48,8 +158,22 @@ export default function AdminSettings() {
   ];
   const commissions = rows.filter((r) => commissionKeys.includes(r.key));
   const others = rows.filter(
-    (r) => !commissionKeys.includes(r.key) && r.key !== "commission_percent",
+    (r) => !commissionKeys.includes(r.key) && !MELI_KEYS.includes(r.key),
   );
+
+  const isOn = ["1", "true", "yes", "on", "فعال"].includes(
+    (drafts.melipayamak_enabled ?? "").toLowerCase(),
+  );
+  // رمز هرگز از سرور برنمی‌گردد؛ اگر قبلاً ذخیره شده باشد با hasValue می‌فهمیم
+  const passRow = rows.find((r) => r.key === "melipayamak_password");
+  const hasPass = !!((drafts.melipayamak_password || "").trim() || passRow?.hasValue);
+  const orderSms = ["1", "true", "yes", "on", "فعال"].includes(
+    (drafts.sms_order_notifications ?? "").toLowerCase(),
+  );
+  const ready =
+    !!(drafts.melipayamak_user || "").trim() &&
+    hasPass &&
+    !!(drafts.melipayamak_sender || "").trim();
 
   return (
     <div className="space-y-4">
@@ -60,7 +184,249 @@ export default function AdminSettings() {
       {error && <Alert>{error}</Alert>}
       {ok && <Alert tone="success">{ok}</Alert>}
 
-      {/* کمیسیون‌ها */}
+      {/* دسترسی سریع به مدیریت کارت‌های واریز */}
+      <Link
+        href="/admin/deposit-cards"
+        className="card flex items-center gap-3 p-4 transition-colors hover:border-brand"
+      >
+        <Icon name="card" size={20} className="shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold">کارت‌های واریز کیف پول</div>
+          <p className="mt-0.5 text-xs leading-5 text-muted">
+            افزودن، ویرایش، فعال/غیرفعال و حذف کارت‌هایی که کاربران برای شارژ
+            کیف پول استفاده می‌کنند. اگر کارتی به مشکل بخورد، آن را غیرفعال کنید.
+          </p>
+        </div>
+        <Icon name="left" size={16} className="shrink-0 text-muted" />
+      </Link>
+
+      {/* ================= ملی پیامک ================= */}
+      <div className="card !p-0">
+        <h2 className="flex flex-wrap items-center gap-2 border-b border-line p-4 text-sm font-bold">
+          <Icon name="chat" size={16} className="text-accent" />
+          سرویس پیامک (ملی پیامک)
+          <span
+            className={`badge mr-auto ${
+              isOn ? "bg-success/10 text-success" : "bg-line text-muted"
+            }`}
+          >
+            {isOn ? "فعال" : "غیرفعال"}
+          </span>
+        </h2>
+
+        <div className="space-y-4 p-4">
+          <Alert tone="info">
+            تا وقتی این سرویس فعال نشود، کدهای ورود فقط در لاگ سرور نوشته
+            می‌شوند و پیامکی برای کاربران ارسال نمی‌شود (حالت توسعه).
+          </Alert>
+
+          {/* راهنمای راه‌اندازی */}
+          <details className="rounded-xl border border-line p-3 text-xs">
+            <summary className="cursor-pointer font-bold text-muted">
+              راهنمای راه‌اندازی (۳ قدم)
+            </summary>
+            <ol className="mt-3 list-decimal space-y-2 pr-5 leading-6 text-muted">
+              <li>
+                در{" "}
+                <a
+                  href="http://www.melipayamak.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent underline"
+                >
+                  پنل ملی پیامک
+                </a>{" "}
+                ثبت‌نام کنید و نام کاربری و رمز بگیرید.
+              </li>
+              <li>نام کاربری، رمز و «شماره فرستنده» را در همین صفحه وارد کنید.</li>
+              <li>
+                دکمه «بررسی اتصال» را بزنید؛ اگر موجودی نمایش داده شد، سرویس
+                آماده است. سپس «ارسال پیامک واقعی» را روشن کنید.
+              </li>
+            </ol>
+          </details>
+
+          {/* فیلدها */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <MeliField
+              label="نام کاربری"
+              hint="همان Username پنل ملی پیامک"
+              value={drafts.melipayamak_user ?? ""}
+              onChange={(v) =>
+                setDrafts({ ...drafts, melipayamak_user: v })
+              }
+              ltr
+            />
+            <MeliField
+              label="رمز عبور"
+              hint={
+                hasPass && !(drafts.melipayamak_password || "").trim()
+                  ? "رمز ذخیره شده است — برای تغییر، رمز جدید بنویسید"
+                  : "رمز پنل — ذخیره می‌شود اما هرگز نمایش داده نمی‌شود"
+              }
+              placeholder={hasPass ? "•••••••• (ذخیره شده)" : ""}
+              value={drafts.melipayamak_password ?? ""}
+              onChange={(v) =>
+                setDrafts({ ...drafts, melipayamak_password: v })
+              }
+              type={showPass ? "text" : "password"}
+              ltr
+              action={
+                <button
+                  type="button"
+                  className="btn-quiet text-[11px]"
+                  onClick={() => setShowPass((s) => !s)}
+                >
+                  {showPass ? "پنهان کن" : "نمایش"}
+                </button>
+              }
+            />
+            <MeliField
+              label="شماره فرستنده"
+              hint="مثل 5000678 — پیش‌شماره خط شما"
+              value={drafts.melipayamak_sender ?? ""}
+              onChange={(v) =>
+                setDrafts({ ...drafts, melipayamak_sender: v })
+              }
+              ltr
+              inputMode="numeric"
+            />
+            <div className="flex flex-col justify-end gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={isOn}
+                  onChange={(e) =>
+                    setDrafts({
+                      ...drafts,
+                      melipayamak_enabled: e.target.checked ? "true" : "false",
+                    })
+                  }
+                />
+                ارسال پیامک واقعی
+              </label>
+              {!ready && (
+                <p className="text-[10px] leading-4 text-warn">
+                  برای فعال‌سازی، هر سه فیلد بالا باید پر باشند.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* اعلان وضعیت سفارش — مصرف اعتبار پیامک دارد، پس جداگانه روشن می‌شود */}
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={orderSms}
+              onChange={(e) => {
+                const next = e.target.checked ? "true" : "false";
+                setDrafts({ ...drafts, sms_order_notifications: next });
+                save("sms_order_notifications", next);
+              }}
+            />
+            <span>
+              <span className="font-bold">اعلان پیامکی تغییر وضعیت سفارش</span>
+              <span className="block text-[11px] leading-5 text-muted">
+                با هر تغییر وضعیت (پذیرش، فاکتور، پرداخت، تحویل، تکمیل، لغو یا
+                شکایت) پیامکی برای طرفین سفارش ارسال می‌شود. هر سفارش معمولاً
+                ۴ تا ۶ پیامک مصرف می‌کند.
+              </span>
+            </span>
+          </label>
+
+          {/* کمک: شماره‌های مجاز */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="btn-ghost btn-sm"
+              disabled={busy}
+              onClick={loadNumbers}
+            >
+              <Icon name="search" size={14} /> شماره‌های مجاز من
+            </button>
+            {numbers && (
+              <span className="text-[11px] text-muted">
+                {numbers.ok && (numbers.numbers?.length ?? 0) > 0
+                  ? numbers.numbers
+                      ?.map((n) => `${n.sender} (${n.number})`)
+                      .join("، ")
+                  : numbers.ok
+                    ? "شماره‌ای ثبت نشده است"
+                    : numbers.error}
+              </span>
+            )}
+          </div>
+
+          {/* موجودی */}
+          {credit && (
+            <div className="rounded-xl border border-line bg-panel2/40 p-3 text-xs">
+              {credit.ok ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    موجودی حساب:{" "}
+                    <b className="text-success">
+                      {Number(credit.credit ?? 0).toLocaleString("fa-IR")}
+                    </b>{" "}
+                    پیامک
+                  </span>
+                  <span className="text-muted">{credit.message}</span>
+                </div>
+              ) : (
+                <span className="text-danger">{credit.error}</span>
+              )}
+            </div>
+          )}
+
+          {/* دکمه‌های اقدام */}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+            <button className="btn-primary" disabled={busy} onClick={saveAll}>
+              <Icon name="check" size={15} />
+              ذخیره تنظیمات
+            </button>
+            <button
+              className="btn-ghost"
+              disabled={busy || !ready}
+              onClick={loadCredit}
+            >
+              بررسی اتصال و موجودی
+            </button>
+          </div>
+
+          {/* تست ارسال */}
+          <div className="rounded-xl border border-line p-3">
+            <div className="mb-2 text-xs font-bold text-muted">
+              ارسال پیامک آزمایشی
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                className="input max-w-[190px]"
+                dir="ltr"
+                inputMode="numeric"
+                placeholder="09xxxxxxxxx"
+                aria-label="شماره برای پیامک آزمایشی"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+              />
+              <button
+                className="btn-ghost"
+                disabled={busy || !isOn || !ready}
+                onClick={sendTest}
+                title={
+                  !isOn
+                    ? "ابتدا سرویس را فعال و ذخیره کنید"
+                    : !ready
+                      ? "فیلدهای لازم را کامل کنید"
+                      : ""
+                }
+              >
+                <Icon name="send" size={15} /> ارسال تست
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* کمیسیون */}
       <div className="card !p-0">
         <h2 className="border-b border-line p-4 text-sm font-bold">
           درصد کمیسیون پلتفرم
@@ -115,5 +481,47 @@ export default function AdminSettings() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** فیلد تنظیمات ملی پیامک */
+function MeliField({
+  label,
+  hint,
+  value,
+  onChange,
+  ltr,
+  type = "text",
+  inputMode,
+  placeholder,
+  action,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (v: string) => void;
+  ltr?: boolean;
+  type?: string;
+  inputMode?: "numeric" | "text";
+  placeholder?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <label className="field">
+      <span className="label">{label}</span>
+      <div className="flex items-center gap-1">
+        <input
+          className="input"
+          dir={ltr ? "ltr" : undefined}
+          type={type}
+          inputMode={inputMode}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {action}
+      </div>
+      {hint && <span className="text-[10px] text-muted">{hint}</span>}
+    </label>
   );
 }

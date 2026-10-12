@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -59,7 +60,11 @@ class Order(Base, TimestampMixin):
     amount: Mapped[int] = mapped_column(BigInteger, default=0)        # مبلغ فاکتور
     commission: Mapped[int] = mapped_column(BigInteger, default=0)    # سهم پلتفرم
     operator_amount: Mapped[int] = mapped_column(BigInteger, default=0)  # خالص اپراتور
-    rating: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1..5
+    # امتیاز مشتری به اپراتور — نیم‌امتیاز هم پذیرفته می‌شود (۰٫۵ تا ۵)
+    rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # امتیاز اپراتور به مشتری (نیم‌امتیاز هم پذیرفته می‌شود) + نظر کوتاه
+    customer_rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    customer_rating_comment: Mapped[str] = mapped_column(String(500), default="")
 
     # اپراتور مربوط به موسسه؟
     institute_id: Mapped[Optional[int]] = mapped_column(

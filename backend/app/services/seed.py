@@ -18,12 +18,19 @@ logger = logging.getLogger("afagh.seed")
 DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     ("operator_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون اپراتور آزاد", True),
     ("institute_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون موسسه", True),
-    ("admin_card_number", settings.ADMIN_CARD_NUMBER, "شماره کارت ادمین (کارت‌به‌کارت)", True),
-    ("admin_card_holder", settings.ADMIN_CARD_HOLDER, "نام صاحب کارت", True),
-    ("admin_sheba", settings.ADMIN_SHEBA, "شماره شبا تسویه (غیرفعال - نمایشی)", True),
     ("support_phone", "021-0000000", "تلفن پشتیبانی", True),
     ("app_title", "آفاق‌اپ", "عنوان سایت", True),
+    # ملی پیامک — پیش‌فرض غیرفعال؛ فقط ادمین می‌بیند و از همین پنل تنظیم می‌شود
+    ("melipayamak_enabled", "false", "ارسال پیامک ملی فعال است؟", False),
+    ("melipayamak_user", "", "نام کاربری ملی پیامک", False),
+    ("melipayamak_password", "", "رمز ملی پیامک", False),
+    ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
+    # اعلان پیامکی تغییر وضعیت سفارش — جدا از کد ورود
+    ("sms_order_notifications", "false", "اعلان پیامکی تغییر وضعیت سفارش", False),
 ]
+
+# تنظیمات کارت بانکی قدیمی که با «کارت‌های واریز» جایگزین شد
+LEGACY_CARD_SETTINGS = ("admin_card_number", "admin_card_holder", "admin_sheba")
 
 # نرخنامه نمونه - مالک می‌تواند از پنل ادمین ویرایش/حذف/اضافه کند
 SAMPLE_SERVICES: list[tuple[str, list[tuple[str, int]]]] = [
@@ -169,6 +176,14 @@ SEED_POSTS: list[tuple[str, str, str, str, str]] = [
 
 
 async def seed_defaults(db: AsyncSession) -> None:
+    # تنظیمات کارت بانکی قدیمی حذف می‌شوند (جایگزین: جدول کارت‌های واریز)
+    stale = await db.scalars(
+        select(SystemSetting).where(SystemSetting.key.in_(LEGACY_CARD_SETTINGS))
+    )
+    for row in stale:
+        await db.delete(row)
+        logger.info("🗑 تنظیم قدیمی حذف شد: %s", row.key)
+
     # تنظیمات
     for key, value, label, is_public in DEFAULT_SETTINGS:
         existing = await db.scalar(select(SystemSetting).where(SystemSetting.key == key))

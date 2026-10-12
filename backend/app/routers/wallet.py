@@ -107,6 +107,8 @@ async def my_charges(user: User = Depends(get_current_user), db: AsyncSession = 
         {
             "id": c.id,
             "amount": c.amount,
+            "declaredAmount": c.original_amount or c.amount,
+            "amountEdited": bool(c.original_amount and c.original_amount != c.amount),
             "receiptUrl": c.receipt_file,
             "status": c.status,
             "reviewNote": c.review_note,
@@ -117,6 +119,21 @@ async def my_charges(user: User = Depends(get_current_user), db: AsyncSession = 
 
 
 # ---------- ادمین: بررسی شارژها ----------
+
+
+def _charge_dict(c: WalletCharge, u: User | None) -> dict:
+    return {
+        "id": c.id,
+        "userId": c.user_id,
+        "userName": u.full_name if u else None,
+        "userPhone": u.phone if u else None,
+        "amount": c.amount,
+        # مبلغ اعلامی کاربر (اگر ادمین اصلاح کرده باشد با مبلغ فعلی فرق دارد)
+        "declaredAmount": c.original_amount or c.amount,
+        "amountEdited": bool(c.original_amount and c.original_amount != c.amount),
+        "receiptUrl": c.receipt_file,
+        "createdAt": c.created_at.isoformat() if c.created_at else None,
+    }
 
 
 @router.get("/charges/pending")
@@ -132,26 +149,58 @@ async def pending_charges(admin: User = Depends(get_current_admin), db: AsyncSes
         .scalars()
         .all()
     )
-    out = []
-    for c in rows:
-        u = await db.get(User, c.user_id)
-        out.append(
-            {
-                "id": c.id,
-                "userId": c.user_id,
-                "userName": u.full_name if u else None,
-                "userPhone": u.phone if u else None,
-                "amount": c.amount,
-                "receiptUrl": c.receipt_file,
-                "createdAt": c.created_at.isoformat() if c.created_at else None,
-            }
+    # نام و شماره کاربران با یک کوئری دسته‌ای (بدون N+1)
+    by_id: dict[int, User] = {}
+    if rows:
+        users = (
+            (await db.execute(select(User).where(User.id.in_({c.user_id for c in rows}))))
+            .scalars()
+            .all()
         )
-    return out
+        by_id = {u.id: u for u in users}
+    return [_charge_dict(c, by_id.get(c.user_id)) for c in rows]
+
+
+class EditChargeAmount(BaseModel):
+    amount: int
+
+
+@router.patch("/charges/{charge_id}/amount")
+async def edit_charge_amount(
+    charge_id: int,
+    body: EditChargeAmount,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """اصلاح مبلغ درخواست شارژ — مبلغ اعلامی کاربر دست‌نخورده حفظ می‌شود.
+
+    فقط در وضعیت «در انتظار بررسی» ممکن است؛ پس از تایید/رد، مبلغ نهایی است.
+    """
+    ch = await db.get(WalletCharge, charge_id)
+    if ch is None:
+        raise HTTPException(404, "درخواست شارژ یافت نشد")
+    if ch.status != "pending":
+        raise HTTPException(400, "این درخواست قبلاً بررسی شده است")
+    if body.amount <= 0:
+        raise HTTPException(400, "مبلغ نامعتبر است")
+
+    # بار اول اصلاح: مبلغ اعلامی کاربر ثبت و از این پس تغییر نمی‌کند
+    if not ch.original_amount:
+        ch.original_amount = ch.amount
+    ch.amount = body.amount
+    ch.amount_edited_by = admin.id
+    await db.commit()
+    await db.refresh(ch)
+
+    u = await db.get(User, ch.user_id)
+    return {"ok": True, **_charge_dict(ch, u)}
 
 
 class ReviewCharge(BaseModel):
     approve: bool
     note: str = ""
+    # مبلغ نهایی (اختیاری) — اگر ارسال شود همان لحظه جای مبلغ قبلی می‌نشیند
+    amount: int | None = None
 
 
 @router.post("/charges/{charge_id}/review")
@@ -166,6 +215,16 @@ async def review_charge(
         raise HTTPException(404, "درخواست شارژ یافت نشد")
     if ch.status != "pending":
         raise HTTPException(400, "این درخواست قبلاً بررسی شده است")
+
+    # امکان اصلاح مبلغ در همان درخواست تایید (اگر مستقیم تایید کرد)
+    if body.amount is not None:
+        if body.amount <= 0:
+            raise HTTPException(400, "مبلغ نامعتبر است")
+        if not ch.original_amount:
+            ch.original_amount = ch.amount
+        ch.amount = body.amount
+        ch.amount_edited_by = admin.id
+
     ch.reviewed_by = admin.id
     ch.review_note = body.note or None
 
@@ -181,12 +240,20 @@ async def review_charge(
         )
         ch.transaction_id = tx.id
         await db.commit()
-        await notify.emit_to_user(ch.user_id, "wallet:charge-approved", {"chargeId": ch.id})
+        await notify.emit_to_user(
+            ch.user_id,
+            "wallet:charge-approved",
+            {"chargeId": ch.id, "amount": ch.amount},
+        )
     else:
         ch.status = "rejected"
         await db.commit()
-        await notify.emit_to_user(ch.user_id, "wallet:charge-rejected", {"chargeId": ch.id})
-    return {"ok": True, "status": ch.status}
+        await notify.emit_to_user(
+            ch.user_id,
+            "wallet:charge-rejected",
+            {"chargeId": ch.id, "amount": ch.amount},
+        )
+    return {"ok": True, "status": ch.status, "amount": ch.amount}
 
 
 # ---------- ادمین: شارژ دستی ----------

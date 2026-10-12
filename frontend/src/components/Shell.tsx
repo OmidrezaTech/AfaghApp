@@ -91,6 +91,7 @@ const NAV: Record<Role, Entry[]> = {
       icon: "card",
       children: [
         { href: "/admin/payments", label: "مالی", icon: "wallet" },
+        { href: "/admin/deposit-cards", label: "کارت‌های واریز", icon: "card" },
         { href: "/admin/rate-card", label: "نرخنامه", icon: "tag" },
       ],
     },

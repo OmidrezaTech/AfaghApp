@@ -46,6 +46,18 @@ class Message(Base, TimestampMixin):
     file_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="text")  # text|file|system
+    # داده ساختاریافته پیام سیستمی (مثلاً اقلام فاکتور) به‌صورت JSON
+    data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # ریویو مدرک ضمیمه‌شده (مدرک بانک مدارک که برای سفارش فرستاده شده)
+    # none: بدون ریویو | pending: در انتظار بررسی اپراتور | approved | rejected
+    review_status: Mapped[str] = mapped_column(String(20), default="none", index=True)
+    reviewed_by: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    review_note: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -33,5 +33,6 @@ from app.models.support import (  # noqa: F401
     SupportMessage,
 )
 from app.models.settings import SystemSetting  # noqa: F401
+from app.models.deposit_cards import DepositCard  # noqa: F401
 from app.models.content import Announcement, BlogCategory, BlogPost  # noqa: F401
 from app.models.vault import VaultItem  # noqa: F401
