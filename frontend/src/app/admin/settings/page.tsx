@@ -23,6 +23,9 @@ const MELI_KEYS = [
   "melipayamak_api_key",
   "melipayamak_sender",
   "melipayamak_use_otp_method",
+  "sms_otp_mode",
+  "melipayamak_body_id",
+  "melipayamak_pattern_title",
   "sms_otp_pattern",
   "sms_order_notifications",
   "sms_new_job_alert",
@@ -30,6 +33,25 @@ const MELI_KEYS = [
 
 const ON_VALUES = ["1", "true", "yes", "on", "فعال"];
 const onValue = (v?: string) => ON_VALUES.includes((v ?? "").toLowerCase());
+
+/** روش‌های ارسال کد ورود */
+const OTP_MODES: { key: string; label: string; hint: string }[] = [
+  {
+    key: "text",
+    label: "متن آزاد",
+    hint: "متن پیامک را خودتان می‌نویسید و از خط خودتان ارسال می‌شود.",
+  },
+  {
+    key: "pattern",
+    label: "وبسرویس خدماتی (الگو)",
+    hint: "متن از الگوی تأییدشده پنل و از خط خدماتی اشتراکی — مناسب کد تایید.",
+  },
+  {
+    key: "otp",
+    label: "متد اختصاصی OTP",
+    hint: "ارسال کد با متد SendOtp خودِ ملی پیامک.",
+  },
+];
 
 export default function AdminSettings() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -141,20 +163,26 @@ export default function AdminSettings() {
     if (!/^09\d{9}$/.test(phone))
       return setError("شماره را به‌صورت ۱۱ رقمی مثل 09121234567 وارد کنید");
     const otpMode = onValue(drafts.melipayamak_use_otp_method);
+    const mode =
+      OTP_MODES.some((m) => m.key === drafts.sms_otp_mode)
+        ? (drafts.sms_otp_mode as string)
+        : otpMode
+          ? "otp"
+          : "text";
     setBusy(true);
     setError("");
     setOk("");
     try {
       // تنظیمات باید اول ذخیره شده باشند تا تست با مقادیر واقعی انجام شود
       if (!(await saveAll())) return;
-      await api.post("/api/settings/sms/melipayamak/test", {
-        phone,
-        mode: otpMode ? "otp" : "text",
-      });
+      const r = await api.post<{ bodyId?: string }>(
+        "/api/settings/sms/melipayamak/test",
+        { phone, mode },
+      );
       flash(
-        otpMode
-          ? "پیامک آزمایشی با متد اختصاصی OTP ارسال شد ✓"
-          : "پیامک آزمایشی با متن پترن ارسال شد ✓",
+        mode === "pattern"
+          ? `پیامک آزمایشی با الگوی ${r?.bodyId ?? ""} ارسال شد ✓`
+          : "پیامک آزمایشی ارسال شد ✓",
       );
       setTestPhone("");
     } catch (e: any) {
@@ -184,12 +212,20 @@ export default function AdminSettings() {
   const hasApiKey =
     !!(drafts.melipayamak_api_key || "").trim() || !!keyRow?.hasValue;
   const useOtpMethod = onValue(drafts.melipayamak_use_otp_method);
+  const otpMode =
+    OTP_MODES.some((m) => m.key === drafts.sms_otp_mode)
+      ? (drafts.sms_otp_mode as string)
+      : useOtpMethod
+        ? "otp"
+        : "text";
   const newJobAlert = onValue(drafts.sms_new_job_alert);
   const orderSms = onValue(drafts.sms_order_notifications);
+  const hasBodyId = !!(drafts.melipayamak_body_id ?? "").trim();
   const ready =
     !!(drafts.melipayamak_user || "").trim() &&
     (hasPass || hasApiKey) &&
-    !!(drafts.melipayamak_sender || "").trim();
+    // الگوی خدماتی از خط اشتراکی می‌رود و شماره فرستنده نمی‌خواهد
+    (otpMode === "pattern" || !!(drafts.melipayamak_sender || "").trim());
 
   return (
     <div className="space-y-4">
@@ -336,6 +372,14 @@ export default function AdminSettings() {
               inputMode="numeric"
             />
             <div className="flex flex-col justify-end gap-2">
+              <div className="rounded-lg border border-line px-3 py-2">
+                <div className="text-[11px] text-muted">شماره فرستنده</div>
+                <p className="text-[10px] leading-4 text-muted">
+                  {otpMode === "pattern"
+                    ? "الگوی خدماتی خودش خط خدماتی را دارد و این مقدار لازم نیست."
+                    : "پیش‌شماره خط شما — فقط برای متن آزاد و متد OTP لازم است."}
+                </p>
+              </div>
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
                 <input
                   type="checkbox"
@@ -360,52 +404,124 @@ export default function AdminSettings() {
 
           {/* ================= پترن پیامک کد ورود ================= */}
           <div className="space-y-3 rounded-xl border border-line p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-bold">متن پیامک کد ورود (پترن)</span>
-              <label className="flex cursor-pointer items-center gap-2 text-[11px]">
-                <input
-                  type="checkbox"
-                  checked={useOtpMethod}
-                  onChange={(e) => {
-                    const next = e.target.checked ? "true" : "false";
-                    setDrafts({ ...drafts, melipayamak_use_otp_method: next });
-                    save("melipayamak_use_otp_method", next);
+            <span className="text-sm font-bold">روش ارسال پیامک کد ورود</span>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {OTP_MODES.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => {
+                    setDrafts({ ...drafts, sms_otp_mode: m.key });
+                    save("sms_otp_mode", m.key);
                   }}
-                />
-                ارسال با متد اختصاصی OTP
-              </label>
+                  className={`rounded-lg border p-3 text-right transition-colors ${
+                    otpMode === m.key
+                      ? "border-accent bg-accent/10"
+                      : "border-line hover:bg-ink/[0.02]"
+                  }`}
+                >
+                  <div className="text-xs font-bold">{m.label}</div>
+                  <div className="mt-1 text-[10px] leading-5 text-muted">
+                    {m.hint}
+                  </div>
+                </button>
+              ))}
             </div>
-            <p className="text-[11px] leading-5 text-muted">
-              متن پیامکی که برای کد ورود فرستاده می‌شود. جای <code>{"{code}"}</code>{" "}
-              همان کد تایید قرار می‌گیرد. اگر متد اختصاصی OTP ملی پیامک را روشن
-              کنید، متن را خودِ سرویس طبق قالب تأییدشده‌ی خودش می‌سازد.
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                className="input flex-1"
-                aria-label="قالب متن پیامک کد ورود"
-                placeholder="کد ورود آفاق‌اپ: {code}"
-                value={drafts.sms_otp_pattern ?? ""}
-                onChange={(e) =>
-                  setDrafts({ ...drafts, sms_otp_pattern: e.target.value })
-                }
-              />
-              <button
-                className="btn-ghost shrink-0"
-                onClick={() => save("sms_otp_pattern")}
-              >
-                ذخیره
-              </button>
-            </div>
-            <p className="text-[11px] text-muted">
-              پیش‌نمایش:{" "}
-              <span className="font-bold text-accent">
-                {(drafts.sms_otp_pattern || "کد ورود آفاق‌اپ: {code}").replace(
-                  /\{code\}/g,
-                  "12345",
-                )}
-              </span>
-            </p>
+
+            {/* متن آزاد: قالب پیامک قابل ویرایش است */}
+            {otpMode === "text" && (
+              <div className="space-y-2">
+                <p className="text-[11px] leading-5 text-muted">
+                  متن پیامک را خودتان می‌نویسید. جای{" "}
+                  <code>{"{code}"}</code> همان کد تایید قرار می‌گیرد.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    className="input flex-1"
+                    aria-label="قالب متن پیامک کد ورود"
+                    placeholder="کد ورود آفاق‌اپ: {code}"
+                    value={drafts.sms_otp_pattern ?? ""}
+                    onChange={(e) =>
+                      setDrafts({ ...drafts, sms_otp_pattern: e.target.value })
+                    }
+                  />
+                  <button
+                    className="btn-ghost shrink-0"
+                    onClick={() => save("sms_otp_pattern")}
+                  >
+                    ذخیره
+                  </button>
+                </div>
+                <p className="text-[11px] text-muted">
+                  پیش‌نمایش:{" "}
+                  <span className="font-bold text-accent">
+                    {(drafts.sms_otp_pattern || "کد ورود آفاق‌اپ: {code}").replace(
+                      /\{code\}/g,
+                      "12345",
+                    )}
+                  </span>
+                </p>
+              </div>
+            )}
+
+            {/* الگوی خدماتی: متن از الگوی تأییدشده پنل می‌آید */}
+            {otpMode === "pattern" && (
+              <div className="space-y-2 rounded-lg border border-brand/40 bg-accent/5 p-3">
+                <p className="text-[11px] leading-5 text-muted">
+                  متن پیامک از <b>الگوی تأییدشده</b> در پنل ملی پیامک خوانده
+                  می‌شود و ما فقط کد را به‌عنوان متغیر الگو می‌فرستیم. این روش از
+                  خط خدماتی اشتراکی ارسال می‌کند، پس برای کد تایید مناسب‌تر است و
+                  به شماره فرستنده نیازی ندارد.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11px]" htmlFor="meli-body-id">
+                      کد الگو (bodyId)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="meli-body-id"
+                        className="input"
+                        dir="ltr"
+                        inputMode="numeric"
+                        value={drafts.melipayamak_body_id ?? ""}
+                        onChange={(e) =>
+                          setDrafts({
+                            ...drafts,
+                            melipayamak_body_id: e.target.value.replace(/\D/g, ""),
+                          })
+                        }
+                      />
+                      <button
+                        className="btn-ghost shrink-0"
+                        onClick={() => save("melipayamak_body_id")}
+                      >
+                        ذخیره
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px]">نام الگو</span>
+                    <input
+                      className="input"
+                      dir="ltr"
+                      aria-label="نام الگوی خدماتی"
+                      value={drafts.melipayamak_pattern_title ?? ""}
+                      onChange={(e) =>
+                        setDrafts({
+                          ...drafts,
+                          melipayamak_pattern_title: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted">
+                  کد و نام الگو را از پنل ملی پیامک ← توسعه‌دهندگان ← وبسرویس
+                  خدماتی (الگو) بگیرید. بعد از تغییر، با «تست الگو» مطمئن شوید.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* اعلان وضعیت سفارش — مصرف اعتبار پیامک دارد، پس جداگانه روشن می‌شود */}
@@ -540,7 +656,11 @@ export default function AdminSettings() {
                 title={ready ? "" : "فیلدهای لازم را کامل کنید"}
               >
                 <Icon name="send" size={15} />
-                {useOtpMethod ? "تست متد OTP" : "ارسال تست"}
+                {otpMode === "pattern"
+                  ? "تست الگوی خدماتی"
+                  : otpMode === "otp"
+                    ? "تست متد OTP"
+                    : "ارسال تست"}
               </button>
             </div>
             {!isOn && ready && (

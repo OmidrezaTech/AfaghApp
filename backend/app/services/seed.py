@@ -27,6 +27,11 @@ DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     ("melipayamak_api_key", "", "کلید API ملی پیامک", False),
     ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
     ("melipayamak_use_otp_method", "false", "ارسال کد ورود با متد اختصاصی OTP", False),
+    # روش ارسال کد ورود: text | pattern | otp
+    ("sms_otp_mode", "text", "روش ارسال پیامک کد ورود", False),
+    # وب‌سرویس خدماتی (الگو) — کد الگوی تأییدشده در پنل ملی پیامک
+    ("melipayamak_body_id", "378438", "کد الگوی وبسرویس خدماتی", False),
+    ("melipayamak_pattern_title", "MPC", "نام الگوی خدماتی", False),
     # پترن متن پیامک کد ورود — جای‌نگهدار {code} را نگه دارید
     (
         "sms_otp_pattern",

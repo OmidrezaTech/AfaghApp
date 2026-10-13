@@ -11,9 +11,12 @@ from app.database import get_db
 from app.models.settings import SystemSetting
 from app.services.sms import (
     DEFAULT_OTP_PATTERN,
+    DEFAULT_PATTERN_TITLE,
     _generate_otp,
     _get_setting,
     _on_off,
+    otp_mode,
+    pattern_body_id,
     render_otp_text,
 )
 
@@ -111,9 +114,12 @@ async def melipayamak_status(
         "sender": bool(await _get_setting(db, "melipayamak_sender")),
         "hasPassword": bool(await _get_setting(db, "melipayamak_password")),
         "hasApiKey": bool(await _get_setting(db, "melipayamak_api_key")),
-        "useOtpMethod": _on_off(await _get_setting(db, "melipayamak_use_otp_method")),
+        "otpMode": await otp_mode(db),
         "otpPattern": (await _get_setting(db, "sms_otp_pattern"))
         or DEFAULT_OTP_PATTERN,
+        "patternBodyId": await pattern_body_id(db),
+        "patternTitle": (await _get_setting(db, "melipayamak_pattern_title"))
+        or DEFAULT_PATTERN_TITLE,
     }
 
 
@@ -128,27 +134,44 @@ async def melipayamak_test(
     برای تست، لازم نیست سرویس از قبل «فعال» باشد (وگرنه برای اولین بار
     نمی‌شد تست کرد)، ولی تنظیمات باید کامل باشد تا دقیقاً همان مسیری که در
     عمل استفاده می‌شود آزمایش شود.
+
+    mode: text (متن آزاد) | otp (متد اختصاصی) | pattern (وب‌سرویس خدماتی/الگو)
     """
-    from app.services.sms import _melipayamak_config, _meli_config_error, send_melipayamak
-    from app.services.sms import send_melipayamak_otp
+    from app.services.sms import (
+        _melipayamak_config,
+        _meli_config_error,
+        otp_mode,
+        pattern_body_id,
+        send_melipayamak,
+        send_melipayamak_otp,
+        send_melipayamak_pattern,
+    )
 
     target = (body.phone or "").strip().replace(" ", "").replace("-", "")
     if not target.startswith("09") or len(target) != 11 or not target.isdigit():
         raise HTTPException(400, "شماره موبایل معتبر نیست")
 
     cfg = await _melipayamak_config(db)
-    problem = _meli_config_error(cfg)
+    mode = body.mode if body.mode in ("text", "otp", "pattern") else await otp_mode(db)
+    # الگوی خدماتی شماره فرستنده نمی‌خواهد (از خط خدماتی اشتراکی می‌رود)
+    problem = _meli_config_error(cfg, need_sender=(mode != "pattern"))
     if problem:
         raise HTTPException(400, f"تنظیمات کامل نیست: {problem}")
 
     code = _generate_otp()
-    if body.mode == "otp":
+    if mode == "pattern":
+        ok, msg = await send_melipayamak_pattern(db, target, [code])
+    elif mode == "otp":
         ok, msg = await send_melipayamak_otp(db, target, code)
     else:
         ok, msg = await send_melipayamak(db, target, await render_otp_text(db, code))
     if not ok:
         raise HTTPException(400, f"ارسال نشد: {msg}")
-    return {"ok": True}
+    return {
+        "ok": True,
+        "mode": mode,
+        "bodyId": (await pattern_body_id(db)) if mode == "pattern" else None,
+    }
 
 
 @router.get("/sms/melipayamak/otp-preview")
