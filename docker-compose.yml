@@ -42,6 +42,7 @@ services:
       MELIPAYAMAK_ENABLED: "false"
       MELIPAYAMAK_USER: ""
       MELIPAYAMAK_PASSWORD: ""
+      MELIPAYAMAK_API_KEY: ""
       MELIPAYAMAK_SENDER: ""
       COMMISSION_PERCENT: "15"
       CURRENCY_UNIT: "تومان"

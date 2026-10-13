@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     MELIPAYAMAK_ENABLED: bool = False
     MELIPAYAMAK_USER: str = ""
     MELIPAYAMAK_PASSWORD: str = ""
+    # کلید API — جایگزین رمز عبور (پنل می‌تواند آن را الزامی کند)
+    MELIPAYAMAK_API_KEY: str = ""
     MELIPAYAMAK_SENDER: str = ""
 
     # Debug / توسعه

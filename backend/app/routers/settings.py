@@ -9,11 +9,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_admin, require_permission
 from app.database import get_db
 from app.models.settings import SystemSetting
+from app.services.sms import (
+    DEFAULT_OTP_PATTERN,
+    _generate_otp,
+    _get_setting,
+    _on_off,
+    render_otp_text,
+)
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 # تنظیماتی که مقدارشان هرگز نباید به مرورگر برگردد
-SENSITIVE_SETTINGS = {"melipayamak_password", "jwt_secret", "api_key", "password"}
+SENSITIVE_SETTINGS = {
+    "melipayamak_password",
+    "melipayamak_api_key",
+    "jwt_secret",
+    "api_key",
+    "password",
+}
 
 
 @router.get("")
@@ -54,6 +67,13 @@ class UpdateSetting(BaseModel):
     value: str
 
 
+class TestSmsIn(BaseModel):
+    """درخواست ارسال پیامک آزمایشی."""
+
+    phone: str
+    mode: str = "text"  # text | otp
+
+
 @router.post("")
 async def update_setting(
     body: UpdateSetting,
@@ -84,37 +104,62 @@ async def melipayamak_status(
     db: AsyncSession = Depends(get_db),
 ):
     """وضعیت فعلی سرویس ملی پیامک (برای پنل مدیریت)."""
-    from app.services.sms import _get_setting, _on_off
-
     enabled = _on_off(await _get_setting(db, "melipayamak_enabled"))
     return {
         "enabled": enabled,
         "user": bool(await _get_setting(db, "melipayamak_user")),
         "sender": bool(await _get_setting(db, "melipayamak_sender")),
         "hasPassword": bool(await _get_setting(db, "melipayamak_password")),
+        "hasApiKey": bool(await _get_setting(db, "melipayamak_api_key")),
+        "useOtpMethod": _on_off(await _get_setting(db, "melipayamak_use_otp_method")),
+        "otpPattern": (await _get_setting(db, "sms_otp_pattern"))
+        or DEFAULT_OTP_PATTERN,
     }
 
 
 @router.post("/sms/melipayamak/test")
 async def melipayamak_test(
-    phone: str,
+    body: TestSmsIn,
     admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """ارسال پیامک آزمایشی — فقط ادمین، و فقط اگر سرویس فعال و پیکربندی شده باشد."""
-    from app.services.sms import _get_setting, _on_off, send_melipayamak
+    """ارسال پیامک آزمایشی — فقط ادمین.
 
-    target = (phone or "").strip()
+    برای تست، لازم نیست سرویس از قبل «فعال» باشد (وگرنه برای اولین بار
+    نمی‌شد تست کرد)، ولی تنظیمات باید کامل باشد تا دقیقاً همان مسیری که در
+    عمل استفاده می‌شود آزمایش شود.
+    """
+    from app.services.sms import _melipayamak_config, _meli_config_error, send_melipayamak
+    from app.services.sms import send_melipayamak_otp
+
+    target = (body.phone or "").strip().replace(" ", "").replace("-", "")
     if not target.startswith("09") or len(target) != 11 or not target.isdigit():
         raise HTTPException(400, "شماره موبایل معتبر نیست")
 
-    if not _on_off(await _get_setting(db, "melipayamak_enabled")):
-        raise HTTPException(400, "سرویس ملی پیامک فعال نیست — ابتدا از تنظیمات فعال کنید")
+    cfg = await _melipayamak_config(db)
+    problem = _meli_config_error(cfg)
+    if problem:
+        raise HTTPException(400, f"تنظیمات کامل نیست: {problem}")
 
-    ok, msg = await send_melipayamak(db, target, "پیام آزمایشی آفاق‌اپ — تنظیمات درست است.")
+    code = _generate_otp()
+    if body.mode == "otp":
+        ok, msg = await send_melipayamak_otp(db, target, code)
+    else:
+        ok, msg = await send_melipayamak(db, target, await render_otp_text(db, code))
     if not ok:
         raise HTTPException(400, f"ارسال نشد: {msg}")
     return {"ok": True}
+
+
+@router.get("/sms/melipayamak/otp-preview")
+async def melipayamak_otp_preview(
+    admin=Depends(require_permission("settings")),
+    db: AsyncSession = Depends(get_db),
+):
+    """پیش‌نمایش متن پیامک کد ورود با پترن فعلی."""
+    from app.services.sms import render_otp_text
+
+    return {"text": await render_otp_text(db, "12345")}
 
 
 @router.get("/sms/melipayamak/credit")

@@ -24,9 +24,20 @@ DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     ("melipayamak_enabled", "false", "ارسال پیامک ملی فعال است؟", False),
     ("melipayamak_user", "", "نام کاربری ملی پیامک", False),
     ("melipayamak_password", "", "رمز ملی پیامک", False),
+    ("melipayamak_api_key", "", "کلید API ملی پیامک", False),
     ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
+    ("melipayamak_use_otp_method", "false", "ارسال کد ورود با متد اختصاصی OTP", False),
+    # پترن متن پیامک کد ورود — جای‌نگهدار {code} را نگه دارید
+    (
+        "sms_otp_pattern",
+        "کد ورود آفاق‌اپ: {code}",
+        "قالب متن پیامک کد ورود",
+        False,
+    ),
     # اعلان پیامکی تغییر وضعیت سفارش — جدا از کد ورود
     ("sms_order_notifications", "false", "اعلان پیامکی تغییر وضعیت سفارش", False),
+    # اعلام «کار جدید» به اپراتور آفلاین — حداکثر یک‌بار در ساعت
+    ("sms_new_job_alert", "false", "اعلام کار جدید به اپراتور آفلاین", False),
 ]
 
 # تنظیمات کارت بانکی قدیمی که با «کارت‌های واریز» جایگزین شد

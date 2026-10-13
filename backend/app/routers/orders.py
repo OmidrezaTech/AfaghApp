@@ -117,12 +117,11 @@ async def _new_order(
 
     await notify.emit_order_new(order.id, user.id, type_name or "سفارشی")
     # اعلان مطمئن: مستقیم به اتاق هر اپراتور/موسسه آنلاین (به‌جز خود مشتری)
-    online_workers = (
+    workers = (
         (
             await db.execute(
                 select(User).where(
                     User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
-                    User.is_online == True,  # noqa: E712
                     User.status == AccountStatus.ACTIVE,
                 )
             )
@@ -130,12 +129,34 @@ async def _new_order(
         .scalars()
         .all()
     )
-    for w in online_workers:
-        await notify.emit_to_user(
-            w.id,
-            "order:new",
-            {"orderId": order.id, "customerId": user.id, "category": type_name or "سفارشی"},
+    for w in workers:
+        # آنلاین‌ها رویداد را همان لحظه می‌بینند؛ پیامک فقط برای آفلاین‌ها
+        if w.is_online:
+            await notify.emit_to_user(
+                w.id,
+                "order:new",
+                {"orderId": order.id, "customerId": user.id, "category": type_name or "سفارشی"},
+            )
+
+    # به اپراتورهای آفلاین پیامک می‌رود (حداکثر یک‌بار در ساعت برای هر نفر)
+    try:
+        pending = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(Order)
+                .where(
+                    Order.status == OrderStatus.CREATED,
+                    Order.operator_id.is_(None),
+                )
+            )
+            or 0
         )
+        offline_ids = [w.id for w in workers if not w.is_online]
+        await sms.notify_new_jobs_offline(
+            db, user_ids=offline_ids, pending=pending
+        )
+    except Exception:  # noqa: BLE001 — اعلان نباید ثبت سفارش را خراب کند
+        logger.exception("اعلام کار جدید به اپراتورهای آفلاین ناموفق بود")
     return order
 
 
