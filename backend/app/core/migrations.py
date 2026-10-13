@@ -140,6 +140,14 @@ TYPE_CHANGES: list[tuple[str, str, str, str]] = [
 ]
 
 
+# گشاد کردن طول ستون‌های متنی موجود (idempotent).
+# در Postgres، درج مقدار بلندتر از حد ستون باعث StringDataRightTruncation و
+# پاسخ ۵۰۰ می‌شود؛ SQLite این محدودیت را اعمال نمی‌کند، پس فقط Postgres.
+LENGTH_CHANGES: list[tuple[str, str, str]] = [
+    ("disputes", "outcome", "VARCHAR(60)"),
+]
+
+
 async def run_column_migrations() -> None:
     """هر ستونِ موجود در لیست که در دیتابیس نیست را اضافه می‌کند."""
     dialect = engine.dialect.name
@@ -179,8 +187,21 @@ async def run_column_migrations() -> None:
             logger.info("🛠 نوع ستون تغییر کرد: %s.%s → %s", table, column, wanted)
             added += 1
 
-        # ستون‌های legacy: NOT NULL را بردار تا INSERT بدون آن‌ها کار کند
         if dialect != "sqlite":
+            # گشاد کردن طول ستون‌های متنی — در Postgres درج مقدار بلندتر از حد
+            # ستون باعث StringDataRightTruncation و پاسخ ۵۰۰ می‌شود.
+            for table, column, widen_pg in LENGTH_CHANGES:
+                if not await _column_exists(conn, dialect, table, column):
+                    continue
+                await conn.execute(
+                    text(
+                        f'ALTER TABLE "{table}" ALTER COLUMN "{column}" TYPE {widen_pg}'
+                    )
+                )
+                logger.info("🛠 طول ستون گشاد شد: %s.%s → %s", table, column, widen_pg)
+                added += 1
+
+            # ستون‌های legacy: NOT NULL را بردار تا INSERT بدون آن‌ها کار کند
             for table, column in LEGACY_NULLABLE:
                 if await _column_exists(conn, dialect, table, column):
                     await conn.execute(

@@ -1242,7 +1242,10 @@ async def arbitration_decision(
         )
         db.add(dispute)
     dispute.verdict = (body.verdict or "").strip()[:2000] or "داوری بر اساس اقلام فاکتور انجام شد"
-    dispute.outcome = f"split:operator={operator_total},customer={customer_total}"
+    # ستون outcome یک مقدار کوتاه از فهرست ثابت است؛ مبلغ‌های تفکیک‌شده در
+    # ردیف‌های ComplaintItemVerdict ذخیره می‌شوند (نه در این ستون که فقط ۳۰
+    # کاراکتر جا دارد و در Postgres باعط خطای برش رشته می‌شد).
+    dispute.outcome = "split"
     dispute.decided_by = admin.id
     dispute.decided_at = datetime.now(timezone.utc)
 

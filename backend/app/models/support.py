@@ -119,8 +119,9 @@ class Dispute(Base, TimestampMixin):
     )
     opened_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     verdict: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # refund_customer | release_operator | split
-    outcome: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    # refund_customer | release_operator | split — مقدار کوتاه؛ مبالغ تقسیم‌شده
+    # در complaint_item_verdicts ذخیره می‌شوند، نه در این ستون
+    outcome: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     decided_by: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

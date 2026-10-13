@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.order import Order
-from app.models.support import Complaint, ComplaintStatus, Dispute
+from app.models.payment import InvoiceItem
+from app.models.support import (
+    Complaint,
+    ComplaintItemVerdict,
+    ComplaintStatus,
+    Dispute,
+)
 from app.models.user import User, UserRole
 from app.services import notify
 
@@ -33,6 +39,31 @@ OUTCOME_FA = {
     "release_operator": "پرداخت به اپراتور",
     "split": "تقسیم مبلغ بین طرفین",
 }
+
+
+async def _verdict_items(db: AsyncSession, complaint_id: int) -> list[dict]:
+    """اقلام فاکتوری که مورد شکایت قرار گرفتند، با سهم نهایی هر طرف."""
+    rows = (
+        await db.execute(
+            select(ComplaintItemVerdict, InvoiceItem)
+            .join(InvoiceItem, InvoiceItem.id == ComplaintItemVerdict.invoice_item_id)
+            .where(ComplaintItemVerdict.complaint_id == complaint_id)
+            .order_by(InvoiceItem.id)
+        )
+    ).all()
+    return [
+        {
+            "title": item.title,
+            "quantity": item.quantity,
+            "total": item.total,
+            "verdict": v.verdict,
+            "operatorPercent": v.operator_percent,
+            "operatorShare": v.operator_share,
+            "customerShare": v.customer_share,
+            "note": v.note,
+        }
+        for v, item in rows
+    ]
 
 
 async def _order_parties(order: Order | None) -> tuple[int | None, int | None]:
@@ -213,6 +244,8 @@ async def list_my_complaints(
                 "verdict": dispute.verdict if dispute else None,
                 "outcome": dispute.outcome if dispute else None,
                 "outcomeFa": OUTCOME_FA.get(dispute.outcome) if dispute and dispute.outcome else None,
+                # نتیجه داوری قلم‌به‌قلم: هر قلم مورد شکایت با سهم هر طرف
+                "verdictItems": await _verdict_items(db, c.id),
                 "createdAt": c.created_at.isoformat() if c.created_at else None,
                 "iAm": i_am,
                 "canDefend": _can_defend(user, c, order, member_ids),

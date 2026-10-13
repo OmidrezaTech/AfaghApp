@@ -29,6 +29,17 @@ export interface ComplaintRow {
   verdict: string | null;
   outcome: string | null;
   outcomeFa: string | null;
+  /** نتیجه داوری قلم‌به‌قلم روی اقلام فاکتور */
+  verdictItems?: {
+    title: string;
+    quantity: number;
+    total: number;
+    verdict: string;
+    operatorPercent: number;
+    operatorShare: number;
+    customerShare: number;
+    note: string;
+  }[];
   createdAt: string | null;
   iAm: "filer" | "defendant" | "institute" | null;
   canDefend: boolean;
@@ -220,6 +231,37 @@ export default function ComplaintPanel({
                     <p className="whitespace-pre-wrap text-sm leading-7 text-muted">
                       {c.verdict}
                     </p>
+                  )}
+
+                  {/* تقسیم مبلغ روی هر قلمِ مورد شکایت */}
+                  {(c.verdictItems ?? []).length > 0 && (
+                    <div className="mt-2 divide-y divide-line/60 rounded-lg bg-panel2/50 p-2">
+                      {(c.verdictItems ?? []).map((v, i) => (
+                        <div
+                          key={i}
+                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-[11px]"
+                        >
+                          <span className="font-bold">
+                            {v.title}
+                            {v.quantity > 1 && (
+                              <span className="mr-1 font-normal text-muted">
+                                × {v.quantity.toLocaleString("fa-IR")}
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-muted">
+                            {v.verdict === "disputed" ? (
+                              <>
+                                سهم اپراتور {money(v.operatorShare)} · برگشت به
+                                مشتری {money(v.customerShare)}
+                              </>
+                            ) : (
+                              <span className="text-success">درست انجام شده</span>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
