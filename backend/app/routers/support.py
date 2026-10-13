@@ -382,97 +382,21 @@ async def list_complaints(
 
 
 class VerdictIn(BaseModel):
-    """outcome: refund_customer | release_operator | split"""
+    """رأی قدیمی (کل مبلغ یا نصف) — کنار گذاشته شده است.
+
+    داوری بر اساس اقلام فاکتور جایگزین شده:
+    ``POST /api/admin/arbitration/{id}/decision``. نگه‌داشتن این مسیر کنار
+    مسیر جدید خطر دو‌بار تسویه‌کردن پرونده را داشت، پس حذف شد.
+    """
 
     outcome: str
     verdict: str
 
 
-@router.post("/complaints/{complaint_id}/verdict")
-async def issue_verdict(
-    complaint_id: int,
-    body: VerdictIn,
-    staff: User = Depends(get_current_staff),
-    db: AsyncSession = Depends(get_db),
-):
-    from app.core.security import staff_permissions
-
-    # داوری مالی فقط با دسترسی complaints
-    if not staff_permissions(staff).get("complaints", False):
-        raise HTTPException(403, "دسترسی داوری ندارید")
-
-    complaint = await db.get(Complaint, complaint_id)
-    if complaint is None:
-        raise HTTPException(404, "شکایت یافت نشد")
-    if complaint.status == ComplaintStatus.RESOLVED:
-        raise HTTPException(400, "این شکایت بسته شده است")
-    if body.outcome not in ("refund_customer", "release_operator", "split"):
-        raise HTTPException(400, "رأی نامعتبر")
-
-    order = await db.get(Order, complaint.order_id)
-    if order is None:
-        raise HTTPException(404, "سفارش یافت نشد")
-
-    # رأی ثبت می‌شود؛ اجرای مالی فقط توسط ادمین انجام می‌شود
-    complaint.status = ComplaintStatus.RESOLVED
-    complaint.resolved_by = staff.id
-
-    dispute = Dispute(
-        order_id=order.id,
-        complaint_id=complaint.id,
-        opened_by=staff.id,
-        verdict=body.verdict.strip(),
-        outcome=body.outcome,
-        decided_by=staff.id,
-        decided_at=datetime.now(timezone.utc),
+@router.post("/complaints/{complaint_id}/verdict", status_code=410)
+async def issue_verdict(complaint_id: int, body: VerdictIn) -> None:
+    raise HTTPException(
+        410,
+        "صدور رأی از این مسیر حذف شده است؛ داوری بر اساس اقلام فاکتور انجام می‌شود. "
+        "به پنل داوری (admin/arbitration) بروید.",
     )
-    db.add(dispute)
-
-    # اجرای رأی
-    if staff.role == UserRole.ADMIN:
-        from app.routers.support import _apply_outcome
-
-        await _apply_outcome(db, order, body.outcome)
-        await db.commit()
-    else:
-        # پشتیبان: رأی ثبت می‌شود و برای اجرا به ادمین ارجاع می‌شود
-        await notify.emit_to_staff(
-            "verdict:needs-execution",
-            {"orderId": order.id, "outcome": body.outcome, "by": staff.full_name},
-        )
-        await db.commit()
-
-    return {"ok": True, "outcome": body.outcome, "executed": staff.role == UserRole.ADMIN}
-
-
-async def _apply_outcome(db: AsyncSession, order: Order, outcome: str) -> None:
-    if outcome == "refund_customer":
-        order.status = OrderStatus.CANCELLED
-        # برگشت پول به کیف پول مشتری
-        if order.customer_id and order.amount > 0:
-            from app.services import wallet as wallet_svc
-
-            await wallet_svc.add_transaction(
-                db,
-                order.customer_id,
-                order.id,
-                "wallet_refund",
-                order.amount,
-                f"برگشت وجه سفارش #{order.id} به کیف پول طبق رأی داوری",
-            )
-    elif outcome == "release_operator":
-        order.status = OrderStatus.COMPLETED
-        if order.operator_id:
-            from app.services import wallet as wallet_svc
-
-            await wallet_svc.release_escrow_to_operator(
-                db, order.id, order.operator_id, order.institute_id, order.operator_amount
-            )
-            await wallet_svc.add_transaction(db, None, order.id, "commission", order.commission, "کمیسیون پلتفرم (رأی داوری)")
-    else:  # split
-        order.status = OrderStatus.COMPLETED
-        half = (order.operator_amount or 0) // 2
-        if order.operator_id:
-            from app.services import wallet as wallet_svc
-
-            await wallet_svc.release_escrow_to_operator(db, order.id, order.operator_id, order.institute_id, half)

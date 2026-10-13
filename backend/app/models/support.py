@@ -78,6 +78,35 @@ class Complaint(Base, TimestampMixin):
     defense_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ComplaintItemVerdict(Base):
+    """رأی داور به یک قلم فاکتور.
+
+    داوری بر اساس فاکتور است: ممکن است از ۴ قلم، ۳ قلم درست انجام شده باشد و
+    فقط یکی مورد شکایت باشد. برای هر قلم یک ردیف جداگانه ثبت می‌شود تا مشخص
+    باشد کدام بخش از مبلغ به اپراتور تعلق دارد و کدام به مشتری برمی‌گردد.
+
+    verdict: ok (درست انجام شده) | disputed (مورد شکایت)
+    operator_percent: درصدی از مبلغ همان قلم که به اپراتور می‌رسد (۰ تا ۱۰۰)
+    """
+
+    __tablename__ = "complaint_item_verdicts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    complaint_id: Mapped[int] = mapped_column(
+        ForeignKey("complaints.id", ondelete="CASCADE"), index=True
+    )
+    invoice_item_id: Mapped[int] = mapped_column(
+        ForeignKey("invoice_items.id", ondelete="CASCADE")
+    )
+    verdict: Mapped[str] = mapped_column(String(20), default="ok")  # ok | disputed
+    operator_percent: Mapped[int] = mapped_column(Integer, default=100)
+    # مبالغ نهایی همان قلم (برای تسویه)
+    operator_share: Mapped[int] = mapped_column(Integer, default=0)
+    customer_share: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Dispute(Base, TimestampMixin):
     """داوری پشتیبان/ادمین روی یک سفارشِ در اختلاف"""
 

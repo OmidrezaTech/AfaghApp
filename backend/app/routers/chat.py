@@ -12,12 +12,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.chat import Conversation, Message
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 from app.models.user import User, UserRole
 from app.services import notify
 from app.services.uploads import save_upload
 
 router = APIRouter(prefix="/api/orders/{order_id}/chat", tags=["chat"])
+
+
+async def _is_chat_locked(order_id: int, db: AsyncSession) -> bool:
+    """گفتگو وقتی قفل است که شکایتِ بازی روی این سفارش وجود داشته باشد."""
+    from app.models.support import Complaint, ComplaintStatus
+
+    if order_id is None:
+        return False
+    open_complaint = await db.scalar(
+        select(Complaint.id).where(
+            Complaint.order_id == order_id,
+            Complaint.status.in_((ComplaintStatus.OPEN, ComplaintStatus.UNDER_REVIEW)),
+        ).limit(1)
+    )
+    return open_complaint is not None
 
 
 async def _get_conversation(order_id: int, user: User, db: AsyncSession) -> Conversation:
@@ -68,6 +83,15 @@ async def send_message(
     conv = await _get_conversation(order_id, user, db)
     if not _can_send(user, conv):
         raise HTTPException(403, "ارسال پیام فقط برای طرفین سفارش")
+
+    # با ثبت شکایت، گفتگو قفل می‌شود تا مدارک همان سکوت ثبت‌شده در پرونده بماند
+    # و طرفین به صفحه شکایت هدایت شوند. قفل تا وقتی شکایت باز است باقی می‌ماند،
+    # حتی اگر داور وضعیت سفارش را عوض کند.
+    if await _is_chat_locked(conv.order_id, db):
+        raise HTTPException(
+            409, "به دلیل ثبت شکایت، گفتگو بسته شده است؛ ادامه گفتگو در صفحه شکایت"
+        )
+
     if not body.strip() and file is None:
         raise HTTPException(400, "پیام خالی است")
 

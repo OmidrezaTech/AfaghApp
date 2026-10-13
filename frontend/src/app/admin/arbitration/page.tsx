@@ -41,6 +41,20 @@ interface CaseRow {
   decidedAt: string | null;
   messageCount: number;
   createdAt: string | null;
+  /** اقلام فاکتور برای داوری قلم‌به‌قلم */
+  invoiceItems?: {
+    invoiceItemId: number;
+    title: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+    note: string;
+    verdict: string | null;
+    operatorPercent: number | null;
+    operatorShare: number | null;
+    customerShare: number | null;
+    verdictNote: string | null;
+  }[];
 }
 
 /** پیام گفتگوی سفارش شکایتی (فقط‌خواندنی برای بازرس) */
@@ -70,24 +84,6 @@ const ROLE_FA: Record<string, string> = {
   support: "پشتیبان",
   admin: "مالک",
 };
-
-const OUTCOMES: { key: string; label: string; hint: string }[] = [
-  {
-    key: "refund_customer",
-    label: "برگشت مبلغ به مشتری",
-    hint: "سفارش لغو و مبلغ به کیف پول مشتری برمی‌گردد",
-  },
-  {
-    key: "release_operator",
-    label: "پرداخت به اپراتور",
-    hint: "سفارش تکمیل و مبلغ به اپراتور/موسسه واریز می‌شود",
-  },
-  {
-    key: "split",
-    label: "تقسیم مبلغ بین طرفین",
-    hint: "نصف‌نیم؛ سفارش تکمیل می‌شود",
-  },
-];
 
 const FILTERS: { key: string; label: string }[] = [
   { key: "", label: "همه" },
@@ -243,28 +239,7 @@ function CaseCard({
   onToggle: () => void;
   onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void>;
 }) {
-  const [outcome, setOutcome] = useState("release_operator");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
   const closed = c.status === "resolved" || c.status === "rejected";
-
-  const submit = async () => {
-    if (text.trim().length < 10) {
-      alert("توضیح رأی را کامل بنویسید (حداقل ۱۰ کاراکتر)");
-      return;
-    }
-    setBusy(true);
-    await onAct(
-      () =>
-        api.post(`/api/support/complaints/${c.id}/verdict`, {
-          outcome,
-          verdict: text.trim(),
-        }),
-      "رأی صادر و اجرا شد",
-    );
-    setText("");
-    setBusy(false);
-  };
 
   return (
     <div className="card overflow-hidden p-0">
@@ -340,6 +315,51 @@ function CaseCard({
             />
           </div>
 
+          {/* اقلام فاکتور — مبنای داوری */}
+          {(c.invoiceItems ?? []).length > 0 && (
+            <div className="card p-4">
+              <div className="mb-2 text-xs font-bold">
+                اقلام فاکتور (مبنای داوری)
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px]">
+                  <thead>
+                    <tr className="border-b border-line text-muted">
+                      <th className="py-1.5 text-right font-normal">قلم</th>
+                      <th className="py-1.5 text-right font-normal">تعداد</th>
+                      <th className="py-1.5 text-right font-normal">مبلغ</th>
+                      {closed && (
+                        <th className="py-1.5 text-right font-normal">نتیجه</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(c.invoiceItems ?? []).map((it) => (
+                      <tr key={it.invoiceItemId} className="border-b border-line/50">
+                        <td className="py-1.5 font-bold">{it.title}</td>
+                        <td className="py-1.5">{it.quantity.toLocaleString("fa-IR")}</td>
+                        <td className="py-1.5 font-bold text-warn">
+                          {money(it.total)}
+                        </td>
+                        {closed && (
+                          <td className="py-1.5">
+                            {it.verdict === "disputed" ? (
+                              <span className="text-warn">
+                                مورد شکایت · {it.operatorPercent}٪ اپراتور
+                              </span>
+                            ) : (
+                              <span className="text-success">درست</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* اطلاعات سفارش */}
           <div className="card p-4">
             <div className="mb-2 flex items-center justify-between">
@@ -381,95 +401,259 @@ function CaseCard({
           {/* رأی */}
           {closed ? (
             <div className="card space-y-1.5 border-success/40 bg-success/5 p-4">
-              <span className="text-xs font-bold text-success">
-                رأی صادر شده
-                {c.outcome
-                  ? `: ${OUTCOMES.find((o) => o.key === c.outcome)?.label ?? c.outcome}`
-                  : ""}
-              </span>
+              <span className="text-xs font-bold text-success">رأی صادر شده</span>
               {c.verdict && <p className="text-xs leading-6">{c.verdict}</p>}
+              {/* نتیجه تقسیم مبلغ بر اساس آیتم‌های فاکتور */}
+              {(c.invoiceItems ?? []).some((it) => it.verdict) && (
+                <div className="mt-2 space-y-1 rounded-lg bg-panel p-2 text-[11px]">
+                  {(c.invoiceItems ?? [])
+                    .filter((it) => it.verdict === "disputed")
+                    .map((it) => (
+                      <div
+                        key={it.invoiceItemId}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="font-bold">{it.title}</span>
+                        <span className="text-muted">
+                          سهم اپراتور {money(it.operatorShare ?? 0)} · برگشت به مشتری{" "}
+                          {money(it.customerShare ?? 0)}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
               <span className="text-[11px] text-muted">
                 {c.decidedByName ?? "—"} · {faDate(c.decidedAt)}
               </span>
             </div>
           ) : (
-            <div className="card space-y-3 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold">صدور رأی داوری</span>
-                <div className="flex gap-1.5">
-                  {c.status === "open" && (
-                    <button
-                      className="btn-ghost !py-1.5 text-[11px]"
-                      onClick={() =>
-                        onAct(
-                          () =>
-                            api.post(`/api/admin/arbitration/${c.id}/review`, {
-                              action: "start",
-                            }),
-                          "پرونده به وضعیت «در حال بررسی» رفت",
-                        )
-                      }
-                    >
-                      شروع بررسی
-                    </button>
-                  )}
-                  <button
-                    className="btn-ghost !py-1.5 text-[11px] !text-danger"
-                    onClick={() => {
-                      if (confirm("این پرونده رد شود؟")) {
-                        onAct(
-                          () =>
-                            api.post(`/api/admin/arbitration/${c.id}/review`, {
-                              action: "reject",
-                            }),
-                          "پرونده رد شد",
-                        );
-                      }
-                    }}
-                  >
-                    رد شکایت
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-3">
-                {OUTCOMES.map((o) => (
-                  <button
-                    key={o.key}
-                    onClick={() => setOutcome(o.key)}
-                    className={`rounded-lg border p-3 text-right transition-colors ${
-                      outcome === o.key
-                        ? "border-accent bg-accent/10"
-                        : "border-line hover:bg-ink/[0.02]"
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{o.label}</div>
-                    <div className="mt-1 text-[10px] leading-5 text-muted">
-                      {o.hint}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <textarea
-                aria-label="متن رأی"
-                className="input min-h-[90px] text-[13px]"
-                placeholder="توضیح و استدلال رأی… (این متن برای طرفین پرونده قابل مشاهده است)"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <button
-                className="btn-primary w-full"
-                disabled={busy}
-                onClick={submit}
-              >
-                <Icon name="check" size={16} />
-                صدور و اجرای رأی
-              </button>
-            </div>
+            <ItemDecisionPanel c={c} onAct={onAct} />
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * پنل داوری بر اساس اقلام فاکتور.
+ *
+ * داور (مالک) گفتگو و خروجی را بررسی می‌کند و برای هر قلم فاکتور تعیین
+ * می‌کند که درست انجام شده یا مورد شکایت است. برای قلم‌های مورد شکایت،
+ * درصدی از همان قلم به اپراتور می‌رسد و باقی‌مانده به مشتری برمی‌گردد.
+ */
+function ItemDecisionPanel({
+  c,
+  onAct,
+}: {
+  c: CaseRow;
+  onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void>;
+}) {
+  const items = c.invoiceItems ?? [];
+  // وضعیت هر قلم: ok = درست انجام شده | disputed = مورد شکایت
+  const [verdicts, setVerdicts] = useState<Record<number, "ok" | "disputed">>(() => {
+    const init: Record<number, "ok" | "disputed"> = {};
+    for (const it of items) init[it.invoiceItemId] = (it.verdict as "ok" | "disputed") ?? "ok";
+    return init;
+  });
+  const [percents, setPercents] = useState<Record<number, number>>(() => {
+    const init: Record<number, number> = {};
+    for (const it of items) init[it.invoiceItemId] = it.operatorPercent ?? 0;
+    return init;
+  });
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const disputedCount = items.filter((it) => verdicts[it.invoiceItemId] === "disputed").length;
+
+  const setVerdict = (id: number, v: "ok" | "disputed") =>
+    setVerdicts((p) => ({ ...p, [id]: v }));
+  const setPercent = (id: number, n: number) =>
+    setPercents((p) => ({ ...p, [id]: Math.min(100, Math.max(0, n)) }));
+
+  const submit = async () => {
+    if (text.trim().length < 10) {
+      alert("توضیح رأی را کامل بنویسید (حداقل ۱۰ کاراکتر)");
+      return;
+    }
+    setBusy(true);
+    await onAct(
+      () =>
+        api.post(`/api/admin/arbitration/${c.id}/decision`, {
+          verdict: text.trim(),
+          items: items.map((it) => ({
+            invoiceItemId: it.invoiceItemId,
+            verdict: verdicts[it.invoiceItemId] ?? "ok",
+            operatorPercent: percents[it.invoiceItemId] ?? 100,
+            note: notes[it.invoiceItemId] ?? "",
+          })),
+        }),
+      "رأی صادر و مبلغ بین طرفین تقسیم شد",
+    );
+    setText("");
+    setBusy(false);
+  };
+
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold">صدور رأی داوری</span>
+        <div className="flex gap-1.5">
+          {c.status === "open" && (
+            <button
+              className="btn-ghost !py-1.5 text-[11px]"
+              onClick={() =>
+                onAct(
+                  () => api.post(`/api/admin/arbitration/${c.id}/review`, { action: "start" }),
+                  "پرونده به وضعیت «در حال بررسی» رفت",
+                )
+              }
+            >
+              شروع بررسی
+            </button>
+          )}
+          <button
+            className="btn-ghost !py-1.5 text-[11px] !text-danger"
+            onClick={() => {
+              if (confirm("این پرونده رد شود؟ سفارش از حالت شکایت خارج می‌شود.")) {
+                onAct(
+                  () => api.post(`/api/admin/arbitration/${c.id}/review`, { action: "reject" }),
+                  "پرونده رد شد",
+                );
+              }
+            }}
+          >
+            رد شکایت
+          </button>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <Alert tone="warn">
+          برای این سفارش فاکتوری صادر نشده است. می‌توانید شکایت را رد کنید.
+        </Alert>
+      ) : (
+        <>
+          <Alert tone="info">
+            خروجی کار را در گفتگوی بالا ببینید و برای هر قلم فاکتور تعیین تکلیف
+            کنید. اقلامی که «درست انجام شده» انتخاب شوند کامل به اپراتور می‌رسد؛
+            برای هر قلم «مورد شکایت» درصد سهم اپراتور را مشخص کنید و باقی‌مانده
+            به کیف پول مشتری برمی‌گردد.
+          </Alert>
+
+          <div className="space-y-2">
+            {items.map((it) => {
+              const v = verdicts[it.invoiceItemId] ?? "ok";
+              const p = percents[it.invoiceItemId] ?? 100;
+              return (
+                <div
+                  key={it.invoiceItemId}
+                  className={`rounded-xl border p-3 ${
+                    v === "disputed"
+                      ? "border-warn/40 bg-warn/5"
+                      : "border-line bg-panel"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">
+                        {it.title}
+                        {it.quantity > 1 && (
+                          <span className="mr-1 font-normal text-muted">
+                            × {it.quantity.toLocaleString("fa-IR")}
+                          </span>
+                        )}
+                      </div>
+                      {it.note && (
+                        <div className="text-[10px] leading-5 text-muted">{it.note}</div>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs font-bold text-warn">
+                      {money(it.total)}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVerdict(it.invoiceItemId, "ok")}
+                      className={`btn-sm !py-1 text-[11px] ${v === "ok" ? "btn-primary" : "btn-ghost"}`}
+                    >
+                      <Icon name="check" size={13} /> درست انجام شده
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVerdict(it.invoiceItemId, "disputed")}
+                      className={`btn-sm !py-1 text-[11px] ${v === "disputed" ? "btn-danger" : "btn-ghost"}`}
+                    >
+                      <Icon name="x" size={13} /> مورد شکایت
+                    </button>
+                  </div>
+
+                  {v === "disputed" && (
+                    <div className="mt-2 space-y-2 border-t border-line/60 pt-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-muted">سهم اپراتور</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          aria-label={`درصد سهم اپراتور از ${it.title}`}
+                          value={p}
+                          onChange={(e) => setPercent(it.invoiceItemId, Number(e.target.value))}
+                          className="min-w-[120px] flex-1"
+                        />
+                        <span className="w-10 text-center text-xs font-bold" dir="ltr">
+                          {p}%
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {[100, 75, 50, 25, 0].map((v2) => (
+                          <button
+                            key={v2}
+                            type="button"
+                            onClick={() => setPercent(it.invoiceItemId, v2)}
+                            className={`btn-ghost !px-2 !py-0.5 text-[10px] ${p === v2 ? "border-accent text-accent" : ""}`}
+                          >
+                            {v2}%
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        className="input !py-1.5 text-[11px]"
+                        aria-label={`توضیح رأی برای ${it.title}`}
+                        placeholder="توضیح کوتاه این قلم (اختیاری)"
+                        value={notes[it.invoiceItemId] ?? ""}
+                        onChange={(e) =>
+                          setNotes((p2) => ({ ...p2, [it.invoiceItemId]: e.target.value }))
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <textarea
+        aria-label="متن رأی"
+        className="input min-h-[90px] text-[13px]"
+        placeholder="توضیح و استدلال رأی… (این متن برای طرفین پرونده قابل مشاهده است)"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button
+        className="btn-primary w-full"
+        disabled={busy || items.length === 0}
+        onClick={submit}
+      >
+        <Icon name="check" size={16} />
+        {busy ? "در حال اجرا..." : "صدور رأی و تقسیم مبلغ"}
+      </button>
     </div>
   );
 }

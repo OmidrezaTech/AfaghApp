@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/store";
 import { Alert, Empty, Spinner } from "@/components/ui";
+import Icon from "@/components/Icon";
 import { faDate, money } from "@/lib/types";
 
 interface Complaint {
@@ -21,21 +22,9 @@ interface Complaint {
   createdAt: string | null;
 }
 
-const OUTCOME_FA: Record<string, string> = {
-  refund_customer: "برگشت پول به مشتری",
-  release_operator: "آزادسازی پول به اپراتور",
-  split: "تقسیم پول (نصف‌نیم)",
-};
-
 export default function ComplaintsPage() {
-  const { user } = useAuth();
   const [rows, setRows] = useState<Complaint[] | null>(null);
-  const [verdict, setVerdict] = useState<
-    Record<number, { outcome: string; verdict: string }>
-  >({});
   const [error, setError] = useState("");
-  const [ok, setOk] = useState("");
-  const isAdmin = user?.role === "admin";
 
   const load = () => {
     api
@@ -50,44 +39,15 @@ export default function ComplaintsPage() {
     load();
   }, []);
 
-  const submit = async (id: number, outcome: string) => {
-    setError("");
-    setOk("");
-    try {
-      const v = verdict[id]?.verdict ?? "";
-      const r = await api.post<{ executed: boolean }>(
-        `/api/support/complaints/${id}/verdict`,
-        {
-          outcome,
-          verdict: v,
-        },
-      );
-      setOk(
-        r.executed
-          ? "رأی صادر و بلافاصله اجرا شد"
-          : "رأی ثبت شد و برای اجرا به ادمین ارجاع شد",
-      );
-      load();
-    } catch (e: any) {
-      setError(e.message);
-    }
-  };
-
   if (!rows) return <Spinner />;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="page-title ">شکایات و داوری</h1>
-        {isAdmin && (
-          <span className="badge bg-accent/10 text-accent">
-            اجرای مستقیم رأی
-          </span>
-        )}
       </div>
 
       {error && <Alert>{error}</Alert>}
-      {ok && <Alert tone="success">{ok}</Alert>}
 
       {rows.length === 0 ? (
         <Empty text="شکایتی وجود ندارد" />
@@ -95,10 +55,6 @@ export default function ComplaintsPage() {
         <div className="space-y-3">
           {rows.map((c) => {
             const isOpen = c.status !== "resolved";
-            const v = verdict[c.id] ?? {
-              outcome: "release_operator",
-              verdict: "",
-            };
             return (
               <div key={c.id} className="card space-y-3 p-5">
                 <div className="flex items-center justify-between">
@@ -134,44 +90,18 @@ export default function ComplaintsPage() {
 
                 {isOpen && (
                   <div className="space-y-2 border-t border-line pt-3">
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {Object.entries(OUTCOME_FA).map(([k, l]) => (
-                        <button
-                          key={k}
-                          onClick={() =>
-                            setVerdict({
-                              ...verdict,
-                              [c.id]: { ...v, outcome: k },
-                            })
-                          }
-                          className={`rounded-xl border px-3 py-2 text-xs ${
-                            v.outcome === k
-                              ? "border-brand bg-accent/10 text-accent"
-                              : "border-line text-muted"
-                          }`}
-                        >
-                          {l}
-                        </button>
-                      ))}
-                    </div>
-                    <textarea
-                      aria-label="متن رأی"
-                      className="input min-h-[70px]"
-                      placeholder="توضیح رأی داوری..."
-                      value={v.verdict}
-                      onChange={(e) =>
-                        setVerdict({
-                          ...verdict,
-                          [c.id]: { ...v, verdict: e.target.value },
-                        })
-                      }
-                    />
-                    <button
+                    <Alert tone="info">
+                      صدور رأی بر اساس اقلام فاکتور انجام می‌شود: برای هر قلم
+                      تعیین می‌کنید کدام بخش درست انجام شده و کدام مورد شکایت
+                      است، سپس سهم هر طرف تعیین و مبلغ تسویه می‌شود.
+                    </Alert>
+                    <Link
+                      href="/admin/arbitration"
                       className="btn-primary w-full"
-                      onClick={() => submit(c.id, v.outcome)}
                     >
-                      صدور رأی
-                    </button>
+                      <Icon name="gavel" size={16} />
+                      رفتن به پنل داوری و بررسی پرونده
+                    </Link>
                   </div>
                 )}
               </div>

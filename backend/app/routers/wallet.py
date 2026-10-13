@@ -118,6 +118,33 @@ async def my_charges(user: User = Depends(get_current_user), db: AsyncSession = 
     ]
 
 
+@router.delete("/charges/{charge_id}")
+async def cancel_charge(
+    charge_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """ابطال درخواست شارژ توسط خود کاربر.
+
+    فقط درخواست‌های «در انتظار بررسی» قابل ابطال‌اند؛ پس از اینکه ادمین
+    تأیید یا رد کرد، دیگر قابل ابطال نیست. درخواست ابطال‌شده دیگر در صف
+    پنل مالک نمی‌آید تا کاربر بتواند درخواست درست را دوباره ثبت کند.
+    """
+    ch = await db.get(WalletCharge, charge_id)
+    if ch is None or ch.user_id != user.id:
+        raise HTTPException(404, "درخواست شارژ یافت نشد")
+    if ch.status != "pending":
+        raise HTTPException(400, "این درخواست قبلاً بررسی شده و قابل ابطال نیست")
+
+    ch.status = "cancelled"
+    ch.review_note = "درخواست توسط کاربر ابطال شد"
+    await db.commit()
+
+    # صف پنل مالک را به‌روز می‌کنیم تا درخواست بلافاصله از آن حذف شود
+    await notify.emit_to_staff("wallet:charge-cancelled", {"chargeId": ch.id})
+    return {"ok": True, "status": "cancelled"}
+
+
 # ---------- ادمین: بررسی شارژها ----------
 
 

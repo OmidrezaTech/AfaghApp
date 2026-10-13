@@ -57,7 +57,8 @@ export interface WalletCharge {
   /** آیا ادمین مبلغ را اصلاح کرده است؟ */
   amountEdited: boolean;
   receiptUrl: string;
-  status: "pending" | "approved" | "rejected";
+  /** cancelled = درخواستی که خود کاربر پیش از بررسی مالک باطل کرده است */
+  status: "pending" | "approved" | "rejected" | "cancelled";
   reviewNote: string | null;
   createdAt: string | null;
 }

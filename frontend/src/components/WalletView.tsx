@@ -92,6 +92,19 @@ export default function WalletView() {
     }
   };
 
+  const cancelCharge = async (id: number) => {
+    if (!confirm("این درخواست شارژ باطل شود؟ می‌توانید درخواست درست را دوباره ثبت کنید."))
+      return;
+    setError("");
+    try {
+      await api.del(`/api/wallet/charges/${id}`);
+      flash("درخواست شارژ باطل شد");
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   const saveSheba = async () => {
     setError("");
     try {
@@ -193,9 +206,11 @@ export default function WalletView() {
               {charges.slice(0, 5).map((c) => (
                 <div
                   key={c.id}
-                  className="flex items-center justify-between py-2 text-sm"
+                  className="flex items-center justify-between gap-2 py-2 text-sm"
                 >
-                  <span>{money(c.amount)}</span>
+                  <span className={c.status === "cancelled" ? "line-through opacity-60" : ""}>
+                    {money(c.amount)}
+                  </span>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-muted">
                       {faDate(c.createdAt)}
@@ -206,9 +221,22 @@ export default function WalletView() {
                           ? "active"
                           : c.status === "rejected"
                             ? "rejected"
-                            : "pending"
+                            : c.status === "cancelled"
+                              ? "charge_cancelled"
+                              : "pending"
                       }
                     />
+                    {/* درخواست اشتباه را می‌توان خود کاربر پیش از بررسی مالک باطل کند */}
+                    {c.status === "pending" && (
+                      <button
+                        type="button"
+                        className="btn-ghost !px-2 !py-0.5 text-[11px] text-danger"
+                        title="ابطال این درخواست"
+                        onClick={() => cancelCharge(c.id)}
+                      >
+                        ابطال
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

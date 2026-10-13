@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
@@ -26,6 +26,15 @@ export default function OrderDetailPage() {
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [ratingOpen, setRatingOpen] = useState(false);
   const [customerRatingOpen, setCustomerRatingOpen] = useState(false);
+  const router = useRouter();
+
+  /** مسیر صفحه شکایات متناسب با نقش کاربر. */
+  const complaintsHrefFor = (role?: string) =>
+    role === "operator"
+      ? "/operator/complaints"
+      : role === "institute_manager"
+        ? "/institute/complaints"
+        : "/app/complaints";
 
   const load = useCallback(() => {
     setError("");
@@ -62,6 +71,12 @@ export default function OrderDetailPage() {
       window.removeEventListener("afagh:open-rating", openRating);
     };
   }, [id, load]);
+
+  // با ثبت شکایت، گفتگو بسته می‌شود و کاربر به صفحه پرونده هدایت می‌شود
+  const disputed = order?.status === "disputed";
+  useEffect(() => {
+    if (disputed) router.replace(complaintsHrefFor(user?.role));
+  }, [disputed, user?.role, router]);
 
   if (error && !order) return <ErrorState message={error} onRetry={load} />;
   if (!order) return <Spinner />;
@@ -210,13 +225,17 @@ export default function OrderDetailPage() {
         online={counterpartOnline}
         canReview={canReviewDocs}
         isCustomer={isCustomer}
+        lockedByComplaint={order.status === "disputed"}
+        invoiceEditing={order.status === "invoiced"}
         onComplaint={
           canComplain && order.status !== "disputed"
             ? () => setComplaintOpen(true)
             : undefined
         }
         onInvoice={
-          isOperator && order.status === "accepted"
+          // صدور در وضعیت «پذیرفته‌شده»؛ ویرایش تا پیش از پرداخت
+          isOperator &&
+          (order.status === "accepted" || order.status === "invoiced")
             ? () => setInvoiceOpen(true)
             : undefined
         }

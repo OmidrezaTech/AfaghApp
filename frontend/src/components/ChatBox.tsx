@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/store";
 import { faDate, money, REVIEW_FA, type ChatMessage } from "@/lib/types";
 import Icon, { type IconName } from "@/components/Icon";
 import VaultPicker from "@/components/VaultPicker";
-import { Alert, Empty, Spinner } from "@/components/ui";
+import { Alert, Spinner } from "@/components/ui";
 
 export default function ChatBox({
   orderId,
@@ -26,6 +26,12 @@ export default function ChatBox({
   onCancel,
   /** مشتری است (برای نمایش دکمه پرداخت و فرم تایید کار) */
   isCustomer = false,
+  /** پرونده شکایت باز است → گفتگو قفل و کاربر به صفحه شکایت هدایت می‌شود */
+  lockedByComplaint = false,
+  /** شناسه شکایت، برای لینک مستقیم به صفحه پرونده */
+  complaintId,
+  /** فاکتور از قبل صادر شده → دکمه به «ویرایش» تغییر می‌کند */
+  invoiceEditing = false,
 }: {
   orderId: number;
   name?: string;
@@ -38,6 +44,9 @@ export default function ChatBox({
   onRateCustomer?: () => void;
   onCancel?: () => void;
   isCustomer?: boolean;
+  lockedByComplaint?: boolean;
+  complaintId?: number | null;
+  invoiceEditing?: boolean;
 }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -219,6 +228,7 @@ export default function ChatBox({
   };
 
   const isStaff = user?.role === "admin" || user?.role === "support";
+  const invoiceLabel = invoiceEditing ? "ویرایش فاکتور" : "صدور فاکتور";
 
   /**
    * آیا بعد از این پیام، پیام پرداخت آمده است؟
@@ -309,72 +319,61 @@ export default function ChatBox({
             </>
           )}
         </div>
-        {/* هدر: سمت چپ دکمه‌های اقدام — آیکون‌های فشرده تا هدر همیشه یک‌خط بماند */}
-        <div className="flex shrink-0 items-center gap-1">
-          {/* صدور فاکتور (اپراتور) */}
-          {onInvoice && (
-            <button
-              type="button"
-              onClick={onInvoice}
-              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-accent"
-              title="صدور فاکتور"
-              aria-label="صدور فاکتور"
-            >
-              <Icon name="tag" size={15} />
-            </button>
-          )}
+        {/* هدر: سمت چپ دکمه‌های اقدام — آیکون + عنوان.
+            لیست به‌صورت عمودی جمع می‌شود تا هدر هرگز اسکرول افقی نخورد. */}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <div className="flex flex-wrap justify-end gap-1">
+            {/* صدور/ویرایش فاکتور (اپراتور) */}
+            {onInvoice && (
+              <HeaderAction
+                icon="tag"
+                label={invoiceLabel}
+                short={invoiceEditing ? "ویرایش فاکتور" : "صدور فاکتور"}
+                onClick={onInvoice}
+                tone="accent"
+              />
+            )}
 
-          {/* تحویل کار به مشتری (اپراتور) */}
-          {onDeliver && (
-            <button
-              type="button"
-              onClick={onDeliver}
-              className="btn-primary btn-icon !h-8 !w-8 shrink-0"
-              title="تحویل کار به مشتری"
-              aria-label="تحویل کار به مشتری"
-            >
-              <Icon name="upload" size={15} />
-            </button>
-          )}
+            {/* تحویل کار به مشتری (اپراتور) */}
+            {onDeliver && (
+              <HeaderAction
+                icon="upload"
+                label="تحویل"
+                onClick={onDeliver}
+                tone="primary"
+              />
+            )}
 
-          {/* تایید کار و امتیاز (مشتری) */}
-          {onRate && (
-            <button
-              type="button"
-              onClick={onRate}
-              className="btn-primary btn-icon !h-8 !w-8 shrink-0"
-              title="تایید کار و ثبت امتیاز"
-              aria-label="تایید کار و ثبت امتیاز"
-            >
-              <Icon name="star" size={15} />
-            </button>
-          )}
+            {/* تایید کار و امتیاز (مشتری) */}
+            {onRate && (
+              <HeaderAction
+                icon="star"
+                label="تایید کار"
+                onClick={onRate}
+                tone="primary"
+              />
+            )}
 
-          {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
-          {onRateCustomer && (
-            <button
-              type="button"
-              onClick={onRateCustomer}
-              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-warn"
-              title="امتیاز به مشتری"
-              aria-label="امتیاز به مشتری"
-            >
-              <Icon name="heart" size={15} />
-            </button>
-          )}
+            {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
+            {onRateCustomer && (
+              <HeaderAction
+                icon="heart"
+                label="امتیاز به مشتری"
+                onClick={onRateCustomer}
+                tone="warn"
+              />
+            )}
 
-          {/* ثبت شکایت */}
-          {onComplaint && (
-            <button
-              type="button"
-              onClick={onComplaint}
-              className="btn-ghost btn-icon !h-8 !w-8 shrink-0 text-danger"
-              title="ثبت شکایت"
-              aria-label="ثبت شکایت"
-            >
-              <Icon name="gavel" size={15} />
-            </button>
-          )}
+            {/* ثبت شکایت */}
+            {onComplaint && (
+              <HeaderAction
+                icon="gavel"
+                label="شکایت"
+                onClick={onComplaint}
+                tone="danger"
+              />
+            )}
+          </div>
 
           {isStaff && (
             <span className="badge shrink-0 bg-warn/10 text-warn">
@@ -395,13 +394,7 @@ export default function ChatBox({
         {loading ? (
           <ChatSkeleton />
         ) : (
-          !messages.length && (
-            <Empty
-              icon="chat"
-              title="گفتگو را شروع کنید"
-              text="توضیحات و مدارک موردنیاز این سفارش را در همین گفتگو ارسال کنید."
-            />
-          )
+          !messages.length && null
         )}
         {messages.map((m) => {
           const mine = m.senderId === user?.id;
@@ -536,7 +529,26 @@ export default function ChatBox({
         })}
       </div>
 
-      {!isStaff && (
+      {!isStaff && lockedByComplaint && (
+        <div className="space-y-2 border-t border-line bg-danger/5 p-3 text-center">
+          <p className="text-xs font-bold text-danger">
+            به دلیل ثبت شکایت، گفتگو بسته شده است
+          </p>
+          <p className="text-[11px] leading-5 text-muted">
+            ادامه گفتگو و دفاعیه در صفحه شکایت انجام می‌شود تا مدارک همان سکوت
+            ثبت‌شده در پرونده باقی بماند.
+          </p>
+          <a
+            className="btn-danger btn-sm inline-flex items-center gap-1.5"
+            href={complaintsHref(user?.role)}
+          >
+            <Icon name="gavel" size={14} />
+            رفتن به صفحه شکایت
+          </a>
+        </div>
+      )}
+
+      {!isStaff && !lockedByComplaint && (
         <div className="border-t border-line p-3">
           {error && (
             <div className="mb-3">
@@ -655,6 +667,52 @@ function ChatSkeleton() {
 
 /* ---------------- پیام‌های مالی و نظر داخل چت ---------------- */
 
+/** مسیر صفحه شکایات متناسب با نقش کاربر. */
+function complaintsHref(role?: string): string {
+  if (role === "operator") return "/operator/complaints";
+  if (role === "institute_manager") return "/institute/complaints";
+  return "/app/complaints";
+}
+
+/**
+ * دکمه اقدام هدر چت — آیکون به‌همراه عنوان.
+ * عنوان همیشه دیده می‌شود تا کاربر بداند هر دکمه چه کاری می‌کند.
+ */
+function HeaderAction({
+  icon,
+  label,
+  onClick,
+  tone = "ghost",
+  short,
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  tone?: "primary" | "accent" | "danger" | "warn" | "ghost";
+  /** نسخه کوتاه‌تر عنوان، وقتی عنوان کامل باعث شلوغی هدر می‌شود */
+  short?: string;
+}) {
+  const tones: Record<string, string> = {
+    primary: "btn-primary",
+    accent: "btn-ghost text-accent border-brand/40",
+    danger: "btn-ghost text-danger border-danger/40",
+    warn: "btn-ghost text-warn border-warn/40",
+    ghost: "btn-ghost",
+  };
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={`${tones[tone]} btn-sm inline-flex shrink-0 items-center gap-1 !px-2.5 !py-1.5 text-[11px] font-bold whitespace-nowrap`}
+    >
+      <Icon name={icon} size={14} className="shrink-0" />
+      {short ?? label}
+    </button>
+  );
+}
+
 const META_FA: Record<string, { label: string; icon: IconName; tone: string }> = {
   invoice: { label: "فاکتور", icon: "clip", tone: "text-accent" },
   payment_request: { label: "پرداخت", icon: "wallet", tone: "text-accent" },
@@ -772,7 +830,14 @@ function SystemCard({
                     className="flex items-start justify-between gap-3 border-b border-line/50 pb-1.5 last:border-0"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold">{it.title}</div>
+                      <div className="font-semibold">
+                        {it.title}
+                        {Number(it.quantity) > 1 && (
+                          <span className="mr-1 text-[11px] font-normal text-muted">
+                            × {Number(it.quantity).toLocaleString("fa-IR")}
+                          </span>
+                        )}
+                      </div>
                       {it.note && (
                         <div className="text-[11px] leading-5 text-muted">
                           {it.note}
@@ -780,7 +845,11 @@ function SystemCard({
                       )}
                     </div>
                     <span className="shrink-0 whitespace-nowrap">
-                      {money(it.unitPrice)}
+                      {money(
+                        Number(it.total) > 0
+                          ? Number(it.total)
+                          : Number(it.unitPrice) * (Number(it.quantity) || 1),
+                      )}
                     </span>
                   </div>
                 ))}

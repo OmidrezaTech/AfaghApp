@@ -27,6 +27,7 @@ from app.models.payment import (  # noqa: F401
 )
 from app.models.support import (  # noqa: F401
     Complaint,
+    ComplaintItemVerdict,
     ComplaintStatus,
     Dispute,
     SupportConversation,

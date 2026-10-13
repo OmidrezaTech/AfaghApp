@@ -410,15 +410,23 @@ async def accept_order(
 
 
 class InvoiceItemIn(BaseModel):
-    """هر آیتم فاکتور = یک زیرخدمت نرخنامه + توضیح اختصاصی اپراتور."""
+    """هر آیتم فاکتور = یک زیرخدمت نرخنامه + تعداد + توضیح اختصاصی اپراتور."""
 
     serviceItemId: int                 # الزامی - از نرخنامه
+    quantity: int = 1                  # تعداد (۱ تا ۹۹)
     note: str = ""                     # توضیح اپراتور برای همین زیرخدمت
 
 
 class InvoiceIn(BaseModel):
     items: list[InvoiceItemIn]
     note: str = ""
+
+
+def _validate_quantity(value: int, idx: int) -> int:
+    """تعداد باید عدد صحیح مثبت و معقول باشد."""
+    if value < 1 or value > 99:
+        raise HTTPException(400, f"آیتم {idx + 1}: تعداد باید بین ۱ تا ۹۹ باشد")
+    return value
 
 
 def _invoice_dict(inv: Invoice, *, viewer: User | None = None) -> dict:
@@ -450,6 +458,57 @@ def _invoice_dict(inv: Invoice, *, viewer: User | None = None) -> dict:
     return data
 
 
+async def _build_invoice_items(
+    db: AsyncSession, inv: Invoice, items: list[InvoiceItemIn]
+) -> tuple[int, list[dict]]:
+    """اقلام فاکتور را از روی نرخنامه می‌سازد و جمع کل را برمی‌گرداند.
+
+    خروجی: (جمع کل، فهرست اقلام برای نمایش در پیام چت)
+    """
+    total = 0
+    seen_items: set[int] = set()
+    display: list[dict] = []
+    for idx, it in enumerate(items):
+        si = await db.get(ServiceItem, it.serviceItemId)
+        if si is None or not si.is_active:
+            raise HTTPException(400, f"آیتم {idx + 1}: زیرخدمت یافت نشد یا غیرفعال است")
+        if it.serviceItemId in seen_items:
+            raise HTTPException(400, f"زیرخدمت «{si.name}» تکراری است")
+        seen_items.add(it.serviceItemId)
+
+        unit_price = si.base_price
+        if unit_price <= 0:
+            raise HTTPException(400, f"آیتم {idx + 1}: قیمت زیرخدمت در نرخنامه تنظیم نشده است")
+
+        qty = _validate_quantity(it.quantity, idx)
+        row_total = unit_price * qty
+        total += row_total
+        display.append(
+            {
+                "title": si.name,
+                "quantity": qty,
+                "unitPrice": unit_price,
+                "total": row_total,
+                "note": it.note.strip()[:500],
+            }
+        )
+        db.add(
+            InvoiceItem(
+                invoice_id=inv.id,
+                service_item_id=it.serviceItemId,
+                title=si.name,
+                quantity=qty,
+                unit_price=unit_price,
+                total=row_total,
+                note=it.note.strip()[:500],
+            )
+        )
+
+    if total <= 0:
+        raise HTTPException(400, "جمع فاکتور باید بیشتر از صفر باشد")
+    return total, display
+
+
 @router.post("/{order_id}/invoice")
 async def issue_invoice(
     order_id: int,
@@ -464,7 +523,7 @@ async def issue_invoice(
     # فاکتور فقط یک‌بار قابل صدور است؛ پس از صدور، امکان صدور مجدد وجود ندارد
     existing_inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
     if existing_inv is not None:
-        raise HTTPException(400, "برای این سفارش قبلاً فاکتور صادر شده است و امکان صدور مجدد وجود ندارد")
+        raise HTTPException(400, "برای این سفارش قبلاً فاکتور صادر شده است؛ در صورت نیاز آن را ویرایش کنید")
     if order.status not in (OrderStatus.ACCEPTED,):
         raise HTTPException(400, "در این مرحله فاکتور صادر نمی‌شود")
     if not body.items:
@@ -478,37 +537,7 @@ async def issue_invoice(
     db.add(inv)
     await db.flush()
 
-    total = 0
-    seen_items: set[int] = set()
-    _invoice_items_with_names: list[tuple[InvoiceItemIn, ServiceItem]] = []
-    for idx, it in enumerate(body.items):
-        si = await db.get(ServiceItem, it.serviceItemId)
-        if si is None or not si.is_active:
-            raise HTTPException(400, f"آیتم {idx + 1}: زیرخدمت یافت نشد یا غیرفعال است")
-        if it.serviceItemId in seen_items:
-            raise HTTPException(400, f"زیرخدمت «{si.name}» تکراری است")
-        seen_items.add(it.serviceItemId)
-
-        unit_price = si.base_price
-        if unit_price <= 0:
-            raise HTTPException(400, f"آیتم {idx + 1}: قیمت زیرخدمت در نرخنامه تنظیم نشده است")
-        row_total = unit_price  # تعداد حذف شد - هر زیرخدمت یک‌بار
-        total += row_total
-        _invoice_items_with_names.append((it, si))
-        db.add(
-            InvoiceItem(
-                invoice_id=inv.id,
-                service_item_id=it.serviceItemId,
-                title=si.name,
-                quantity=1,
-                unit_price=unit_price,
-                total=row_total,
-                note=it.note.strip()[:500],
-            )
-        )
-
-    if total <= 0:
-        raise HTTPException(400, "جمع فاکتور باید بیشتر از صفر باشد")
+    total, display = await _build_invoice_items(db, inv, body.items)
 
     commission = total * pct // 100
     inv.amount = total
@@ -534,10 +563,7 @@ async def issue_invoice(
             "invoiceId": inv.id,
             "amount": total,
             # سهم اپراتور/کمیسیون عمداً اینجا نیست؛ این پیام به مشتری هم می‌رسد
-            "items": [
-                {"title": si.name, "unitPrice": si.base_price, "note": it.note.strip()[:500]}
-                for it, si in _invoice_items_with_names
-            ],
+            "items": display,
         },
         sender_id=order.operator_id or order.customer_id,
     )
@@ -554,6 +580,68 @@ async def issue_invoice(
         payload={"amount": total, "orderId": order.id},
         sender_id=order.operator_id or order.customer_id,
     )
+    return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
+
+
+@router.put("/{order_id}/invoice")
+async def edit_invoice(
+    order_id: int,
+    body: InvoiceIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """ویرایش فاکتور صادرشده — فقط تا پیش از پرداخت.
+
+    پس از پرداخت، فاکتور قفل می‌شود تا مبالغ پرداخت‌شده تغییر نکند.
+    """
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش می‌تواند فاکتور را ویرایش کند")
+    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
+    if inv is None:
+        raise HTTPException(400, "ابتدا باید فاکتور صادر شود")
+    if inv.status == "paid" or order.status != OrderStatus.INVOICED:
+        raise HTTPException(400, "فاکتور پس از پرداخت قابل ویرایش نیست")
+    if not body.items:
+        raise HTTPException(400, "حداقل یک آیتم فاکتور لازم است")
+
+    op_user = await db.get(User, order.operator_id) if order.operator_id else None
+    pct = await wallet.commission_percent_for_role(db, op_user.role.value if op_user else None)
+
+    # اقلام قبلی حذف و از نو ساخته می‌شوند تا جمع و تعداد همیشه هماهنگ باشند
+    for old in list(inv.items):
+        await db.delete(old)
+    await db.flush()
+
+    total, display = await _build_invoice_items(db, inv, body.items)
+
+    commission = total * pct // 100
+    inv.note = body.note.strip()[:500]
+    inv.amount = total
+    inv.commission = commission
+    inv.operator_amount = total - commission
+
+    order.amount = total
+    order.commission = commission
+    order.operator_amount = total - commission
+    await db.commit()
+    await db.refresh(inv)
+
+    await add_system_message(
+        db,
+        order.id,
+        f"فاکتور #{inv.id} ویرایش شد — جمع کل {total:,} تومان",
+        meta="invoice",
+        payload={
+            "invoiceId": inv.id,
+            "amount": total,
+            "edited": True,
+            "items": display,
+        },
+        sender_id=order.operator_id or order.customer_id,
+    )
+    await _broadcast_order(order, "invoiced", db)
+    await notify.emit_to_user(order.customer_id, "order:invoiced", {"orderId": order.id})
     return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
 
 

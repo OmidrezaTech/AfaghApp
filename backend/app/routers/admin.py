@@ -18,10 +18,22 @@ from app.database import get_db
 from app.models.chat import Conversation, Message
 from app.models.documents import OperatorDocument
 from app.models.order import Order, OrderStatus
-from app.models.payment import PaymentReceipt, Settlement, Transaction, WalletCharge
-from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation
+from app.models.payment import (
+    Invoice,
+    PaymentReceipt,
+    Settlement,
+    Transaction,
+    WalletCharge,
+)
+from app.models.support import (
+    Complaint,
+    ComplaintItemVerdict,
+    ComplaintStatus,
+    Dispute,
+    SupportConversation,
+)
 from app.models.user import AccountStatus, Institute, User, UserRole
-from app.services import notify
+from app.services import notify, wallet
 from app.services.wallet import customer_balance, wallet_balance
 
 # برچسب فارسی نوع مدرک اپراتور (برای نمایش در پنل مدیریت)
@@ -898,6 +910,46 @@ async def list_conversations(
 # ---------- بازرسی و داوری (مالک) ----------
 
 
+async def _arbitration_invoice_items(
+    c: Complaint, order: Order | None, db: AsyncSession
+) -> list[dict]:
+    """اقلام فاکتور سفارش به‌همراه رأی ثبت‌شده (اگر وجود داشته باشد).
+
+    داور با خواندن این فهرست مشخص می‌کند کدام قلم درست انجام شده و کدام قلم
+    مورد شکایت است؛ سپس برای قلم‌های مورد شکایت درصد تقسیم را تعیین می‌کند.
+    """
+    if order is None:
+        return []
+    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
+    if inv is None:
+        return []
+    await db.refresh(inv)
+    verdicts = {
+        v.invoice_item_id: v
+        for v in (
+            await db.scalars(
+                select(ComplaintItemVerdict).where(ComplaintItemVerdict.complaint_id == c.id)
+            )
+        ).all()
+    }
+    return [
+        {
+            "invoiceItemId": it.id,
+            "title": it.title,
+            "quantity": it.quantity,
+            "unitPrice": it.unit_price,
+            "total": it.total,
+            "note": it.note,
+            "verdict": verdicts[it.id].verdict if it.id in verdicts else None,
+            "operatorPercent": verdicts[it.id].operator_percent if it.id in verdicts else None,
+            "operatorShare": verdicts[it.id].operator_share if it.id in verdicts else None,
+            "customerShare": verdicts[it.id].customer_share if it.id in verdicts else None,
+            "verdictNote": verdicts[it.id].note if it.id in verdicts else None,
+        }
+        for it in inv.items
+    ]
+
+
 async def _arbitration_payload(c: Complaint, db: AsyncSession) -> dict:
     """یک پرونده شکایت به‌همراه طرفین، سفارش، دفاعیه و رأی — برای پنل داوری."""
     order = await db.get(Order, c.order_id)
@@ -958,6 +1010,7 @@ async def _arbitration_payload(c: Complaint, db: AsyncSession) -> dict:
         "decidedAt": dispute.decided_at.isoformat() if dispute and dispute.decided_at else None,
         "resolvedByName": resolver.full_name if resolver else None,
         "messageCount": message_count,
+        "invoiceItems": await _arbitration_invoice_items(c, order, db),
         "createdAt": c.created_at.isoformat() if c.created_at else None,
     }
 
@@ -1052,6 +1105,162 @@ class ArbitrationReview(BaseModel):
     action: str  # start | reject
 
 
+# ---------------- داوری بر اساس اقلام فاکتور ----------------
+
+
+class VerdictItemIn(BaseModel):
+    """رأی داور روی یک قلم فاکتور."""
+
+    invoiceItemId: int
+    verdict: str = "ok"            # ok = درست انجام شده | disputed = مورد شکایت
+    operatorPercent: int = 100     # سهم اپراتور از همین قلم (۰ تا ۱۰۰)
+    note: str = ""
+
+
+class ArbitrationDecision(BaseModel):
+    verdict: str = ""              # متن رأی برای نمایش به طرفین
+    note: str = ""                 # یادداشت داخلی داور
+    items: list[VerdictItemIn]
+
+
+@router.post("/arbitration/{complaint_id}/decision")
+async def arbitration_decision(
+    complaint_id: int,
+    body: ArbitrationDecision,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """صدور رأی نهایی و تسویه‌ی مالی بر اساس اقلام فاکتور.
+
+    داور برای هر قلم فاکتور تعیین می‌کند که درست انجام شده یا مورد شکایت است.
+    قلم‌های «درست» کامل به اپراتور می‌رسد. برای قلم‌های «مورد شکایت»،
+    درصدِ تعیین‌شده به اپراتور و باقی‌مانده به مشتری برمی‌گردد.
+
+    پول پیش‌تر در صندوق (escrow) است؛ تسویه به‌صورت دو تراکنش انجام می‌شود.
+    """
+    complaint = await db.get(Complaint, complaint_id)
+    if complaint is None:
+        raise HTTPException(404, "شکایت یافت نشد")
+    if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED):
+        raise HTTPException(400, "این پرونده قبلاً بسته شده است")
+
+    order = await db.get(Order, complaint.order_id)
+    if order is None:
+        raise HTTPException(404, "سفارش یافت نشد")
+    if order.status != OrderStatus.DISPUTED:
+        raise HTTPException(400, "این سفارش در وضعیت شکایت نیست")
+    if not order.customer_id:
+        raise HTTPException(400, "سفارش مشتری ندارد")
+
+    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
+    if inv is None:
+        raise HTTPException(400, "فاکتوری برای این سفارش صادر نشده است")
+    await db.refresh(inv)  # اقلام فاکتور برای محاسبه بارگذاری شود
+
+    valid_ids = {it.id for it in inv.items}
+    if not body.items:
+        raise HTTPException(400, "برای حداقل یک قلم فاکتور باید تعیین تکلیف شود")
+    if len({i.invoiceItemId for i in body.items}) != len(body.items):
+        raise HTTPException(400, "یک قلم بیش از یک‌بار ارسال شده است")
+
+    # اقلام رأی‌نداده = پیش‌فرض «درست انجام شده» و سهم کامل اپراتور
+    decisions: dict[int, VerdictItemIn] = {i.invoiceItemId: i for i in body.items}
+    for item_id in decisions:
+        if item_id not in valid_ids:
+            raise HTTPException(400, "یکی از اقلام ارسالی متعلق به فاکتور این سفارش نیست")
+
+    # ردیف‌های رأی قبلی پاک می‌شوند تا رأی قابل اصلاح باشد
+    for old in (
+        await db.scalars(
+            select(ComplaintItemVerdict).where(ComplaintItemVerdict.complaint_id == complaint.id)
+        )
+    ).all():
+        await db.delete(old)
+    await db.flush()
+
+    pct = await wallet.commission_percent_for_role(db, "operator")
+    operator_total = 0
+    customer_total = 0
+
+    for it in inv.items:
+        d = decisions.get(it.id)
+        verdict = d.verdict if d else "ok"
+        if verdict not in ("ok", "disputed"):
+            raise HTTPException(400, f"رأی قلم «{it.title}» نامعتبر است")
+        # قلم سالم → ۱۰۰٪ سهم اپراتور؛ قلم مورد شکایت → درصد تعیین‌شده داور
+        if verdict == "ok":
+            op_pct = 100
+        else:
+            op_pct = d.operatorPercent if d else 0
+            if op_pct < 0 or op_pct > 100:
+                raise HTTPException(400, f"درصد سهم اپراتور برای «{it.title}» باید بین ۰ تا ۱۰۰ باشد")
+
+        gross = it.total
+        op_share = gross * op_pct // 100
+        cust_share = gross - op_share
+        # کمیسیون پلتفرم فقط از سهمی گرفته می‌شود که واقعاً به اپراتور می‌رسد
+        commission = op_share * pct // 100
+        net_operator = op_share - commission
+
+        operator_total += net_operator
+        customer_total += cust_share
+
+        db.add(
+            ComplaintItemVerdict(
+                complaint_id=complaint.id,
+                invoice_item_id=it.id,
+                verdict=verdict,
+                operator_percent=op_pct,
+                operator_share=net_operator,
+                customer_share=cust_share,
+                note=(d.note if d else "").strip()[:500],
+            )
+        )
+
+    if customer_total > 0:
+        await wallet.add_transaction(
+            db, order.customer_id, order.id, "refund",
+            customer_total, f"بازگشت وجه بخش مورد شکایت — سفارش #{order.id}",
+        )
+    if operator_total > 0:
+        target = order.institute_id or order.operator_id
+        await wallet.add_transaction(
+            db, target, order.id, "operator_credit",
+            operator_total, f"سهم اپراتور از داوری سفارش #{order.id}",
+        )
+
+    # جمع کل فاکتور تغییر نمی‌کند؛ فقط سهم هر طرف پس از داوری به‌روز می‌شود
+    order.operator_amount = operator_total
+    order.commission = max(order.amount - operator_total - customer_total, 0)
+    order.status = OrderStatus.COMPLETED
+    await db.flush()
+
+    dispute = await db.scalar(select(Dispute).where(Dispute.complaint_id == complaint.id))
+    if dispute is None:
+        dispute = Dispute(
+            order_id=order.id, complaint_id=complaint.id, opened_by=complaint.filed_by
+        )
+        db.add(dispute)
+    dispute.verdict = (body.verdict or "").strip()[:2000] or "داوری بر اساس اقلام فاکتور انجام شد"
+    dispute.outcome = f"split:operator={operator_total},customer={customer_total}"
+    dispute.decided_by = admin.id
+    dispute.decided_at = datetime.now(timezone.utc)
+
+    complaint.status = ComplaintStatus.RESOLVED
+    complaint.resolved_by = admin.id
+    await db.commit()
+
+    await notify.emit_to_user(order.customer_id, "complaint:resolved", {"orderId": order.id, "complaintId": complaint.id})
+    if order.operator_id:
+        await notify.emit_to_user(order.operator_id, "complaint:resolved", {"orderId": order.id, "complaintId": complaint.id})
+    await notify.emit_to_staff("complaint:status", {"complaintId": complaint.id, "status": complaint.status.value})
+    return {
+        "ok": True,
+        "operatorAmount": operator_total,
+        "customerAmount": customer_total,
+    }
+
+
 @router.post("/arbitration/{complaint_id}/review")
 async def arbitration_review(
     complaint_id: int,
@@ -1071,6 +1280,10 @@ async def arbitration_review(
     elif body.action == "reject":
         complaint.status = ComplaintStatus.REJECTED
         complaint.resolved_by = admin.id
+        # سفارش از حالت «شکایت» خارج می‌شود؛ وگرنه برای همیشه قفل می‌ماند
+        order = await db.get(Order, complaint.order_id)
+        if order is not None and order.status == OrderStatus.DISPUTED:
+            order.status = OrderStatus.COMPLETED
     else:
         raise HTTPException(400, "اقدام نامعتبر")
 

@@ -17,11 +17,32 @@ interface ServiceType {
   name: string;
   items: ServiceItem[];
 }
+interface Picked {
+  serviceItemId: number;
+  quantity: number;
+  note: string;
+}
+interface ExistingInvoice {
+  id: number;
+  amount: number;
+  note: string;
+  status: string;
+  items: {
+    id: number;
+    serviceItemId: number | null;
+    title: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+    note: string;
+  }[];
+}
 
 /**
- * پاپ‌آپ صدور فاکتور.
+ * پاپ‌آپ صدور/ویرایش فاکتور.
  * از نوار سنجاق چت باز می‌شود و داخل Dialog باز می‌ماند تا فضای کمی در چت
- * اشغال نشود.
+ * اشغال نشود. اگر فاکتوری صادر شده باشد، به‌جای صدور، ویرایش انجام می‌شود
+ * (فقط تا پیش از پرداخت).
  */
 export default function InvoiceDialog({
   open,
@@ -35,17 +56,21 @@ export default function InvoiceDialog({
   onIssued: () => void;
 }) {
   const [types, setTypes] = useState<ServiceType[] | null>(null);
-  const [picked, setPicked] = useState<{ serviceItemId: number; note: string }[]>([]);
+  const [picked, setPicked] = useState<Picked[]>([]);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [existing, setExisting] = useState<ExistingInvoice | null>(null);
 
-  // با هر باز شدن، فرم از نو شروع می‌شود
+  const isEdit = !!existing;
+
+  // با هر باز شدن، فرم از نو شروع می‌شود و فاکتور فعلی (اگر هست) بارگذاری می‌شود
   useEffect(() => {
     if (!open) return;
     setPicked([]);
     setNote("");
     setError("");
+    setExisting(null);
     setTypes(null);
     api
       .get<ServiceType[]>("/api/orders/service-catalog")
@@ -54,7 +79,24 @@ export default function InvoiceDialog({
         setError(e.message);
         setTypes([]);
       });
-  }, [open]);
+    api
+      .get<ExistingInvoice | null>(`/api/orders/${orderId}/invoice`)
+      .then((inv) => {
+        if (!inv) return;
+        setExisting(inv);
+        setNote(inv.note ?? "");
+        setPicked(
+          (inv.items ?? []).map((it) => ({
+            serviceItemId: it.serviceItemId ?? -1,
+            quantity: it.quantity || 1,
+            note: it.note ?? "",
+          })),
+        );
+      })
+      .catch(() => {
+        /* فاکتوری وجود ندارد → حالت صدور */
+      });
+  }, [open, orderId]);
 
   const allItems = (types ?? []).flatMap((t) => t.items);
 
@@ -62,26 +104,46 @@ export default function InvoiceDialog({
     setPicked((prev) =>
       prev.some((p) => p.serviceItemId === id)
         ? prev.filter((p) => p.serviceItemId !== id)
-        : [...prev, { serviceItemId: id, note: "" }],
+        : [...prev, { serviceItemId: id, quantity: 1, note: "" }],
+    );
+
+  const setQty = (id: number, quantity: number) =>
+    setPicked((prev) =>
+      prev.map((p) =>
+        p.serviceItemId === id
+          ? { ...p, quantity: Math.min(99, Math.max(1, quantity || 1)) }
+          : p,
+      ),
+    );
+
+  const setItemNote = (id: number, value: string) =>
+    setPicked((prev) =>
+      prev.map((p) => (p.serviceItemId === id ? { ...p, note: value } : p)),
     );
 
   const total = picked.reduce((sum, p) => {
     const found = allItems.find((a) => a.id === p.serviceItemId);
-    return sum + (found?.basePrice ?? 0);
+    return sum + (found?.basePrice ?? 0) * p.quantity;
   }, 0);
 
   const submit = async () => {
     if (picked.length === 0) return setError("حداقل یک زیرخدمت انتخاب کنید");
     setBusy(true);
     setError("");
+    const body = {
+      items: picked.map((p) => ({
+        serviceItemId: p.serviceItemId,
+        quantity: p.quantity,
+        note: p.note,
+      })),
+      note,
+    };
     try {
-      await api.post(`/api/orders/${orderId}/invoice`, {
-        items: picked.map((p) => ({
-          serviceItemId: p.serviceItemId,
-          note: p.note,
-        })),
-        note,
-      });
+      if (isEdit) {
+        await api.put(`/api/orders/${orderId}/invoice`, body);
+      } else {
+        await api.post(`/api/orders/${orderId}/invoice`, body);
+      }
       onIssued();
       onClose();
     } catch (e: any) {
@@ -95,14 +157,14 @@ export default function InvoiceDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="صدور فاکتور"
+      title={isEdit ? "ویرایش فاکتور" : "صدور فاکتور"}
       className="max-w-xl"
     >
       <div className="dialog-body space-y-4">
         <p className="text-xs leading-6 text-muted">
-          زیرخدمت‌های موردنظر را از نرخنامه انتخاب کنید. مبلغ فاکتور از قیمت
-          زیرخدمت‌ها محاسبه می‌شود و فاکتور به‌صورت پیام در گفتگوی سفارش ثبت
-          می‌شود.
+          {isEdit
+            ? "اقلام فاکتور را اصلاح کنید. پس از پرداخت، فاکتور قفل می‌شود و دیگر قابل ویرایش نیست."
+            : "زیرخدمت‌های موردنظر را از نرخنامه انتخاب کنید و تعداد هر کدام را مشخص کنید. مبلغ فاکتور از قیمت زیرخدمت‌ها محاسبه می‌شود و به‌صورت پیام در گفتگوی سفارش ثبت می‌شود."}
         </p>
 
         {error && <Alert>{error}</Alert>}
@@ -155,26 +217,60 @@ export default function InvoiceDialog({
                   key={p.serviceItemId}
                   className="rounded-xl border border-brand/40 bg-accent/5 p-3"
                 >
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-sm">
                     <span className="font-bold">{found?.name}</span>
                     <span className="whitespace-nowrap text-warn">
-                      {money(found?.basePrice ?? 0)}
+                      {money((found?.basePrice ?? 0) * p.quantity)}
                     </span>
                   </div>
+
+                  {/* تعداد + جمع همان ردیف */}
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-muted">تعداد</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="btn-ghost !h-7 !w-7 !p-0"
+                        aria-label={`کاهش تعداد ${found?.name ?? ""}`}
+                        disabled={p.quantity <= 1}
+                        onClick={() => setQty(p.serviceItemId, p.quantity - 1)}
+                      >
+                        <Icon name="minus" size={13} />
+                      </button>
+                      <input
+                        className="input !w-14 !px-1 !py-0.5 text-center text-sm"
+                        dir="ltr"
+                        inputMode="numeric"
+                        aria-label={`تعداد ${found?.name ?? ""}`}
+                        value={p.quantity}
+                        onChange={(e) =>
+                          setQty(
+                            p.serviceItemId,
+                            parseInt(e.target.value, 10) || 1,
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn-ghost !h-7 !w-7 !p-0"
+                        aria-label={`افزایش تعداد ${found?.name ?? ""}`}
+                        disabled={p.quantity >= 99}
+                        onClick={() => setQty(p.serviceItemId, p.quantity + 1)}
+                      >
+                        <Icon name="plus" size={13} />
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-muted">
+                      واحدی {money(found?.basePrice ?? 0)}
+                    </span>
+                  </div>
+
                   <input
                     aria-label={`توضیح ${found?.name ?? ""}`}
                     className="input !py-2 text-sm"
                     placeholder="توضیح این زیرخدمت (اختیاری)"
                     value={p.note}
-                    onChange={(e) =>
-                      setPicked((prev) =>
-                        prev.map((x) =>
-                          x.serviceItemId === p.serviceItemId
-                            ? { ...x, note: e.target.value }
-                            : x,
-                        ),
-                      )
-                    }
+                    onChange={(e) => setItemNote(p.serviceItemId, e.target.value)}
                   />
                 </div>
               );
@@ -193,7 +289,8 @@ export default function InvoiceDialog({
         {/* جمع و اقدام */}
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-panel pt-3">
           <span className="text-sm text-muted">
-            {picked.length.toLocaleString("fa-IR")} زیرخدمت
+            {picked.length.toLocaleString("fa-IR")} زیرخدمت ·{" "}
+            {picked.reduce((s, p) => s + p.quantity, 0).toLocaleString("fa-IR")} مورد
           </span>
           <span className="font-bold">
             جمع کل: {money(total)}
@@ -207,7 +304,11 @@ export default function InvoiceDialog({
             onClick={submit}
           >
             <Icon name="check" size={15} />
-            {busy ? "در حال صدور..." : "صدور فاکتور"}
+            {busy
+              ? "در حال ذخیره..."
+              : isEdit
+                ? "ذخیره تغییرات فاکتور"
+                : "صدور فاکتور"}
           </button>
           <button className="btn-ghost" onClick={onClose}>
             انصراف

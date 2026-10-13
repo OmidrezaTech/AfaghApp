@@ -48,6 +48,8 @@ function statusFa(s: string): string {
     suspended: "تعلیق شده",
     resolved: "حل شد",
     under_review: "در بررسی",
+    // لغو سفارش «لغو شد» است؛ ابطال درخواست شارژ توسط خود کاربر «ابطال‌شده»
+    charge_cancelled: "ابطال‌شده",
   };
   return m[s] ?? s;
 }
