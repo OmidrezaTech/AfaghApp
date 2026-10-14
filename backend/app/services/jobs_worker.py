@@ -10,13 +10,13 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.database import AsyncSessionLocal
 from app.models.chat import Conversation, Message
 from app.models.order import Order, OrderStatus
 from app.models.user import AccountStatus, User, UserRole
-from app.services import notify
+from app.services import notify, sms
 from app.routers.orders import CHAT_TIMEOUT_MINUTES
 
 logger = logging.getLogger("afagh.worker")
@@ -120,6 +120,31 @@ async def worker_loop() -> None:
                 n = await release_stale_orders(db)
                 if n:
                     logger.info("⏰ %d سفارش آزاد شد", n)
+                pending = int(
+                    await db.scalar(
+                        select(func.count())
+                        .select_from(Order)
+                        .where(
+                            Order.status == OrderStatus.CREATED,
+                            Order.operator_id.is_(None),
+                        )
+                    )
+                    or 0
+                )
+                offline_workers = (
+                    await db.execute(
+                        select(User.id).where(
+                            User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
+                            User.status == AccountStatus.ACTIVE,
+                            User.is_online == False,  # noqa: E712
+                        )
+                    )
+                ).scalars().all()
+                await sms.notify_new_jobs_offline(
+                    db,
+                    user_ids=list(offline_workers),
+                    pending=pending,
+                )
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001

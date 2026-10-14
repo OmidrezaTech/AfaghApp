@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin
+from app.core.security import require_permission
 from app.database import get_db
 from app.models.content import Announcement
 from app.models.user import User
@@ -90,7 +90,7 @@ async def public_announcements(db: AsyncSession = Depends(get_db)):
 
 @router.get("/api/admin/announcements")
 async def admin_list_announcements(
-    admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     rows = (
         (await db.execute(select(Announcement).order_by(Announcement.id.desc()))).scalars().all()
@@ -125,7 +125,7 @@ class AnnouncementUpdate(BaseModel):
 @router.post("/api/admin/announcements")
 async def admin_create_announcement(
     body: AnnouncementIn,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     """انتشار اطلاعیه جدید — به‌صورت خودکار real-time به همه کاربران اطلاع داده می‌شود."""
@@ -160,7 +160,7 @@ async def admin_create_announcement(
 async def admin_update_announcement(
     ann_id: int,
     body: AnnouncementUpdate,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     a = await db.get(Announcement, ann_id)
@@ -200,7 +200,7 @@ async def admin_update_announcement(
 @router.delete("/api/admin/announcements/{ann_id}")
 async def admin_delete_announcement(
     ann_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     a = await db.get(Announcement, ann_id)

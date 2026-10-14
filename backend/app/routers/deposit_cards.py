@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, get_current_user, require_permission
+from app.core.security import get_current_user, require_permission
 from app.database import get_db
 from app.models.deposit_cards import DepositCard
 from app.models.user import User
@@ -160,7 +160,7 @@ async def admin_update_card(
 @router.delete("/admin/{card_id}")
 async def admin_delete_card(
     card_id: int,
-    admin=Depends(get_current_admin),
+    admin=Depends(require_permission("deposit_cards")),
     db: AsyncSession = Depends(get_db),
 ):
     card = await db.get(DepositCard, card_id)

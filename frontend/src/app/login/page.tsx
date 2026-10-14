@@ -32,14 +32,43 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const homeOf = (role: string) =>
-    ({
-      customer: "/app",
-      operator: "/operator",
-      institute_manager: "/institute",
-      support: "/support",
-      admin: "/admin",
-    })[role] ?? "/app";
+  // کارمند به اولین بخشی می‌رود که واقعاً به آن دسترسی دارد؛ اگر هیچ
+  // دسترسی‌ای نداشته باشد به پنل کارمندان می‌رود تا پیام روشن ببیند.
+  const STAFF_HOME: Record<string, string> = {
+    dashboard: "/admin",
+    chats: "/support",
+    users: "/admin/users",
+    orders: "/admin/orders",
+    finance: "/admin/payments",
+    complaints: "/support/complaints",
+    arbitration: "/admin/arbitration",
+    services: "/admin/rate-card",
+    institutes: "/admin/institutes",
+    staff: "/admin/staff",
+    content: "/admin/blog",
+    deposit_cards: "/admin/deposit-cards",
+    settings: "/admin/settings",
+  };
+  // ترتیب اولویت: بخش‌های روزمره جلوتر از تنظیمات
+  const STAFF_ORDER = Object.keys(STAFF_HOME);
+  const ROLE_HOME_MAP: Record<string, string> = {
+    customer: "/app",
+    operator: "/operator",
+    institute_manager: "/institute",
+    support: "/admin",
+    admin: "/admin",
+  };
+
+  const homeOf = (
+    role: string | undefined,
+    permissions?: Record<string, boolean>,
+  ): string => {
+    if (role === "support" && permissions) {
+      const first = STAFF_ORDER.find((k) => permissions[k]);
+      return first ? STAFF_HOME[first] : "/admin";
+    }
+    return (role && ROLE_HOME_MAP[role]) || "/app";
+  };
 
   const sendOtp = async () => {
     setError("");
@@ -83,7 +112,7 @@ export default function LoginPage() {
       setAuth(r.token, r.user);
       if (r.needsAdminApproval || r.user.status === "pending")
         router.replace("/pending");
-      else router.replace(homeOf(r.user.role));
+      else router.replace(homeOf(r.user.role, r.user.permissions));
     } catch (e: any) {
       setError(e.message);
     } finally {

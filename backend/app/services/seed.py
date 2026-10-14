@@ -26,23 +26,16 @@ DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     ("melipayamak_password", "", "رمز ملی پیامک", False),
     ("melipayamak_api_key", "", "کلید API ملی پیامک", False),
     ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
-    ("melipayamak_use_otp_method", "false", "ارسال کد ورود با متد اختصاصی OTP", False),
-    # روش ارسال کد ورود: text | pattern | otp
-    ("sms_otp_mode", "text", "روش ارسال پیامک کد ورود", False),
-    # وب‌سرویس خدماتی (الگو) — کد الگوی تأییدشده در پنل ملی پیامک
+    ("melipayamak_otp_body_id", "378438", "کد الگوی OTP ملی پیامک", False),
+    ("melipayamak_job_body_id", "", "کد الگوی اعلان کار جدید", False),
+    # تنظیمات قدیمی برای حفظ داده‌های نصب‌های قبلی؛ در رابط جدید نمایش داده نمی‌شوند
     ("melipayamak_body_id", "378438", "کد الگوی وبسرویس خدماتی", False),
-    ("melipayamak_pattern_title", "MPC", "نام الگوی خدماتی", False),
-    # پترن متن پیامک کد ورود — جای‌نگهدار {code} را نگه دارید
-    (
-        "sms_otp_pattern",
-        "کد ورود آفاق‌اپ: {code}",
-        "قالب متن پیامک کد ورود",
-        False,
-    ),
     # اعلان پیامکی تغییر وضعیت سفارش — جدا از کد ورود
     ("sms_order_notifications", "false", "اعلان پیامکی تغییر وضعیت سفارش", False),
     # اعلام «کار جدید» به اپراتور آفلاین — حداکثر یک‌بار در ساعت
     ("sms_new_job_alert", "false", "اعلام کار جدید به اپراتور آفلاین", False),
+    ("sms_new_job_interval_minutes", "60", "فاصله اعلان کار جدید (دقیقه)", False),
+    ("sms_new_job_min_count", "1", "حداقل کارهای در صف برای اعلان", False),
 ]
 
 # تنظیمات کارت بانکی قدیمی که با «کارت‌های واریز» جایگزین شد
@@ -205,6 +198,23 @@ async def seed_defaults(db: AsyncSession) -> None:
         existing = await db.scalar(select(SystemSetting).where(SystemSetting.key == key))
         if existing is None:
             db.add(SystemSetting(key=key, value=value, label=label, is_public=is_public))
+
+    # Preserve an administrator's existing OTP bodyId when introducing the
+    # dedicated OTP setting on an upgraded installation.
+    old_otp_body = await db.scalar(
+        select(SystemSetting).where(SystemSetting.key == "melipayamak_body_id")
+    )
+    new_otp_body = await db.scalar(
+        select(SystemSetting).where(SystemSetting.key == "melipayamak_otp_body_id")
+    )
+    if (
+        old_otp_body is not None
+        and new_otp_body is not None
+        and old_otp_body.value
+        and old_otp_body.value != "378438"
+        and new_otp_body.value == "378438"
+    ):
+        new_otp_body.value = old_otp_body.value
 
     # نرخنامه نمونه (اگر خالی باشد)
     has_types = await db.scalar(select(ServiceType).limit(1))

@@ -20,38 +20,26 @@ const MELI_KEYS = [
   "melipayamak_enabled",
   "melipayamak_user",
   "melipayamak_password",
-  "melipayamak_api_key",
   "melipayamak_sender",
+  "melipayamak_otp_body_id",
+  "melipayamak_job_body_id",
+  "sms_new_job_alert",
+  "sms_new_job_interval_minutes",
+  "sms_new_job_min_count",
+];
+
+const LEGACY_MELI_KEYS = [
+  "melipayamak_api_key",
   "melipayamak_use_otp_method",
   "sms_otp_mode",
   "melipayamak_body_id",
   "melipayamak_pattern_title",
   "sms_otp_pattern",
   "sms_order_notifications",
-  "sms_new_job_alert",
 ];
 
 const ON_VALUES = ["1", "true", "yes", "on", "فعال"];
 const onValue = (v?: string) => ON_VALUES.includes((v ?? "").toLowerCase());
-
-/** روش‌های ارسال کد ورود */
-const OTP_MODES: { key: string; label: string; hint: string }[] = [
-  {
-    key: "text",
-    label: "متن آزاد",
-    hint: "متن پیامک را خودتان می‌نویسید و از خط خودتان ارسال می‌شود.",
-  },
-  {
-    key: "pattern",
-    label: "وبسرویس خدماتی (الگو)",
-    hint: "متن از الگوی تأییدشده پنل و از خط خدماتی اشتراکی — مناسب کد تایید.",
-  },
-  {
-    key: "otp",
-    label: "متد اختصاصی OTP",
-    hint: "ارسال کد با متد SendOtp خودِ ملی پیامک.",
-  },
-];
 
 export default function AdminSettings() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -63,6 +51,7 @@ export default function AdminSettings() {
   const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testPhone, setTestPhone] = useState("");
+  const [testSampleCount, setTestSampleCount] = useState("5");
   const [credit, setCredit] = useState<{
     ok: boolean;
     credit?: number | string;
@@ -121,6 +110,16 @@ export default function AdminSettings() {
   const saveAll = async (): Promise<boolean> => {
     setError("");
     setOk("");
+    const interval = Number(drafts.sms_new_job_interval_minutes || 60);
+    const minimum = Number(drafts.sms_new_job_min_count || 1);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
+      setError("فاصله ارسال باید بین ۱ تا ۱۰۰۸۰ دقیقه باشد");
+      return false;
+    }
+    if (!Number.isInteger(minimum) || minimum < 1 || minimum > 10000) {
+      setError("حداقل تعداد کار باید بین ۱ تا ۱۰۰۰۰ باشد");
+      return false;
+    }
     try {
       for (const key of MELI_KEYS) {
         await api.post("/api/settings", { key, value: drafts[key] ?? "" });
@@ -158,17 +157,16 @@ export default function AdminSettings() {
     }
   };
 
-  const sendTest = async () => {
+  const sendTest = async (scenario: "otp" | "new_jobs") => {
     const phone = testPhone.trim().replace(/[\s-]/g, "");
     if (!/^09\d{9}$/.test(phone))
       return setError("شماره را به‌صورت ۱۱ رقمی مثل 09121234567 وارد کنید");
-    const otpMode = onValue(drafts.melipayamak_use_otp_method);
-    const mode =
-      OTP_MODES.some((m) => m.key === drafts.sms_otp_mode)
-        ? (drafts.sms_otp_mode as string)
-        : otpMode
-          ? "otp"
-          : "text";
+    const sampleCount = Number(testSampleCount);
+    if (
+      scenario === "new_jobs" &&
+      (!Number.isInteger(sampleCount) || sampleCount < 1 || sampleCount > 10000)
+    )
+      return setError("تعداد نمونه تست باید بین ۱ تا ۱۰۰۰۰ باشد");
     setBusy(true);
     setError("");
     setOk("");
@@ -177,13 +175,13 @@ export default function AdminSettings() {
       if (!(await saveAll())) return;
       const r = await api.post<{ bodyId?: string }>(
         "/api/settings/sms/melipayamak/test",
-        { phone, mode },
+        {
+          phone,
+          scenario,
+          sampleCount: scenario === "new_jobs" ? sampleCount : 5,
+        },
       );
-      flash(
-        mode === "pattern"
-          ? `پیامک آزمایشی با الگوی ${r?.bodyId ?? ""} ارسال شد ✓`
-          : "پیامک آزمایشی ارسال شد ✓",
-      );
+      flash(`پیامک آزمایشی با الگوی ${r?.bodyId ?? ""} ارسال شد ✓`);
       setTestPhone("");
     } catch (e: any) {
       setError(e.message);
@@ -200,32 +198,31 @@ export default function AdminSettings() {
   ];
   const commissions = rows.filter((r) => commissionKeys.includes(r.key));
   const others = rows.filter(
-    (r) => !commissionKeys.includes(r.key) && !MELI_KEYS.includes(r.key),
+    (r) =>
+      !commissionKeys.includes(r.key) &&
+      !MELI_KEYS.includes(r.key) &&
+      !LEGACY_MELI_KEYS.includes(r.key),
   );
 
   const isOn = onValue(drafts.melipayamak_enabled);
   // رمز و کلید هرگز از سرور برنمی‌گردند؛ اگر قبلاً ذخیره شده باشند با
   // hasValue می‌فهمیم تا فیلد خالی، مقدار ذخیره‌شده را پاک نکند.
-  const passRow = rows.find((r) => r.key === "melipayamak_password");
-  const hasPass = !!((drafts.melipayamak_password || "").trim() || passRow?.hasValue);
-  const keyRow = rows.find((r) => r.key === "melipayamak_api_key");
-  const hasApiKey =
-    !!(drafts.melipayamak_api_key || "").trim() || !!keyRow?.hasValue;
-  const useOtpMethod = onValue(drafts.melipayamak_use_otp_method);
-  const otpMode =
-    OTP_MODES.some((m) => m.key === drafts.sms_otp_mode)
-      ? (drafts.sms_otp_mode as string)
-      : useOtpMethod
-        ? "otp"
-        : "text";
+  const hasPass =
+    !!(drafts.melipayamak_password || "").trim() ||
+    rows.some(
+      (r) =>
+        (r.key === "melipayamak_password" || r.key === "melipayamak_api_key") &&
+        r.hasValue,
+    );
   const newJobAlert = onValue(drafts.sms_new_job_alert);
-  const orderSms = onValue(drafts.sms_order_notifications);
-  const hasBodyId = !!(drafts.melipayamak_body_id ?? "").trim();
+  const hasOtpBodyId = !!(drafts.melipayamak_otp_body_id ?? "").trim();
+  const hasJobBodyId = !!(drafts.melipayamak_job_body_id ?? "").trim();
   const ready =
     !!(drafts.melipayamak_user || "").trim() &&
-    (hasPass || hasApiKey) &&
-    // الگوی خدماتی از خط اشتراکی می‌رود و شماره فرستنده نمی‌خواهد
-    (otpMode === "pattern" || !!(drafts.melipayamak_sender || "").trim());
+    hasPass &&
+    hasOtpBodyId;
+  const canConnect =
+    !!(drafts.melipayamak_user || "").trim() && hasPass;
 
   return (
     <div className="space-y-4">
@@ -252,82 +249,49 @@ export default function AdminSettings() {
         <Icon name="left" size={16} className="shrink-0 text-muted" />
       </Link>
 
-      {/* ================= ملی پیامک ================= */}
+      {/* ================= تنظیمات حرفه‌ای پیامک ================= */}
       <div className="card !p-0">
         <h2 className="flex flex-wrap items-center gap-2 border-b border-line p-4 text-sm font-bold">
           <Icon name="chat" size={16} className="text-accent" />
-          سرویس پیامک (ملی پیامک)
+          درگاه پیامک ملی‌پیامک
           <span
-            className={`badge mr-auto ${
-              isOn ? "bg-success/10 text-success" : "bg-line text-muted"
-            }`}
+            className={isOn ? "badge mr-auto bg-success/10 text-success" : "badge mr-auto bg-line text-muted"}
           >
-            {isOn ? "فعال" : "غیرفعال"}
+            {isOn ? "ارسال واقعی فعال" : "ارسال واقعی خاموش"}
           </span>
         </h2>
 
         <div className="space-y-4 p-4">
           <Alert tone="info">
-            تا وقتی این سرویس فعال نشود، کدهای ورود فقط در لاگ سرور نوشته
-            می‌شوند و پیامکی برای کاربران ارسال نمی‌شود (حالت توسعه).
+            تنظیمات درگاه مشابه WP-SMS است. پیامک‌های OTP و اعلان کار جدید با وب‌سرویس الگوی خدماتی ارسال می‌شوند؛ برای هرکدام یک الگوی جداگانه و تأییدشده در پنل ملی‌پیامک ثبت کنید.
           </Alert>
 
-          {/* راهنمای راه‌اندازی */}
           <details className="rounded-xl border border-line p-3 text-xs">
             <summary className="cursor-pointer font-bold text-muted">
-              راهنمای راه‌اندازی (۳ قدم)
+              راه‌اندازی و قالب متغیرها
             </summary>
             <ol className="mt-3 list-decimal space-y-2 pr-5 leading-6 text-muted">
-              <li>
-                در{" "}
-                <a
-                  href="http://www.melipayamak.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-accent underline"
-                >
-                  پنل ملی پیامک
-                </a>{" "}
-                ثبت‌نام کنید و نام کاربری پنل را بگیرید.
-              </li>
-              <li>
-                نام کاربری، «کلید API» (یا رمز عبور) و «شماره فرستنده» را در همین
-                صفحه وارد کنید. کلید API را از{" "}
-                <a
-                  href="https://console.melipayamak.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-accent underline"
-                >
-                  کنسول ملی پیامک
-                </a>{" "}
-                می‌گیرید.
-              </li>
-              <li>
-                دکمه «بررسی اتصال» را بزنید؛ اگر موجودی نمایش داده شد، سرویس
-                آماده است. با «ارسال تست» از درستی پیامک مطمئن شوید و بعد
-                «ارسال پیامک واقعی» را روشن کنید.
-              </li>
+              <li>نام کاربری، رمز/API Key و شماره فرستنده را مانند درگاه WP-SMS وارد کنید. رمز و کلید فقط در سرور ذخیره می‌شوند.</li>
+              <li>در پنل ملی‌پیامک دو متن خدماتی تأییدشده بسازید: OTP با یک متغیر <code>{"{0}"}</code> و اعلان کار جدید با یک متغیر برای تعداد کارهای صف. نشانی سایت یا صفحه رسمی اپ را هم طبق ضوابط ملی‌پیامک در متن درج کنید.</li>
+              <li>شناسه هر الگو را در فیلد همان بخش بگذارید. سامانه مقدار متغیر را با فرمت REST الگوی خدماتی و جداکننده <code>;</code> می‌فرستد.</li>
+              <li>اتصال را بررسی کنید، سپس برای هر الگو پیامک آزمایشی بفرستید. تست پیامک واقعی ارسال می‌کند و از اعتبار حساب کم می‌شود.</li>
             </ol>
           </details>
 
-          {/* فیلدها */}
           <div className="grid gap-3 sm:grid-cols-2">
             <MeliField
-              label="نام کاربری"
-              hint="همان Username پنل ملی پیامک"
+              label="نام کاربری API"
+              hint="نام کاربری وب‌سرویس ملی‌پیامک"
               value={drafts.melipayamak_user ?? ""}
-              onChange={(v) =>
-                setDrafts({ ...drafts, melipayamak_user: v })
-              }
+              onChange={(v) => setDrafts({ ...drafts, melipayamak_user: v })}
               ltr
             />
             <MeliField
-              label="رمز عبور"
+              label="رمز عبور یا API Key"
               hint={
                 hasPass && !(drafts.melipayamak_password || "").trim()
-                  ? "رمز ذخیره شده است — برای تغییر، رمز جدید بنویسید"
-                  : "رمز پنل — ذخیره می‌شود اما هرگز نمایش داده نمی‌شود"
+                  ? "اعتبارنامه قبلی ذخیره است؛ برای تغییر مقدار تازه وارد کنید"
+                  : "درخواست‌ها مانند WP-SMS با فیلد password احراز هویت می‌شوند"
               }
               placeholder={hasPass ? "•••••••• (ذخیره شده)" : ""}
               value={drafts.melipayamak_password ?? ""}
@@ -347,328 +311,199 @@ export default function AdminSettings() {
               }
             />
             <MeliField
-              label="کلید API"
-              hint={
-                hasApiKey && !(drafts.melipayamak_api_key || "").trim()
-                  ? "کلید ذخیره شده است — برای تغییر، کلید جدید بنویسید"
-                  : "جایگزین رمز عبور — از بخش «کنسول ملی پیامک» بگیرید"
-              }
-              placeholder={hasApiKey ? "•••••••• (ذخیره شده)" : ""}
-              value={drafts.melipayamak_api_key ?? ""}
-              onChange={(v) =>
-                setDrafts({ ...drafts, melipayamak_api_key: v })
-              }
-              type={showPass ? "text" : "password"}
-              ltr
-            />
-            <MeliField
               label="شماره فرستنده"
-              hint="مثل 5000678 — پیش‌شماره خط شما"
+              hint="مانند تنظیمات درگاه WP-SMS؛ برای ارسال متن آزاد استفاده می‌شود"
               value={drafts.melipayamak_sender ?? ""}
-              onChange={(v) =>
-                setDrafts({ ...drafts, melipayamak_sender: v })
-              }
+              onChange={(v) => setDrafts({ ...drafts, melipayamak_sender: v })}
               ltr
               inputMode="numeric"
             />
-            <div className="flex flex-col justify-end gap-2">
-              <div className="rounded-lg border border-line px-3 py-2">
-                <div className="text-[11px] text-muted">شماره فرستنده</div>
-                <p className="text-[10px] leading-4 text-muted">
-                  {otpMode === "pattern"
-                    ? "الگوی خدماتی خودش خط خدماتی را دارد و این مقدار لازم نیست."
-                    : "پیش‌شماره خط شما — فقط برای متن آزاد و متد OTP لازم است."}
+            <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-line px-3 py-3 text-sm">
+              <input
+                type="checkbox"
+                checked={isOn}
+                onChange={(e) =>
+                  setDrafts({
+                    ...drafts,
+                    melipayamak_enabled: e.target.checked ? "true" : "false",
+                  })
+                }
+              />
+              فعال‌سازی ارسال واقعی
+            </label>
+          </div>
+
+          <section className="space-y-3 rounded-xl border border-line p-3">
+            <div>
+              <h3 className="text-sm font-bold">ورود و ثبت‌نام با OTP</h3>
+              <p className="mt-1 text-[11px] leading-5 text-muted">
+                شناسه الگوی تأییدشده را وارد کنید. تنها مقدار کد یک‌بارمصرف به‌عنوان متغیر الگو فرستاده می‌شود.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <MeliField
+                label="شناسه الگوی OTP (bodyId)"
+                hint="الگو باید در پنل ملی‌پیامک تأیید شده باشد"
+                value={drafts.melipayamak_otp_body_id ?? ""}
+                onChange={(v) =>
+                  setDrafts({
+                    ...drafts,
+                    melipayamak_otp_body_id: v.replace(/\D/g, ""),
+                  })
+                }
+                ltr
+                inputMode="numeric"
+              />
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="flex-1">
+                <h3 className="text-sm font-bold">اعلان کار جدید به اپراتورها</h3>
+                <p className="mt-1 text-[11px] leading-5 text-muted">
+                  فقط اپراتورهای آفلاین پیام می‌گیرند. تعداد کارهای باز در صف به‌عنوان متغیر الگو فرستاده می‌شود.
                 </p>
               </div>
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
                 <input
                   type="checkbox"
-                  checked={isOn}
+                  checked={newJobAlert}
                   onChange={(e) =>
                     setDrafts({
                       ...drafts,
-                      melipayamak_enabled: e.target.checked ? "true" : "false",
+                      sms_new_job_alert: e.target.checked ? "true" : "false",
                     })
                   }
                 />
-                ارسال پیامک واقعی
+                فعال
               </label>
-              {!ready && (
-                <p className="text-[10px] leading-4 text-warn">
-                  برای فعال‌سازی: نام کاربری، شماره فرستنده و دست‌کم یکی از
-                  «رمز عبور» یا «کلید API» باید پر باشند.
-                </p>
-              )}
             </div>
-          </div>
-
-          {/* ================= پترن پیامک کد ورود ================= */}
-          <div className="space-y-3 rounded-xl border border-line p-3">
-            <span className="text-sm font-bold">روش ارسال پیامک کد ورود</span>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {OTP_MODES.map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => {
-                    setDrafts({ ...drafts, sms_otp_mode: m.key });
-                    save("sms_otp_mode", m.key);
-                  }}
-                  className={`rounded-lg border p-3 text-right transition-colors ${
-                    otpMode === m.key
-                      ? "border-accent bg-accent/10"
-                      : "border-line hover:bg-ink/[0.02]"
-                  }`}
-                >
-                  <div className="text-xs font-bold">{m.label}</div>
-                  <div className="mt-1 text-[10px] leading-5 text-muted">
-                    {m.hint}
-                  </div>
-                </button>
-              ))}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <MeliField
+                label="شناسه الگوی کار جدید (bodyId)"
+                hint="متن الگو در ملی‌پیامک باید یک متغیر برای تعداد کارهای صف داشته باشد"
+                value={drafts.melipayamak_job_body_id ?? ""}
+                onChange={(v) =>
+                  setDrafts({
+                    ...drafts,
+                    melipayamak_job_body_id: v.replace(/\D/g, ""),
+                  })
+                }
+                ltr
+                inputMode="numeric"
+              />
+              <MeliField
+                label="فاصله ارسال برای هر اپراتور (دقیقه)"
+                hint="پیش‌فرض ۶۰ دقیقه؛ اگر کارها در صف بمانند worker پس‌زمینه در اولین بررسی بعد از فاصله، دوباره اعلان می‌کند"
+                value={drafts.sms_new_job_interval_minutes ?? "60"}
+                onChange={(v) =>
+                  setDrafts({ ...drafts, sms_new_job_interval_minutes: v })
+                }
+                ltr
+                inputMode="numeric"
+              />
+              <MeliField
+                label="حداقل کارهای باز در صف"
+                hint="اگر تعداد کارها کمتر از این مقدار باشد، پیامکی نمی‌رود"
+                value={drafts.sms_new_job_min_count ?? "1"}
+                onChange={(v) =>
+                  setDrafts({ ...drafts, sms_new_job_min_count: v })
+                }
+                ltr
+                inputMode="numeric"
+              />
             </div>
+          </section>
 
-            {/* متن آزاد: قالب پیامک قابل ویرایش است */}
-            {otpMode === "text" && (
-              <div className="space-y-2">
-                <p className="text-[11px] leading-5 text-muted">
-                  متن پیامک را خودتان می‌نویسید. جای{" "}
-                  <code>{"{code}"}</code> همان کد تایید قرار می‌گیرد.
-                </p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    className="input flex-1"
-                    aria-label="قالب متن پیامک کد ورود"
-                    placeholder="کد ورود آفاق‌اپ: {code}"
-                    value={drafts.sms_otp_pattern ?? ""}
-                    onChange={(e) =>
-                      setDrafts({ ...drafts, sms_otp_pattern: e.target.value })
-                    }
-                  />
-                  <button
-                    className="btn-ghost shrink-0"
-                    onClick={() => save("sms_otp_pattern")}
-                  >
-                    ذخیره
-                  </button>
-                </div>
-                <p className="text-[11px] text-muted">
-                  پیش‌نمایش:{" "}
-                  <span className="font-bold text-accent">
-                    {(drafts.sms_otp_pattern || "کد ورود آفاق‌اپ: {code}").replace(
-                      /\{code\}/g,
-                      "12345",
-                    )}
-                  </span>
-                </p>
-              </div>
-            )}
-
-            {/* الگوی خدماتی: متن از الگوی تأییدشده پنل می‌آید */}
-            {otpMode === "pattern" && (
-              <div className="space-y-2 rounded-lg border border-brand/40 bg-accent/5 p-3">
-                <p className="text-[11px] leading-5 text-muted">
-                  متن پیامک از <b>الگوی تأییدشده</b> در پنل ملی پیامک خوانده
-                  می‌شود و ما فقط کد را به‌عنوان متغیر الگو می‌فرستیم. این روش از
-                  خط خدماتی اشتراکی ارسال می‌کند، پس برای کد تایید مناسب‌تر است و
-                  به شماره فرستنده نیازی ندارد.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[11px]" htmlFor="meli-body-id">
-                      کد الگو (bodyId)
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="meli-body-id"
-                        className="input"
-                        dir="ltr"
-                        inputMode="numeric"
-                        value={drafts.melipayamak_body_id ?? ""}
-                        onChange={(e) =>
-                          setDrafts({
-                            ...drafts,
-                            melipayamak_body_id: e.target.value.replace(/\D/g, ""),
-                          })
-                        }
-                      />
-                      <button
-                        className="btn-ghost shrink-0"
-                        onClick={() => save("melipayamak_body_id")}
-                      >
-                        ذخیره
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[11px]">نام الگو</span>
-                    <input
-                      className="input"
-                      dir="ltr"
-                      aria-label="نام الگوی خدماتی"
-                      value={drafts.melipayamak_pattern_title ?? ""}
-                      onChange={(e) =>
-                        setDrafts({
-                          ...drafts,
-                          melipayamak_pattern_title: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-                <p className="text-[11px] text-muted">
-                  کد و نام الگو را از پنل ملی پیامک ← توسعه‌دهندگان ← وبسرویس
-                  خدماتی (الگو) بگیرید. بعد از تغییر، با «تست الگو» مطمئن شوید.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* اعلان وضعیت سفارش — مصرف اعتبار پیامک دارد، پس جداگانه روشن می‌شود */}
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={orderSms}
-              onChange={(e) => {
-                const next = e.target.checked ? "true" : "false";
-                setDrafts({ ...drafts, sms_order_notifications: next });
-                save("sms_order_notifications", next);
-              }}
-            />
-            <span>
-              <span className="font-bold">اعلان پیامکی تغییر وضعیت سفارش</span>
-              <span className="block text-[11px] leading-5 text-muted">
-                با هر تغییر وضعیت (پذیرش، فاکتور، پرداخت، تحویل، تکمیل، لغو یا
-                شکایت) پیامکی برای طرفین سفارش ارسال می‌شود. هر سفارش معمولاً
-                ۴ تا ۶ پیامک مصرف می‌کند.
-              </span>
-            </span>
-          </label>
-
-          {/* اعلام کار جدید به اپراتور آفلاین */}
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={newJobAlert}
-              onChange={(e) => {
-                const next = e.target.checked ? "true" : "false";
-                setDrafts({ ...drafts, sms_new_job_alert: next });
-                save("sms_new_job_alert", next);
-              }}
-            />
-            <span>
-              <span className="font-bold">اعلام کار جدید به اپراتور آفلاین</span>
-              <span className="block text-[11px] leading-5 text-muted">
-                وقتی سفارش تازه‌ای ثبت شد، به هر اپراتوری که آنلاین نیست پیامک
-                می‌رود که چند کار در صف اوست. برای مصرف اعتبار، هر اپراتور حداکثر
-                یک‌بار در ساعت پیام می‌گیرد. اپراتورهای آنلاین این پیام را
-                نمی‌گیرند چون همان لحظه اعلان داخل برنامه را می‌بینند.
-              </span>
-            </span>
-          </label>
-
-          {/* کمک: شماره‌های مجاز */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              className="btn-ghost btn-sm"
-              disabled={busy}
-              onClick={loadNumbers}
-            >
-              <Icon name="search" size={14} /> شماره‌های مجاز من
-            </button>
-            {numbers && (
-              <span className="text-[11px] text-muted">
-                {numbers.ok && (numbers.numbers?.length ?? 0) > 0
-                  ? numbers.numbers
-                      ?.map((n) => `${n.sender} (${n.number})`)
-                      .join("، ")
-                  : numbers.ok
-                    ? "شماره‌ای ثبت نشده است"
-                    : numbers.error}
-              </span>
-            )}
-          </div>
-
-          {/* موجودی */}
-          {credit && (
-            <div className="rounded-xl border border-line bg-panel2/40 p-3 text-xs">
-              {credit.ok ? (
-                <div className="flex flex-wrap items-center gap-3">
+          <section className="space-y-3 rounded-xl border border-line p-3">
+            <h3 className="text-sm font-bold">محیط تست و وضعیت اتصال</h3>
+            <div className="flex flex-wrap items-end gap-2">
+              <MeliField
+                label="شماره موبایل تست"
+                hint="شماره‌ای که دسترسی به آن دارید"
+                value={testPhone}
+                onChange={setTestPhone}
+                ltr
+                inputMode="numeric"
+                placeholder="0912xxxxxxx"
+              />
+              <MeliField
+                label="تعداد نمونه برای تست اعلان"
+                hint="این عدد فقط برای پیامک تستی است"
+                value={testSampleCount}
+                onChange={setTestSampleCount}
+                ltr
+                inputMode="numeric"
+              />
+              <button
+                className="btn-ghost"
+                disabled={busy || !canConnect}
+                onClick={loadCredit}
+              >
+                بررسی اتصال و اعتبار
+              </button>
+              <button
+                className="btn-ghost"
+                disabled={busy}
+                onClick={loadNumbers}
+              >
+                شماره‌های مجاز
+              </button>
+              <button
+                className="btn-ghost"
+                disabled={busy || !ready}
+                onClick={() => sendTest("otp")}
+              >
+                تست ارسال OTP
+              </button>
+              <button
+                className="btn-ghost"
+                disabled={busy || !canConnect || !hasJobBodyId}
+                onClick={() => sendTest("new_jobs")}
+              >
+                تست اعلان کار جدید
+              </button>
+            </div>
+            {credit && (
+              <div className="rounded-lg border border-line bg-panel2/40 p-3 text-xs">
+                {credit.ok ? (
                   <span>
-                    موجودی حساب:{" "}
+                    اتصال برقرار است — موجودی:{" "}
                     <b className="text-success">
                       {Number(credit.credit ?? 0).toLocaleString("fa-IR")}
                     </b>{" "}
                     پیامک
                   </span>
-                  <span className="text-muted">{credit.message}</span>
-                </div>
-              ) : (
-                <span className="text-danger">{credit.error}</span>
-              )}
-            </div>
-          )}
+                ) : (
+                  <span className="text-danger">{credit.error}</span>
+                )}
+              </div>
+            )}
+            {numbers && (
+              <p className="text-[11px] text-muted">
+                {numbers.ok
+                  ? (numbers.numbers ?? [])
+                      .map((n) => n.sender + " (" + n.number + ")")
+                      .join("، ") || "شماره فرستنده‌ای ثبت نشده است"
+                  : numbers.error}
+              </p>
+            )}
+          </section>
 
-          {/* دکمه‌های اقدام */}
           <div className="flex flex-wrap gap-2 border-t border-line pt-3">
             <button
               className="btn-primary"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
-                if (await saveAll()) flash("تنظیمات ملی پیامک ذخیره شد ✓");
+                if (await saveAll()) flash("تنظیمات پیامک ذخیره شد ✓");
                 setBusy(false);
               }}
             >
               <Icon name="check" size={15} />
-              ذخیره تنظیمات
+              ذخیره همه تنظیمات پیامک
             </button>
-            <button
-              className="btn-ghost"
-              disabled={busy || !ready}
-              onClick={loadCredit}
-            >
-              بررسی اتصال و موجودی
-            </button>
-          </div>
-
-          {/* تست ارسال — لازم نیست سرویس از قبل فعال باشد تا بتوان تست کرد */}
-          <div className="rounded-xl border border-line p-3">
-            <div className="mb-2 text-xs font-bold text-muted">
-              ارسال پیامک آزمایشی
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <input
-                className="input max-w-[190px]"
-                dir="ltr"
-                inputMode="numeric"
-                placeholder="09xxxxxxxxx"
-                aria-label="شماره برای پیامک آزمایشی"
-                value={testPhone}
-                onChange={(e) => setTestPhone(e.target.value)}
-              />
-              <button
-                className="btn-ghost"
-                disabled={busy || !ready}
-                onClick={sendTest}
-                title={ready ? "" : "فیلدهای لازم را کامل کنید"}
-              >
-                <Icon name="send" size={15} />
-                {otpMode === "pattern"
-                  ? "تست الگوی خدماتی"
-                  : otpMode === "otp"
-                    ? "تست متد OTP"
-                    : "ارسال تست"}
-              </button>
-            </div>
-            {!isOn && ready && (
-              <p className="mt-2 text-[11px] text-warn">
-                سرویس هنوز خاموش است؛ تست کار می‌کند ولی تا وقتی «ارسال پیامک
-                واقعی» را روشن نکنید، پیامکی برای کاربران واقعی ارسال نمی‌شود.
-              </p>
-            )}
           </div>
         </div>
       </div>

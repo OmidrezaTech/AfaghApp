@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin
+from app.core.security import require_permission
 from app.database import get_db
 from app.models.content import BlogCategory, BlogPost
 from app.models.order import Order, OrderStatus
@@ -399,7 +399,7 @@ class SeoAnalyzeIn(BaseModel):
 
 
 @router.post("/api/admin/blog/seo-analyze")
-async def admin_seo_analyze(body: SeoAnalyzeIn, admin: User = Depends(get_current_admin)):
+async def admin_seo_analyze(body: SeoAnalyzeIn, admin: User = Depends(require_permission("content"))):
     """بررسی متن (حتی پیش‌نویس) و برگرداندن درصد موفقیت سئو + نکات بهبود."""
     from app.services.seo import analyze_seo
 
@@ -427,7 +427,7 @@ class CategoryReorderIn(BaseModel):
 
 @router.get("/api/admin/blog/categories")
 async def admin_list_categories(
-    admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     """همه دسته‌ها (حتی غیرفعال و بدون مقاله) با تعداد مقاله — مدیریت دسته‌بندی مالک."""
     all_counts, pub_counts = await _category_counts(db)
@@ -458,7 +458,7 @@ async def admin_list_categories(
 
 @router.post("/api/admin/blog/categories")
 async def admin_create_category(
-    body: CategoryIn, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    body: CategoryIn, admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     """ساخت دسته‌بندی جدید — به‌صورت خودکار در ذخیره مقاله هم ساخته می‌شود."""
     name = (body.name or "").strip()[:40]
@@ -482,7 +482,7 @@ async def admin_create_category(
 
 @router.post("/api/admin/blog/categories/reorder")
 async def admin_reorder_categories(
-    body: CategoryReorderIn, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    body: CategoryReorderIn, admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     """ترتیب نمایش دسته‌ها را بر اساس آرایه‌ای از idها جابه‌جا می‌کند."""
     for idx, cid in enumerate(body.order):
@@ -497,7 +497,7 @@ async def admin_reorder_categories(
 async def admin_update_category(
     cat_id: int,
     body: CategoryIn,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     """تغییر نام (اسلاگ و مقاله‌ها هم هماهنگ می‌شوند)، توضیح، ترتیب و فعال/غیرفعال."""
@@ -538,7 +538,7 @@ async def admin_update_category(
 async def admin_delete_category(
     cat_id: int,
     moveTo: str = "",
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     """حذف دسته؛ اگر مقاله داشته باشد باید مقصد انتقال مقاله‌ها مشخص شود (moveTo)."""
@@ -567,7 +567,7 @@ async def admin_delete_category(
 
 
 @router.get("/api/admin/blog")
-async def admin_list_posts(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def admin_list_posts(admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)):
     rows = (
         (await db.execute(select(BlogPost).order_by(BlogPost.id.desc()))).scalars().all()
     )
@@ -576,7 +576,7 @@ async def admin_list_posts(admin: User = Depends(get_current_admin), db: AsyncSe
 
 @router.get("/api/admin/blog/{post_id}")
 async def admin_get_post(
-post_id: int, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+post_id: int, admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     """متن کامل مقاله برای فرم ویرایش (شامل پیش‌نویس‌ها)."""
     post = await db.get(BlogPost, post_id)
@@ -587,7 +587,7 @@ post_id: int, admin: User = Depends(get_current_admin), db: AsyncSession = Depen
 
 @router.post("/api/admin/blog")
 async def admin_create_post(
-    body: PostIn, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    body: PostIn, admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     title = body.title.strip()
     if len(title) < 5:
@@ -633,7 +633,7 @@ class PublishIn(BaseModel):
 async def admin_toggle_publish(
     post_id: int,
     body: PublishIn,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     """انتشار/پیش‌نویس کردن مقاله بدون نیاز به فرستادن دوباره متن کامل."""
@@ -651,7 +651,7 @@ async def admin_toggle_publish(
 async def admin_update_post(
     post_id: int,
     body: PostUpdate,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     post = await db.get(BlogPost, post_id)
@@ -680,7 +680,7 @@ async def admin_update_post(
 async def admin_patch_post(
     post_id: int,
     body: PostUpdate,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("content")),
     db: AsyncSession = Depends(get_db),
 ):
     """PATCH مثل PUT عمل می‌کند (فرانت از patch استفاده می‌کند)."""
@@ -689,7 +689,7 @@ async def admin_patch_post(
 
 @router.delete("/api/admin/blog/{post_id}")
 async def admin_delete_post(
-    post_id: int, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+    post_id: int, admin: User = Depends(require_permission("content")), db: AsyncSession = Depends(get_db)
 ):
     post = await db.get(BlogPost, post_id)
     if post is None:

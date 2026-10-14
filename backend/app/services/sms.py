@@ -8,21 +8,15 @@
 
 نکات ملی پیامک که از مستندات رسمی (مستندات وب‌سرویس) استخراج شده:
 
-* احراز هویت با ``username`` + یکی از ``password`` یا ``apiKey``. پنل می‌تواند
-  طوری تنظیم شود که رمز عبور را نپذیرد (کد خطای ۱۱۰: «الزام استفاده از
-  ApiKey به جای رمز عبور»). اینجا هر دو را می‌فرستیم و پنل آنچه را بخواهد
-  برمی‌دارد.
-* برای کد تایید، متد اختصاصی ``SendOtp`` وجود دارد (پارامترهای
-  ``username, password, to, from, code``) که برای پیامک‌های احراز هویت
-  مناسب‌تر از ارسال متن آزاد است.
-* متن پیامک قابل قالب‌بندی است (پترن) و از تنظیمات خوانده می‌شود.
-* سرویس‌های «پترن (الگو)» و «خط خدماتی اشتراکی» فقط روی SOAP در دسترس‌اند
-  و در REST وجود ندارند؛ به همین دلیل پترن اینجا یعنی «قالب متن پیامک».
+* احراز هویت با ``username`` و ``password`` است؛ اگر API Key استفاده شود،
+  کلید در فیلد ``password`` قرار می‌گیرد.
+* OTP و اعلان کار جدید با متد REST الگوی خدماتی ``BaseServiceNumber`` و
+  شناسه‌های bodyId مستقل ارسال می‌شوند.
 """
 from __future__ import annotations
 
 import logging
-import random
+import secrets
 from typing import Any
 
 import httpx
@@ -36,7 +30,6 @@ logger = logging.getLogger("afagh.sms")
 # وب‌سرویس ملی پیامک (REST)
 MELIPAYAMAK_BASE = "https://rest.payamak-panel.com/api/SendSMS"
 MELIPAYAMAK_SEND = f"{MELIPAYAMAK_BASE}/SendSMS"
-MELIPAYAMAK_SEND_OTP = f"{MELIPAYAMAK_BASE}/SendOtp"
 # وب‌سرویس خدماتی (الگو) — ارسال با متن پیش‌فرض تأییدشده توسط ملی پیامک.
 # الگو در پنل (توسعه‌دهندگان ← وبسرویس خدماتی/الگو) ثبت و تأیید می‌شود و
 # کد آن به‌عنوان bodyId فرستاده می‌شود؛ متغیرهای الگو با «;» جدا می‌شوند.
@@ -46,24 +39,38 @@ MELIPAYAMAK_NUMBERS = f"{MELIPAYAMAK_BASE}/GetUserNumbers"
 
 # کد الگوی پیش‌فرض (رمز یکبار مصرف آفاق‌اپ)
 DEFAULT_PATTERN_BODY_ID = "378438"
-DEFAULT_PATTERN_TITLE = "MPC"
 
-# کدهای خطای وب‌سرویس خدماتی (بر پایه مستندات رسمی ملی پیامک)
+# کدهای خطای REST الگوی خدماتی مطابق رفتار WP-SMS
 PATTERN_ERRORS: dict[int, str] = {
-    1: "دسترسی به وب‌سرویس خدماتی (الگو) در پنل شما فعال نیست؛ با پشتیبانی ملی پیامک تماس بگیرید",
-    2: "محدودیت تعداد شماره — در هر درخواست فقط یک شماره موبایل مجاز است",
-    3: "خط خدماتی اشتراکی در سامانه تعریف نشده است؛ با پشتیبانی تماس بگیرید",
-    4: "کد الگو درست نیست یا هنوز توسط ملی پیامک تأیید نشده است",
-    5: "متن ارسالی با متغیرهای تعریف‌شده در الگو همخوانی ندارد",
-    6: "خطای داخلی سرویس؛ با پشتیبانی ملی پیامک تماس بگیرید",
-    7: "متن حاوی کلمه فیلترشده است",
-    10: "ارسال لینک در متغیرهای الگو مجاز نیست",
-    12: "مدارک کاربری شما کامل نیست",
+    0: "نام کاربری یا رمز/API Key اشتباه است",
+    2: "اعتبار حساب کافی نیست",
+    3: "محدودیت ارسال روزانه حساب به پایان رسیده است",
+    4: "حجم ارسال از حد مجاز بیشتر است",
+    5: "شماره فرستنده معتبر نیست",
+    6: "سامانه ملی پیامک در حال به‌روزرسانی است",
+    7: "متن شامل کلمه فیلترشده است",
+    9: "ارسال با این خط عمومی از وب‌سرویس مجاز نیست",
+    10: "حساب کاربری فعال نیست",
+    11: "پیامک ارسال نشد",
+    12: "مدارک حساب کاربری کامل نیست",
+    14: "ارسال لینک در متغیرهای الگو مجاز نیست",
+    15: "ارسال به چند شماره بدون لغو ۱۱ مجاز نیست",
+    16: "شماره گیرنده پیدا نشد",
+    17: "متن پیامک خالی است",
     18: "شماره موبایل نامعتبر است",
-    19: "سقف محدودیت روزانه ارسال از وب‌سرویس به پایان رسیده است",
+    35: "شماره گیرنده در لیست سیاه مخابرات است",
+    -1: "دسترسی به وب‌سرویس الگو در پنل فعال نیست",
+    -2: "در هر درخواست فقط یک شماره موبایل مجاز است",
+    -3: "خط خدماتی در سامانه تعریف نشده است",
+    -4: "کد الگو معتبر نیست یا هنوز تأیید نشده است",
+    -5: "مقادیر متغیر با الگوی ثبت‌شده همخوانی ندارند",
+    -6: "خطای داخلی ملی‌پیامک",
+    -7: "خطای خط فرستنده؛ با پشتیبانی ملی‌پیامک تماس بگیرید",
+    -10: "لینک در متغیرهای الگو مجاز نیست",
     108: "آی‌پی شما به‌دلیل استفاده نادرست مسدود شده است",
-    109: "باید در پنل، آی‌پی مجاز برای استفاده از API تعریف کنید",
-    110: "پنل شما الزام استفاده از کلید API را دارد؛ کلید API را وارد کنید",
+    -108: "IP سرور به‌دلیل درخواست‌های ناموفق مسدود شده است",
+    -109: "IP سرور را در پنل ملی‌پیامک مجاز کنید",
+    -110: "این پنل به API Key نیاز دارد؛ کلید را در فیلد رمز قرار دهید",
 }
 
 # ملی پیامک وضعیت را در قالب زیر برمی‌گرداند (واقعی، مشاهده‌شده از سرویس):
@@ -102,11 +109,7 @@ MELIPAYAMAK_ERRORS: dict[str, str] = {
 
 
 def _generate_otp() -> str:
-    return f"{random.randint(10000, 99999)}"
-
-
-# قالب پیش‌فرض پیامک کد ورود
-DEFAULT_OTP_PATTERN = "کد ورود آفاق‌اپ: {code}"
+    return f"{secrets.randbelow(90000) + 10000}"
 
 
 # ---------------------------------------------------------------- تنظیمات
@@ -153,9 +156,8 @@ async def _melipayamak_config(db: AsyncSession | None) -> dict[str, str]:
     return {
         "user": (await _get_setting(db, "melipayamak_user")) or settings.MELIPAYAMAK_USER,
         "password": (await _get_setting(db, "melipayamak_password"))
-        or settings.MELIPAYAMAK_PASSWORD,
-        # کلید API جایگزین رمز عبور (پنل می‌تواند آن را الزامی کند)
-        "api_key": (await _get_setting(db, "melipayamak_api_key"))
+        or (await _get_setting(db, "melipayamak_api_key"))
+        or settings.MELIPAYAMAK_PASSWORD
         or settings.MELIPAYAMAK_API_KEY,
         "sender": (await _get_setting(db, "melipayamak_sender"))
         or settings.MELIPAYAMAK_SENDER,
@@ -163,34 +165,8 @@ async def _melipayamak_config(db: AsyncSession | None) -> dict[str, str]:
 
 
 def _auth_fields(cfg: dict[str, str]) -> dict[str, str]:
-    """فیلدهای احراز هویه ملی پیامک.
-
-    اگر کلید API ثبت شده باشد، کلید ارسال می‌شود؛ رمز عبور هم (در صورت وجود)
-    فرستاده می‌شود تا با هر دو نوع پیکربندی پنل کار کند.
-    """
-    fields: dict[str, str] = {"username": cfg["user"]}
-    if cfg.get("password"):
-        fields["password"] = cfg["password"]
-    if cfg.get("api_key"):
-        fields["apiKey"] = cfg["api_key"]
-    return fields
-
-
-async def otp_pattern(db: AsyncSession | None) -> str:
-    """قالب متن پیامک کد ورود.
-
-    پیش‌فرض: «کد ورود آفاق‌اپ: {code}». هر متنی که مدیر در پنل بگذارد
-    استفاده می‌شود؛ کافی است جای‌نگهدار `{code}` را نگه دارد.
-    """
-    raw = (await _get_setting(db, "sms_otp_pattern")) or DEFAULT_OTP_PATTERN
-    if "{code}" not in raw:
-        raw = f"{raw} {{code}}"
-    return raw.strip()
-
-
-async def render_otp_text(db: AsyncSession | None, code: str) -> str:
-    """متن نهایی پیامک کد ورود بر اساس پترن تنظیم‌شده."""
-    return (await otp_pattern(db) or DEFAULT_OTP_PATTERN).format(code=code)
+    """Return the provider's documented username/password fields."""
+    return {"username": cfg["user"], "password": cfg["password"]}
 
 
 async def is_melipayamak_active(db: AsyncSession | None) -> bool:
@@ -233,17 +209,29 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
     if isinstance(nested, dict):
         data = {**nested, **{k: v for k, v in data.items() if k != "MyBase"}}
 
-    # موفقیت ⟺ StrRetStatus خالی یا "Success" (عدد RetStatus نشانه‌ی موفقیت نیست)
+    # WP-SMS-compatible parsing: for BaseServiceNumber, Value itself is the
+    # send result. Known provider error codes fail; any other nonempty Value is
+    # the returned message/receipt id.
     raw_status = str(data.get("StrRetStatus") or "").strip().lower().replace(" ", "")
-    if raw_status in MELI_SUCCESS_STATUS:
+    value_int = _as_int(data.get("Value"))
+    if url.rstrip("/").endswith("/BaseServiceNumber"):
+        if value_int in PATTERN_ERRORS:
+            msg = PATTERN_ERRORS[value_int]
+            return False, data, msg
+        if data.get("Value") not in (None, ""):
+            return True, data, "ارسال شد"
+    if raw_status in MELI_SUCCESS_STATUS - {""}:
+        return True, data, "ارسال شد"
+    if _as_int(data.get("RetStatus")) == 1:
+        return True, data, "ارسال شد"
+    if value_int is not None and value_int > 0 and len(str(data.get("Value", ""))) > 15:
         return True, data, "ارسال شد"
 
     # وب‌سرویس خدماتی (الگو) کد خطای عددی را در «Value» برمی‌گرداند و
     # پیام فارسیِ دقیق‌تری نسبت به StrRetStatus دارد.
-    value_int = _as_int(data.get("Value"))
     message = None
     if value_int:
-        message = PATTERN_ERRORS.get(abs(value_int))
+        message = PATTERN_ERRORS.get(value_int)
     if not message:
         message = MELIPAYAMAK_ERRORS.get(raw_status) or (
             f"خطای سرویس ملی پیامک ({data.get('StrRetStatus')})"
@@ -267,7 +255,7 @@ def _meli_config_error(cfg: dict[str, str], *, need_sender: bool = True) -> str 
     """
     if not cfg["user"]:
         return "نام کاربری ملی پیامک ثبت نشده است"
-    if not (cfg["password"] or cfg["api_key"]):
+    if not cfg["password"]:
         return "کلید API یا رمز عبور ملی پیامک ثبت نشده است"
     if need_sender and not cfg["sender"]:
         return "شماره فرستنده ملی پیامک ثبت نشده است"
@@ -300,42 +288,25 @@ async def send_melipayamak(
     return ok, msg
 
 
-async def send_melipayamak_otp(
-    db: AsyncSession | None, phone: str, code: str
-) -> tuple[bool, str]:
-    """ارسال کد ورود با متد اختصاصی OTP ملی پیامک.
-
-    متد ``SendOtp`` برای پیامک‌های احراز هویت در نظر گرفته شده و در مقایسه با
-    ارسال متن آزاد، مسیر تحویل مناسب‌تری دارد.
-    """
-    cfg = await _melipayamak_config(db)
-    problem = _meli_config_error(cfg)
-    if problem:
-        return False, problem
-
-    ok, data, msg = await _post_melipayamak(
-        MELIPAYAMAK_SEND_OTP,
-        {
-            **_auth_fields(cfg),
-            "to": phone,
-            "from": cfg["sender"],
-            "code": code,
-        },
-    )
-    if ok:
-        logger.info("📱 کد ورود ملی پیامک ارسال شد → %s (ref=%s)", phone, data.get("Value"))
-    else:
-        logger.warning("📱 کد ورود ملی پیامک ارسال نشد → %s : %s", phone, msg)
-    return ok, msg
-
-
 async def pattern_body_id(db: AsyncSession | None) -> str:
     """کد الگوی خدماتی (bodyId) که در پنل تأیید شده است."""
-    return (await _get_setting(db, "melipayamak_body_id")) or DEFAULT_PATTERN_BODY_ID
+    return (
+        (await _get_setting(db, "melipayamak_otp_body_id"))
+        or (await _get_setting(db, "melipayamak_body_id"))
+        or DEFAULT_PATTERN_BODY_ID
+    )
+
+
+async def new_jobs_pattern_body_id(db: AsyncSession | None) -> str:
+    return (await _get_setting(db, "melipayamak_job_body_id")) or ""
 
 
 async def send_melipayamak_pattern(
-    db: AsyncSession | None, phone: str, variables: list[str]
+    db: AsyncSession | None,
+    phone: str,
+    variables: list[str],
+    *,
+    body_id: str | None = None,
 ) -> tuple[bool, str]:
     """ارسال پیامک با وب‌سرویس خدماتی (الگو).
 
@@ -351,7 +322,7 @@ async def send_melipayamak_pattern(
     if problem:
         return False, problem
 
-    body_id = await pattern_body_id(db)
+    body_id = body_id or await pattern_body_id(db)
     if not body_id.strip().isdigit():
         return False, f"کد الگو نامعتبر است: {body_id}"
 
@@ -360,8 +331,8 @@ async def send_melipayamak_pattern(
         {
             **_auth_fields(cfg),
             "to": phone,
-            "bodyId": body_id.strip(),
-            "text": ";".join(str(v) for v in variables),
+            "bodyId": int(body_id),
+            "text": ";".join(str(value) for value in variables),
         },
     )
     if ok:
@@ -412,9 +383,11 @@ async def send_sms(db: AsyncSession | None, phone: str, text: str) -> tuple[bool
 async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
     """بررسی اتصال و تنظیمات ملی پیامک — برای نمایش در پنل مدیریت."""
     cfg = await _melipayamak_config(db)
-    missing = [k for k in ("user", "password", "sender") if not cfg[k]]
+    missing = ["user"] if not cfg["user"] else []
+    if not cfg["password"]:
+        missing.append("api_key")
     if missing:
-        labels = {"user": "نام کاربری", "password": "رمز", "sender": "شماره فرستنده"}
+        labels = {"user": "نام کاربری", "api_key": "رمز یا کلید API", "sender": "شماره فرستنده"}
         return {
             "ok": False,
             "configured": False,
@@ -445,7 +418,7 @@ async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
     """شماره‌های مجاز کاربر — کمک می‌کند شماره فرستنده درست انتخاب شود."""
     cfg = await _melipayamak_config(db)
     if not (cfg["user"] and cfg["password"]):
-        return {"ok": False, "error": "نام کاربری و رمز ثبت نشده است"}
+        return {"ok": False, "error": "نام کاربری و رمز یا کلید API ثبت نشده است"}
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_NUMBERS,
@@ -473,27 +446,10 @@ async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
     return {"ok": True, "numbers": numbers}
 
 
-async def otp_mode(db: AsyncSession | None) -> str:
-    """روش ارسال کد ورود.
-
-    text    → متن آزاد با قالب پترن تنظیم‌شده (پیش‌فرض)
-    pattern → وب‌سرویس خدماتی (الگو) با کد الگوی تأییدشده در پنل
-    otp     → متد اختصاصی SendOtp ملی پیامک
-    """
-    mode = (await _get_setting(db, "sms_otp_mode")) or ""
-    mode = mode.strip().lower()
-    if mode in ("text", "pattern", "otp"):
-        return mode
-    # سازگاری با کلید قدیمی که فقط یک کلید «متد OTP» داشت
-    if _on_off(await _get_setting(db, "melipayamak_use_otp_method")):
-        return "otp"
-    return "text"
-
-
 async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
     """تولید و ارسال کد تایید.
 
-    روش ارسال از تنظیمات خوانده می‌شود (متن آزاد / الگوی خدماتی / متد OTP).
+    درگاه فعال از الگوی خدماتی OTP استفاده می‌کند.
 
     در حالت DEBUG کد ثابت (DEBUG_FIXED_OTP - پیش‌فرض 12345) بدون ارسال پیامک
     پذیرفته می‌شود تا ورود آزمایشی همیشه کار کند.
@@ -511,18 +467,10 @@ async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
     code = _generate_otp()
     await cache.set(f"otp:{phone}", code, ttl=settings.OTP_EXPIRE_SECONDS)
 
-    ok, msg = True, ""
     if await is_melipayamak_active(db):
-        mode = await otp_mode(db)
-        if mode == "pattern":
-            # الگوی خدماتی: فقط مقدار متغیر الگو را می‌فرستیم
-            ok, msg = await send_melipayamak_pattern(db, phone, [code])
-        elif mode == "otp":
-            ok, msg = await send_melipayamak_otp(db, phone, code)
-        else:
-            ok, msg = await send_sms(db, phone, await render_otp_text(db, code))
+        ok, msg = await send_melipayamak_pattern(db, phone, [code])
     else:
-        ok, msg = await send_sms(db, phone, await render_otp_text(db, code))
+        ok, msg = await send_sms(db, phone, f"کد ورود آفاق‌اپ: {code}")
 
     if not ok:
         # کد ساخته شده ولی به کاربر نرسیده؛ آن را باطل می‌کنیم
@@ -535,8 +483,14 @@ async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
 
 # ---------------------------------------------------------------- اعلان سفارش
 
-# فاصله زمانی بین دو اعلان «کار جدید» به هر اپراتور (ثانیه)
-JOB_ALERT_COOLDOWN_SECONDS = 3600
+# بازه پیش‌فرض اعلان کار جدید، قابل تغییر از تنظیمات مدیر
+DEFAULT_JOB_ALERT_INTERVAL_MINUTES = 60
+DEFAULT_JOB_ALERT_MIN_PENDING = 1
+
+
+async def _positive_setting(db: AsyncSession | None, key: str, default: int, maximum: int) -> int:
+    value = _as_int(await _get_setting(db, key))
+    return value if value is not None and 1 <= value <= maximum else default
 
 
 async def notify_new_jobs_offline(
@@ -544,9 +498,8 @@ async def notify_new_jobs_offline(
 ) -> None:
     """به اپراتورهای آفلاین خبر می‌دهد که چند کار در صف منتظرشان است.
 
-    برای مصرف اعتبار، هر اپراتور **حداکثر یک‌بار در هر ساعت** پیام می‌گیرد؛
-    بقیه‌ی سفارش‌های همان بازه فقط در رویداد real-time دیده می‌شوند.
-    اگر اپراتور آنلاین باشد اصلاً پیامی نمی‌رود (رویداد را همان لحظه دیده).
+    برای کنترل مصرف اعتبار، هر اپراتور آفلاین حداکثر یک‌بار در بازه تنظیم‌شده
+    پیام می‌گیرد؛ صف در worker پس‌زمینه هم دوباره بررسی می‌شود.
     """
     from app.services.cache import cache
 
@@ -556,19 +509,30 @@ async def notify_new_jobs_offline(
         return
     if not _on_off(await _get_setting(db, "sms_new_job_alert")):
         return
+    minimum = await _positive_setting(db, "sms_new_job_min_count", DEFAULT_JOB_ALERT_MIN_PENDING, 10000)
+    if pending < minimum:
+        return
+    interval = await _positive_setting(db, "sms_new_job_interval_minutes", DEFAULT_JOB_ALERT_INTERVAL_MINUTES, 10080)
+    body_id = await new_jobs_pattern_body_id(db)
+    if not body_id.isdigit():
+        logger.warning("الگوی اعلان کار جدید تنظیم نشده یا معتبر نیست؛ bodyId=%r", body_id)
+        return
 
     for uid in dict.fromkeys(u for u in user_ids if u):
-        key = f"sms:new-job:{uid}"
-        # اگر کمتر از یک ساعت پیش تلاش شده، دوباره فرستاده نمی‌شود.
+        key = f"sms:new-job:v2:{uid}:{interval}"
+        # اگر در بازه تنظیم‌شده تلاش شده، دوباره فرستاده نمی‌شود.
         # کلید پیش از ارسال ثبت می‌شود تا اگر سرویس موقتاً قطع بود، هر سفارش
         # تازه دوباره به سرویس درخواست نزند.
-        if await cache.get(key):
+        phone = await _user_phone(db, uid)
+        if not phone:
             continue
-        await cache.set(key, "1", ttl=JOB_ALERT_COOLDOWN_SECONDS)
-        ok, msg = await send_sms(
+        if not await cache.set_if_absent(key, "1", ttl=interval * 60):
+            continue
+        ok, msg = await send_melipayamak_pattern(
             db,
-            await _user_phone(db, uid),
-            f"آفاق‌اپ: {pending} کار جدید در صف شماست. برای دیدن وارد پنل اپراتور شوید.",
+            phone,
+            [str(pending)],
+            body_id=body_id,
         )
         if ok:
             logger.info("📱 اعلان کار جدید برای اپراتور %s ارسال شد", uid)

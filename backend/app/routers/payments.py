@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin
+from app.core.security import require_permission
 from app.database import get_db
 from app.models.order import Order, OrderStatus
 from app.models.payment import PaymentReceipt
@@ -29,7 +29,7 @@ class ReviewIn(BaseModel):
 async def review_receipt(
     receipt_id: int,
     body: ReviewIn,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
     """بررسی رسید کارت‌به‌کارت (فقط برای رسیدهای قدیمی که قبل از حذف این مسیر ثبت شده‌اند)."""

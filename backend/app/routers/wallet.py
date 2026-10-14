@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, get_current_user
+from app.core.security import get_current_user, require_permission
 from app.database import get_db
 from app.models.order import Order, OrderStatus
 from app.models.payment import Settlement, Transaction, WalletCharge
@@ -164,7 +164,7 @@ def _charge_dict(c: WalletCharge, u: User | None) -> dict:
 
 
 @router.get("/charges/pending")
-async def pending_charges(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def pending_charges(admin: User = Depends(require_permission("finance")), db: AsyncSession = Depends(get_db)):
     rows = (
         (
             await db.execute(
@@ -196,7 +196,7 @@ class EditChargeAmount(BaseModel):
 async def edit_charge_amount(
     charge_id: int,
     body: EditChargeAmount,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
     """اصلاح مبلغ درخواست شارژ — مبلغ اعلامی کاربر دست‌نخورده حفظ می‌شود.
@@ -234,7 +234,7 @@ class ReviewCharge(BaseModel):
 async def review_charge(
     charge_id: int,
     body: ReviewCharge,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
     ch = await db.get(WalletCharge, charge_id)
@@ -295,7 +295,7 @@ class ManualCharge(BaseModel):
 @router.post("/charges/manual")
 async def manual_charge(
     body: ManualCharge,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
     if body.amount <= 0:
@@ -375,7 +375,7 @@ async def my_settlements(user: User = Depends(get_current_user), db: AsyncSessio
 
 
 @router.get("/settlements/pending")
-async def pending_settlements(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def pending_settlements(admin: User = Depends(require_permission("finance")), db: AsyncSession = Depends(get_db)):
     rows = (
         (
             await db.execute(
@@ -411,7 +411,7 @@ class ReviewSettlement(BaseModel):
 async def review_settlement(
     settlement_id: int,
     body: ReviewSettlement,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
     s = await db.get(Settlement, settlement_id)

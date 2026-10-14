@@ -30,6 +30,20 @@ class Cache:
                 pass
         self._mem[key] = (time.time() + ttl, value)
 
+    async def set_if_absent(self, key: str, value: str, ttl: int) -> bool:
+        """Store only if missing; used for cross-request notification cooldowns."""
+        if self._redis is not None:
+            try:
+                return bool(await self._redis.set(key, value, ex=ttl, nx=True))
+            except Exception:  # noqa
+                pass
+        item = self._mem.get(key)
+        now = time.time()
+        if item and item[0] > now:
+            return False
+        self._mem[key] = (now + ttl, value)
+        return True
+
     async def delete(self, key: str) -> None:
         if self._redis is not None:
             try:

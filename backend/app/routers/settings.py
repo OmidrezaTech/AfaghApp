@@ -1,23 +1,22 @@
 """تنظیمات کلان سیستم — بخش عمومی (کمیسیون، عنوان سایت) و بخش مدیر (ویرایش)."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, require_permission
+from app.core.security import require_permission
 from app.database import get_db
 from app.models.settings import SystemSetting
 from app.services.sms import (
-    DEFAULT_OTP_PATTERN,
-    DEFAULT_PATTERN_TITLE,
     _generate_otp,
     _get_setting,
     _on_off,
-    otp_mode,
+    new_jobs_pattern_body_id,
     pattern_body_id,
-    render_otp_text,
 )
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -74,7 +73,8 @@ class TestSmsIn(BaseModel):
     """درخواست ارسال پیامک آزمایشی."""
 
     phone: str
-    mode: str = "text"  # text | otp
+    scenario: Literal["otp", "new_jobs"] = "otp"
+    sampleCount: int = Field(default=5, ge=1, le=10000)
 
 
 @router.post("")
@@ -112,21 +112,22 @@ async def melipayamak_status(
         "enabled": enabled,
         "user": bool(await _get_setting(db, "melipayamak_user")),
         "sender": bool(await _get_setting(db, "melipayamak_sender")),
-        "hasPassword": bool(await _get_setting(db, "melipayamak_password")),
-        "hasApiKey": bool(await _get_setting(db, "melipayamak_api_key")),
-        "otpMode": await otp_mode(db),
-        "otpPattern": (await _get_setting(db, "sms_otp_pattern"))
-        or DEFAULT_OTP_PATTERN,
-        "patternBodyId": await pattern_body_id(db),
-        "patternTitle": (await _get_setting(db, "melipayamak_pattern_title"))
-        or DEFAULT_PATTERN_TITLE,
+        "hasPassword": bool(
+            await _get_setting(db, "melipayamak_password")
+            or await _get_setting(db, "melipayamak_api_key")
+        ),
+        "otpBodyId": await pattern_body_id(db),
+        "jobBodyId": await new_jobs_pattern_body_id(db),
+        "jobIntervalMinutes": (await _get_setting(db, "sms_new_job_interval_minutes")) or "60",
+        "jobMinCount": (await _get_setting(db, "sms_new_job_min_count")) or "1",
+        "jobAlertsEnabled": _on_off(await _get_setting(db, "sms_new_job_alert")),
     }
 
 
 @router.post("/sms/melipayamak/test")
 async def melipayamak_test(
     body: TestSmsIn,
-    admin=Depends(get_current_admin),
+    admin=Depends(require_permission("settings")),
     db: AsyncSession = Depends(get_db),
 ):
     """ارسال پیامک آزمایشی — فقط ادمین.
@@ -135,15 +136,13 @@ async def melipayamak_test(
     نمی‌شد تست کرد)، ولی تنظیمات باید کامل باشد تا دقیقاً همان مسیری که در
     عمل استفاده می‌شود آزمایش شود.
 
-    mode: text (متن آزاد) | otp (متد اختصاصی) | pattern (وب‌سرویس خدماتی/الگو)
+    scenario: otp | new_jobs; sends through the selected approved bodyId.
     """
     from app.services.sms import (
         _melipayamak_config,
         _meli_config_error,
-        otp_mode,
+        new_jobs_pattern_body_id,
         pattern_body_id,
-        send_melipayamak,
-        send_melipayamak_otp,
         send_melipayamak_pattern,
     )
 
@@ -152,37 +151,30 @@ async def melipayamak_test(
         raise HTTPException(400, "شماره موبایل معتبر نیست")
 
     cfg = await _melipayamak_config(db)
-    mode = body.mode if body.mode in ("text", "otp", "pattern") else await otp_mode(db)
-    # الگوی خدماتی شماره فرستنده نمی‌خواهد (از خط خدماتی اشتراکی می‌رود)
-    problem = _meli_config_error(cfg, need_sender=(mode != "pattern"))
+    scenario = body.scenario
+    problem = _meli_config_error(cfg, need_sender=False)
     if problem:
         raise HTTPException(400, f"تنظیمات کامل نیست: {problem}")
 
-    code = _generate_otp()
-    if mode == "pattern":
-        ok, msg = await send_melipayamak_pattern(db, target, [code])
-    elif mode == "otp":
-        ok, msg = await send_melipayamak_otp(db, target, code)
+    if scenario == "new_jobs":
+        body_id = await new_jobs_pattern_body_id(db)
+        variables = [str(body.sampleCount)]
     else:
-        ok, msg = await send_melipayamak(db, target, await render_otp_text(db, code))
+        body_id = await pattern_body_id(db)
+        variables = [_generate_otp()]
+    if not body_id.isdigit():
+        raise HTTPException(400, "کد الگوی این پیام معتبر یا تنظیم نشده است")
+    ok, msg = await send_melipayamak_pattern(
+        db, target, variables, body_id=body_id
+    )
     if not ok:
         raise HTTPException(400, f"ارسال نشد: {msg}")
     return {
         "ok": True,
-        "mode": mode,
-        "bodyId": (await pattern_body_id(db)) if mode == "pattern" else None,
+        "scenario": scenario,
+        "bodyId": body_id,
+        "sampleCount": body.sampleCount if scenario == "new_jobs" else None,
     }
-
-
-@router.get("/sms/melipayamak/otp-preview")
-async def melipayamak_otp_preview(
-    admin=Depends(require_permission("settings")),
-    db: AsyncSession = Depends(get_db),
-):
-    """پیش‌نمایش متن پیامک کد ورود با پترن فعلی."""
-    from app.services.sms import render_otp_text
-
-    return {"text": await render_otp_text(db, "12345")}
 
 
 @router.get("/sms/melipayamak/credit")

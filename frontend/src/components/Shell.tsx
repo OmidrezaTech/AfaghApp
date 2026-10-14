@@ -19,7 +19,7 @@ const ROLE_HOME: Record<Role, string> = {
   customer: "/app",
   operator: "/operator",
   institute_manager: "/institute",
-  support: "/support",
+  support: "/admin",
   admin: "/admin",
 };
 
@@ -27,16 +27,19 @@ const ROLE_FA: Record<Role, string> = {
   customer: "پنل مشتری",
   operator: "پنل اپراتور",
   institute_manager: "پنل مؤسسه",
-  support: "پشتیبانی",
+  support: "پنل کارمندان",
   admin: "مدیریت آفاق",
 };
 
-type Item = { href: string; label: string; icon: string };
-type Entry = Item | { label: string; icon: string; children: Item[] };
+type Item = { href: string; label: string; icon: string; perm?: string };
+type Entry =
+  | Item
+  | { label: string; icon: string; children: Item[]; perm?: string };
 
 const isGroup = (
   e: Entry,
-): e is { label: string; icon: string; children: Item[] } => "children" in e;
+): e is { label: string; icon: string; children: Item[]; perm?: string } =>
+  "children" in e;
 
 /** منوی پنل: گروه‌بندی شده تا زیرمنو جای تب را بگیرد و اسکرول‌بار کوتاه بماند */
 const NAV: Record<Role, Entry[]> = {
@@ -69,35 +72,153 @@ const NAV: Record<Role, Entry[]> = {
     },
     { href: "/support-center", label: "پشتیبانی", icon: "headset" },
   ],
+  // کارمند دقیقاً همان ساختار منوی مالک را می‌بیند، ولی هر آیتم به دسترسی
+  // خودش گره خورده — پس فقط بخش‌های مجازش نمایش داده می‌شود.
   support: [
-    { href: "/support", label: "گفتگوها", icon: "headset" },
-    { href: "/support/complaints", label: "شکایات", icon: "gavel" },
+    { href: "/admin", label: "داشبورد", icon: "dashboard", perm: "dashboard" },
+    {
+      label: "ارتباط با کاربران",
+      icon: "chat",
+      perm: "chats",
+      children: [
+        { href: "/admin/chats", label: "گفتگوها", icon: "chat" },
+        { href: "/support", label: "پشتیبانی کاربران", icon: "headset" },
+      ],
+    },
+    {
+      label: "مدیریت",
+      icon: "users",
+      perm: "people",
+      children: [
+        { href: "/admin/users", label: "کاربران", icon: "user", perm: "users" },
+        {
+          href: "/admin/staff",
+          label: "کارمندان",
+          icon: "badge",
+          perm: "staff",
+        },
+        {
+          href: "/admin/institutes",
+          label: "موسسات",
+          icon: "building",
+          perm: "institutes",
+        },
+        {
+          href: "/admin/orders",
+          label: "سفارش‌ها",
+          icon: "box",
+          perm: "orders",
+        },
+      ],
+    },
+    {
+      label: "مالی و خدمات",
+      icon: "card",
+      perm: "money",
+      children: [
+        { href: "/admin/payments", label: "مالی", icon: "wallet", perm: "finance" },
+        {
+          href: "/admin/deposit-cards",
+          label: "کارت‌های واریز",
+          icon: "card",
+          perm: "deposit_cards",
+        },
+        {
+          href: "/admin/rate-card",
+          label: "نرخنامه",
+          icon: "tag",
+          perm: "services",
+        },
+      ],
+    },
+    {
+      label: "رسیدگی به مشکلات",
+      icon: "gavel",
+      perm: "dispute",
+      children: [
+        {
+          href: "/support/complaints",
+          label: "شکایات",
+          icon: "gavel",
+          perm: "complaints",
+        },
+        {
+          href: "/admin/arbitration",
+          label: "بازرسی و داوری",
+          icon: "gavel",
+          perm: "arbitration",
+        },
+      ],
+    },
+    {
+      label: "محتوا و اطلاع‌رسانی",
+      icon: "clip",
+      perm: "content",
+      children: [
+        { href: "/admin/blog", label: "مدیریت مطالب", icon: "clip" },
+        { href: "/admin/blog/new", label: "مطلب جدید", icon: "plus" },
+        { href: "/admin/blog/categories", label: "دسته‌بندی‌ها", icon: "tag" },
+        { href: "/admin/announcements", label: "اطلاعیه‌ها", icon: "bell" },
+      ],
+    },
+    { href: "/admin/settings", label: "تنظیمات", icon: "gear", perm: "settings" },
   ],
   admin: [
-    { href: "/admin", label: "داشبورد", icon: "dashboard" },
-    { href: "/admin/arbitration", label: "بازرسی و داوری", icon: "gavel" },
+    { href: "/admin", label: "داشبورد", icon: "dashboard", perm: "dashboard" },
+    {
+      href: "/admin/arbitration",
+      label: "بازرسی و داوری",
+      icon: "gavel",
+      perm: "arbitration",
+    },
     {
       label: "مدیریت",
       icon: "users",
       children: [
-        { href: "/admin/users", label: "کاربران", icon: "user" },
-        { href: "/admin/staff", label: "کارمندان", icon: "badge" },
-        { href: "/admin/institutes", label: "موسسات", icon: "building" },
-        { href: "/admin/orders", label: "سفارش‌ها", icon: "box" },
+        { href: "/admin/users", label: "کاربران", icon: "user", perm: "users" },
+        {
+          href: "/admin/staff",
+          label: "کارمندان",
+          icon: "badge",
+          perm: "staff",
+        },
+        {
+          href: "/admin/institutes",
+          label: "موسسات",
+          icon: "building",
+          perm: "institutes",
+        },
+        { href: "/admin/orders", label: "سفارش‌ها", icon: "box", perm: "orders" },
       ],
     },
     {
       label: "مالی و خدمات",
       icon: "card",
       children: [
-        { href: "/admin/payments", label: "مالی", icon: "wallet" },
-        { href: "/admin/deposit-cards", label: "کارت‌های واریز", icon: "card" },
-        { href: "/admin/rate-card", label: "نرخنامه", icon: "tag" },
+        {
+          href: "/admin/payments",
+          label: "مالی",
+          icon: "wallet",
+          perm: "finance",
+        },
+        {
+          href: "/admin/deposit-cards",
+          label: "کارت‌های واریز",
+          icon: "card",
+          perm: "deposit_cards",
+        },
+        {
+          href: "/admin/rate-card",
+          label: "نرخنامه",
+          icon: "tag",
+          perm: "services",
+        },
       ],
     },
     {
       label: "محتوا و اطلاع‌رسانی",
       icon: "clip",
+      perm: "content",
       children: [
         { href: "/admin/blog", label: "مدیریت مطالب", icon: "clip" },
         { href: "/admin/blog/new", label: "مطلب جدید", icon: "plus" },
@@ -108,14 +229,58 @@ const NAV: Record<Role, Entry[]> = {
     {
       label: "ارتباط با کاربران",
       icon: "chat",
+      perm: "chats",
       children: [
         { href: "/admin/chats", label: "گفتگوها", icon: "chat" },
-        { href: "/support", label: "پشتیبانی", icon: "headset" },
+        { href: "/support", label: "پشتیبانی کاربران", icon: "headset" },
       ],
     },
-    { href: "/admin/settings", label: "تنظیمات", icon: "gear" },
+    { href: "/admin/settings", label: "تنظیمات", icon: "gear", perm: "settings" },
   ],
 };
+
+/**
+ * گروه‌هایی که «دسترسیِ» خودشان یک کلید مشخص نیست و از روی دسترسی
+ * زیرمجموعه‌هایشان تصمیم می‌گیرند (حداقل یکی کافی است).
+ */
+const GROUP_ANY_OF: Record<string, string[]> = {
+  people: ["users", "staff", "institutes", "orders"],
+  money: ["finance", "deposit_cards", "services"],
+  dispute: ["complaints", "arbitration"],
+};
+
+/**
+ * زیرمجموعه‌های مجاز یک گروه.
+ * آیتمی که دسترسی خودش را ندارد، دسترسی گروه را به ارث می‌برد؛
+ * اگر گروه هم دسترسی نداشته باشد، آن آیتم برای کارمند همیشه باز است.
+ */
+function allowedKids(
+  group: { perm?: string; children: Item[] },
+  perms: Record<string, boolean>,
+): Item[] {
+  return group.children.filter((c) => {
+    const need = c.perm ?? group.perm;
+    return !need || !!perms[need];
+  });
+}
+
+/** آیا کاربر این آیتم منو را می‌بیند؟ */
+function visible(
+  entry: Entry | undefined,
+  perms: Record<string, boolean>,
+): boolean {
+  if (!entry) return false;
+  if (!isGroup(entry)) return !entry.perm || !!perms[entry.perm];
+
+  // گروه‌های any-of: با داشتن حداقل یکی از دسترسی‌ها باز می‌شوند
+  const anyOf = entry.perm ? GROUP_ANY_OF[entry.perm] : undefined;
+  if (anyOf && !anyOf.some((k) => perms[k])) return false;
+
+  const kids = allowedKids(entry, perms);
+  // گروهی که دسترسیِ صریح دارد و هیچ زیرمجموعه‌ای از آن باقی نمانده، پنهان است
+  if (entry.perm && !kids.length) return false;
+  return kids.length > 0;
+}
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const { user, token, logout, setUser } = useAuth();
@@ -157,7 +322,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setDrawer(false);
   }, [pathname]);
-  const nav = useMemo(() => (user ? (NAV[user.role] ?? []) : []), [user]);
+  // منوی کارمند بر اساس دسترسی‌های خودش فیلتر می‌شود؛ مالک همه را می‌بیند.
+  const nav = useMemo(() => {
+    if (!user) return [] as Entry[];
+    const all = NAV[user.role] ?? [];
+    if (user.role !== "support") return all;
+    const perms = (user.permissions ?? {}) as Record<string, boolean>;
+    return all.filter((e) => visible(e, perms));
+  }, [user]);
   if (!user)
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -166,7 +338,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     );
   const home = ROLE_HOME[user.role];
   const flat = nav.flatMap((entry) =>
-    isGroup(entry) ? entry.children : [entry],
+    isGroup(entry)
+      ? user.role === "support"
+        ? allowedKids(entry, (user.permissions ?? {}) as Record<string, boolean>)
+        : entry.children
+      : [entry],
   );
   const activeItem = flat
     .filter(
@@ -204,6 +380,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         const expanded = !collapsedGroups.includes(entry.label);
+        // زیرمجموعه‌های گروه هم باید با دسترسی کارمند فیلتر شوند
+        const kids =
+          user.role === "support"
+            ? allowedKids(entry, (user.permissions ?? {}) as Record<string, boolean>)
+            : entry.children;
         return (
           <div key={entry.label}>
             <button
@@ -231,7 +412,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 id={`navigation-${surface}-${index}`}
                 className="space-y-0.5"
               >
-                {entry.children.map((item) => (
+                {kids.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}

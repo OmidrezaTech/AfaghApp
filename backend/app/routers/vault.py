@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, get_current_user
+from app.core.security import get_current_user, require_permission
 from app.database import get_db
 from app.models.chat import Conversation, Message
 from app.models.order import Order
@@ -313,7 +313,7 @@ async def share_to_chat(
 @router.get("/api/admin/vault/{user_id}")
 async def admin_user_vault(
     user_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     """مالک: مشاهده بانک مدارک یک مشتری (برای پشتیبانی و رسیدگی به شکایت)."""

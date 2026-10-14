@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, require_permission
+from app.core.security import require_permission
 from app.database import get_db
 from app.models.services import ServiceItem, ServiceType
 

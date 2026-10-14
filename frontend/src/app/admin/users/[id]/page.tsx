@@ -58,7 +58,7 @@ const ROLE_FA: Record<string, string> = {
   customer: "مشتری",
   operator: "اپراتور",
   institute_manager: "مدیر موسسه",
-  support: "پشتیبان",
+  support: "کارمند",
   admin: "ادمین/مالک",
 };
 

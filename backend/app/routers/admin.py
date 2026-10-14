@@ -10,10 +10,16 @@ TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_admin, require_permission
+from app.core.permissions import (
+    ALL_PERMISSION_KEYS,
+    ROLE_LABELS,
+    normalize_permissions,
+    permission_catalog,
+)
+from app.core.security import PERMISSION_LABELS, require_permission, staff_permissions
 from app.database import get_db
 from app.models.chat import Conversation, Message
 from app.models.documents import OperatorDocument
@@ -31,6 +37,7 @@ from app.models.support import (
     ComplaintStatus,
     Dispute,
     SupportConversation,
+    SupportMessage,
 )
 from app.models.user import AccountStatus, Institute, User, UserRole
 from app.services import notify, wallet
@@ -52,7 +59,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 @router.get("/dashboard")
-async def dashboard(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def dashboard(admin: User = Depends(require_permission("dashboard")), db: AsyncSession = Depends(get_db)):
     async def count(model, *conds):
         q = select(func.count()).select_from(model)
         for c in conds:
@@ -105,7 +112,7 @@ async def list_users(
     role: str | None = None,
     search: str | None = None,
     status: str | None = None,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     """لیست کاربران با جست‌وجو (نام/موبایل) و فیلتر نقش/وضعیت + تاریخ عضویت."""
@@ -265,7 +272,7 @@ async def _user_detail_dict(u: User, db: AsyncSession) -> dict:
 @router.get("/users/{user_id}")
 async def user_detail(
     user_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     u = await db.get(User, user_id)
@@ -283,6 +290,21 @@ class EditUser(BaseModel):
     postalCode: str | None = None
     sheba: str | None = None
     role: str | None = None
+
+
+async def _guard_owner_only(actor: User, target: User, action: str) -> None:
+    """کارمند نباید بتواند به حساب هم‌تیمی یا مالک دست ببرد.
+
+    بدون این محافظ، کارمندی که دسترسی «کاربران» دارد می‌توانست از مسیر
+    ویرایش کاربر، نقش خودش (یا نقش دیگری) را به مالک تغییر دهد و اختیارهای
+    نامحدود بگیرد. تغییر نقش و دسترسی‌ها فقط کارِ مالک است.
+    """
+    if actor.role == UserRole.ADMIN:
+        return
+    if target.role in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(403, "ویرایش حساب‌های کارمند و مالک فقط برای مالک سیستم است")
+    if action == "delete" and target.id == actor.id:
+        raise HTTPException(400, "نمی‌توانید حساب خودتان را حذف کنید")
 
 
 @router.get("/users/{user_id}/documents")
@@ -349,13 +371,14 @@ async def user_documents(
 async def edit_user(
     user_id: int,
     body: EditUser,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     """ویرایش اطلاعات کاربر توسط ادمین."""
     u = await db.get(User, user_id)
     if u is None:
         raise HTTPException(404, "کاربر یافت نشد")
+    await _guard_owner_only(admin, u, "edit")
 
     if body.phone and body.phone.strip() and body.phone.strip() != u.phone:
         from app.routers.auth import normalize_phone
@@ -388,6 +411,9 @@ async def edit_user(
             raise HTTPException(400, "شماره شبا معتبر نیست")
         u.sheba = s or None
     if body.role and body.role.strip():
+        # تغییر نقش یعنی اعطای اختیار؛ فقط مالک می‌تواند آن را انجام دهد
+        if admin.role != UserRole.ADMIN:
+            raise HTTPException(403, "تغییر نقش کاربران فقط برای مالک سیستم است")
         try:
             new_role = UserRole(body.role)
         except ValueError:
@@ -414,7 +440,7 @@ class SetUserStatus(BaseModel):
 async def set_user_status(
     user_id: int,
     body: SetUserStatus,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     user = await db.get(User, user_id)
@@ -424,6 +450,7 @@ async def set_user_status(
         raise HTTPException(400, "وضعیت نامعتبر")
     if user.id == admin.id:
         raise HTTPException(400, "نمی‌توانید وضعیت خودتان را تغییر دهید")
+    await _guard_owner_only(admin, user, "edit")
     user.status = AccountStatus(body.status)
     await db.commit()
     await notify.emit_to_user(
@@ -437,7 +464,7 @@ async def set_user_status(
 @router.delete("/users/{user_id}")
 async def delete_user(
     user_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     """حذف کاربر - ادمین قابل حذف نیست (به‌جای آن وضعیت را تغییر دهید)."""
@@ -446,47 +473,116 @@ async def delete_user(
         raise HTTPException(404, "کاربر یافت نشد")
     if u.role == UserRole.ADMIN:
         raise HTTPException(400, "ادمین قابل حذف نیست")
+    await _guard_owner_only(admin, u, "delete")
     await db.delete(u)
     await db.commit()
     return {"ok": True}
 
 
-# ---------- حساب‌های کارمندی (پشتیبانی/مالک) ----------
+# ---------- حساب‌های کارمندی ----------
 
 
 STAFF_ROLES = {"support", "admin"}
 
 
 def _normalize_permissions(perms: dict | None) -> dict:
-    """فقط کلیدهای مجاز؛ مالک همیشه همه دسترسی‌ها را دارد."""
-    allowed = {"users", "orders", "finance", "services", "support", "tickets", "complaints", "settings"}
-    clean = {k: bool(v) for k, v in (perms or {}).items() if k in allowed}
-    return clean
+    """فقط کلیدهای مجاز کاتالوگ؛ کلیدهای قدیمی مهاجرت داده می‌شوند."""
+    return normalize_permissions(perms)
+
+
+def _guard_no_escalation(
+    perms: dict, actor: User, target: User | None = None
+) -> None:
+    """کارمند فقط می‌تواند دسترسی‌هایی را بدهد که خودش دارد.
+
+    این تنها قاعده‌ای است که جلوی «کارمند با دسترسی کارمندان، خودش را مالک
+    می‌کند» را می‌گیرد. مالک سیستم از این قاعده مستثنی است.
+    """
+    if actor.role == UserRole.ADMIN:
+        return
+    if target is not None and target.id == actor.id:
+        raise HTTPException(403, "نمی‌توانید دسترسی‌های خودتان را تغییر دهید")
+    own = staff_permissions(actor)
+    extra = sorted(k for k, v in perms.items() if v and not own.get(k))
+    if extra:
+        raise HTTPException(
+            403,
+            "نمی‌توانید دسترسی‌ای را بدهید که خودتان ندارید: "
+            + "، ".join(ROLE_LABELS.get(e, PERMISSION_LABELS.get(e, e)) for e in extra),
+        )
 
 
 def _staff_permissions(user: User) -> dict:
+    """دسترسی‌های ذخیره‌شده با مهاجرت کلیدهای قدیمی."""
     try:
-        return json.loads(user.permissions_json or "{}")
+        raw = json.loads(user.permissions_json or "{}")
     except Exception:  # noqa
-        return {}
+        raw = {}
+    return normalize_permissions(raw)
+
+
+def _staff_row(u: User, db: AsyncSession | None = None) -> dict:
+    """یک سطر فهرست/جزئیات کارمند."""
+    perms = _staff_permissions(u) if u.role == UserRole.SUPPORT else None
+    return {
+        "id": u.id,
+        "phone": u.phone,
+        "fullName": u.full_name,
+        "role": u.role.value,
+        "roleLabel": ROLE_LABELS.get(u.role.value, u.role.value),
+        "status": u.status.value,
+        "email": u.email,
+        "isOnline": u.is_online,
+        "createdAt": u.created_at.isoformat() if u.created_at else None,
+        "updatedAt": u.updated_at.isoformat() if u.updated_at else None,
+        "permissions": perms,
+        # مالک همیشه همه دسترسی‌ها را دارد؛ برای UI یکدست شده
+        "effectivePermissions": (
+            {k: True for k in ALL_PERMISSION_KEYS}
+            if u.role == UserRole.ADMIN
+            else {k: bool((perms or {}).get(k, False)) for k in ALL_PERMISSION_KEYS}
+        ),
+        "permissionCount": (
+            len(ALL_PERMISSION_KEYS) if u.role == UserRole.ADMIN else sum(1 for v in (perms or {}).values() if v)
+        ),
+    }
+
+
+@router.get("/staff/permissions-catalog")
+async def staff_permissions_catalog(
+    admin: User = Depends(require_permission("staff")),
+):
+    """فهرست دسترسی‌ها با گروه‌بندی — منبع مشترک جدول انتخاب دسترسی."""
+    return permission_catalog()
 
 
 class CreateStaff(BaseModel):
     phone: str
     fullName: str
-    role: str  # support | admin
-    permissions: dict | None = None  # برای پشتیبان
+    role: str = "support"  # support (کارمند) | admin (مالک)
+    permissions: dict | None = None
 
 
 @router.post("/staff")
 async def create_staff(
     body: CreateStaff,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("staff")),
     db: AsyncSession = Depends(get_db),
 ):
-    """ایجاد حساب کارمندی (پشتیبانی/مالک) - فقط مالک (ادمین)."""
+    """ایجاد حساب کارمند.
+
+    ساخت حساب «مالک» و اعطای دسترسی‌هایی که خودِ کارمند ندارد فقط برای
+    مالک سیستم ممکن است تا کارمند نتواند اختیار خودش را بالا ببرد.
+    """
     if body.role not in STAFF_ROLES:
-        raise HTTPException(400, "نقش کارمند باید support یا admin باشد")
+        raise HTTPException(400, "نقش باید «کارمند» یا «مالک» باشد")
+
+    if body.role == "admin" and admin.role != UserRole.ADMIN:
+        raise HTTPException(403, "ساخت حساب مالک فقط برای مالک فعلی سیستم است")
+
+    perms = _normalize_permissions(body.permissions)
+    if admin.role != UserRole.ADMIN:
+        _guard_no_escalation(perms, admin)
 
     from app.routers.auth import normalize_phone
 
@@ -502,31 +598,24 @@ async def create_staff(
         status=AccountStatus.ACTIVE,
     )
     if body.role == "support":
-        user.permissions_json = json.dumps(
-            _normalize_permissions(body.permissions), ensure_ascii=False
-        )
+        user.permissions_json = json.dumps(perms, ensure_ascii=False)
 
     db.add(user)
     await db.commit()
     await db.refresh(user)
 
-    # کد ورود یک‌بارمصرف برای شماره کارمند (ورود با OTP معمولی انجام می‌شود)
     logger.info(
-        "👤 حساب کارمندی ساخته شد: %s (%s) توسط ادمین #%s", user.full_name, phone, admin.id
+        "👤 حساب کارمندی ساخته شد: %s (%s) توسط %s", user.full_name, phone, admin.full_name
     )
-    return {
-        "ok": True,
-        "userId": user.id,
-        "phone": user.phone,
-        "role": user.role.value,
-    }
+    return {"ok": True, "userId": user.id, "phone": user.phone, "role": user.role.value}
 
 
 @router.get("/staff")
 async def list_staff(
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("staff")),
     db: AsyncSession = Depends(get_db),
 ):
+    """فهرست کارمندان و مالکان."""
     rows = (
         (
             await db.execute(
@@ -538,20 +627,176 @@ async def list_staff(
         .scalars()
         .all()
     )
-    out = []
-    for u in rows:
-        out.append(
-            {
-                "id": u.id,
-                "phone": u.phone,
-                "fullName": u.full_name,
-                "role": u.role.value,
-                "status": u.status.value,
-                "createdAt": u.created_at.isoformat() if u.created_at else None,
-                "permissions": _staff_permissions(u) if u.role == UserRole.SUPPORT else None,
-            }
+    return [_staff_row(u) for u in rows]
+
+
+@router.get("/staff/{user_id}")
+async def staff_detail(
+    user_id: int,
+    admin: User = Depends(require_permission("staff")),
+    db: AsyncSession = Depends(get_db),
+):
+    """جزئیات یک کارمند: پروفایل، دسترسی‌ها و آمار فعالیت."""
+    u = await db.get(User, user_id)
+    if u is None or u.role not in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(404, "کارمند یافت نشد")
+
+    row = _staff_row(u)
+
+    # آمار فعالیت: فقط شمارش روی ستون‌های موجود — بدون N+1
+    answered = await db.scalar(
+        select(func.count())
+        .select_from(SupportMessage)
+        .where(SupportMessage.sender_id == u.id, SupportMessage.sender_role == "staff")
+    )
+    resolved = await db.scalar(
+        select(func.count()).select_from(Complaint).where(Complaint.resolved_by == u.id)
+    )
+    decided = await db.scalar(
+        select(func.count()).select_from(Dispute).where(Dispute.decided_by == u.id)
+    )
+    row["stats"] = {
+        "messagesSent": int(answered or 0),
+        "complaintsResolved": int(resolved or 0),
+        "disputesDecided": int(decided or 0),
+        "permissions": row["permissionCount"],
+        "totalPossible": len(ALL_PERMISSION_KEYS),
+    }
+    return row
+
+
+class EditStaff(BaseModel):
+    fullName: str | None = None
+    phone: str | None = None
+    role: str | None = None
+    status: str | None = None
+
+
+@router.patch("/staff/{user_id}")
+async def edit_staff(
+    user_id: int,
+    body: EditStaff,
+    admin: User = Depends(require_permission("staff")),
+    db: AsyncSession = Depends(get_db),
+):
+    """ویرایش حساب کارمند: نام، شماره، نقش یا وضعیت."""
+    u = await db.get(User, user_id)
+    if u is None or u.role not in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(404, "کارمند یافت نشد")
+
+    is_owner = admin.role == UserRole.ADMIN
+    if u.id == admin.id and (body.role or body.status):
+        raise HTTPException(400, "نمی‌توانید نقش یا وضعیت حساب خودتان را تغییر دهید")
+
+    # ارتقا/تنزل نقش یعنی تغییر سطح اختیار ⇒ فقط مالک
+    if body.role and body.role.strip() and body.role.strip() != u.role.value:
+        if not is_owner:
+            raise HTTPException(403, "تغییر نقش کارمندان فقط برای مالک سیستم است")
+        if body.role not in STAFF_ROLES:
+            raise HTTPException(400, "نقش باید «کارمند» یا «مالک» باشد")
+        new_role = UserRole(body.role)
+        if new_role == UserRole.ADMIN:
+            # نباید آخرین مالک فعال را تنزل داد
+            if u.role == UserRole.ADMIN:
+                admins = await db.scalar(
+                    select(func.count())
+                    .select_from(User)
+                    .where(
+                        User.role == UserRole.ADMIN,
+                        User.status == AccountStatus.ACTIVE,
+                        User.id != u.id,
+                    )
+                )
+                if not admins:
+                    raise HTTPException(400, "حداقل یک مالک فعال باید باقی بماند")
+        u.role = new_role
+        if new_role == UserRole.ADMIN:
+            u.permissions_json = "{}"
+
+    if body.phone and body.phone.strip() and body.phone.strip() != u.phone:
+        from app.routers.auth import normalize_phone
+
+        new_phone = normalize_phone(body.phone)
+        dup = await db.scalar(select(User).where(User.phone == new_phone, User.id != u.id))
+        if dup:
+            raise HTTPException(400, "این شماره قبلاً ثبت شده است")
+        u.phone = new_phone
+
+    if body.fullName is not None and body.fullName.strip():
+        u.full_name = body.fullName.strip()
+
+    if body.status and body.status.strip():
+        status = body.status.strip()
+        if status not in ("active", "suspended"):
+            raise HTTPException(400, "وضعیت کارمند باید فعال یا تعلیق باشد")
+        if u.role == UserRole.ADMIN:
+            admins = await db.scalar(
+                select(func.count())
+                .select_from(User)
+                .where(
+                    User.role == UserRole.ADMIN,
+                    User.status == AccountStatus.ACTIVE,
+                    User.id != u.id,
+                )
+            )
+            if status != "active" and not admins:
+                raise HTTPException(400, "حداقل یک مالک فعال باید باقی بماند")
+        u.status = AccountStatus(status)
+
+    # تعلیق کارمند باید فوراً در نشست جاری هم اعمال شود.
+    # این کار پیش از commit انجام می‌شود؛ commit ویژگی‌های شیء را منقضی
+    # می‌کند و دسترسی به آن‌ها بعد از آن نیاز به بارگذاری دوباره دارد.
+    if body.status and body.status.strip() != "active":
+        u.is_online = False
+
+    await db.commit()
+    await db.refresh(u)
+
+    return {"ok": True, "staff": _staff_row(u)}
+
+
+@router.delete("/staff/{user_id}")
+async def delete_staff(
+    user_id: int,
+    admin: User = Depends(require_permission("staff")),
+    db: AsyncSession = Depends(get_db),
+):
+    """حذف حساب کارمند — حساب خودتان و آخرین مالک قابل حذف نیست."""
+    u = await db.get(User, user_id)
+    if u is None or u.role not in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(404, "کارمند یافت نشد")
+    if u.id == admin.id:
+        raise HTTPException(400, "نمی‌توانید حساب خودتان را حذف کنید")
+    if admin.role != UserRole.ADMIN and u.role == UserRole.ADMIN:
+        raise HTTPException(403, "حذف حساب مالک فقط برای مالک سیستم است")
+
+    if u.role == UserRole.ADMIN:
+        admins = await db.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.role == UserRole.ADMIN, User.id != u.id)
         )
-    return out
+        if not admins:
+            raise HTTPException(400, "حداقل یک مالک باید باقی بماند")
+
+    # ارجاع‌های تاریخی (گفتگو/شکایات/داوری) نباید حذف شوند؛ حساب مالک را
+    # فقط تعلیق می‌کنیم تا سابقهٔ مالی و تصمیم‌های داوری دست‌نخورده بماند.
+    if u.role == UserRole.ADMIN:
+        u.status = AccountStatus.SUSPENDED
+        u.is_online = False
+        await db.commit()
+        return {
+            "ok": True,
+            "softDeleted": True,
+            "message": "حساب مالک تعلیق شد؛ سابقهٔ مالی و داوری برای حفظ ارجاع حذف نشد",
+        }
+
+    # نام را پیش از حذف می‌خوانیم؛ بعد از commit شیء منقضی می‌شود
+    name = u.full_name
+    await db.delete(u)
+    await db.commit()
+    logger.info("🗑️ حساب کارمند حذف شد: %s توسط %s", name, admin.full_name)
+    return {"ok": True, "softDeleted": False}
 
 
 class SetPermissions(BaseModel):
@@ -562,22 +807,29 @@ class SetPermissions(BaseModel):
 async def set_staff_permissions(
     user_id: int,
     body: SetPermissions,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("staff")),
     db: AsyncSession = Depends(get_db),
 ):
-    """ویرایش دسترسی‌های پشتیبان."""
+    """تعیین دسترسی‌های یک کارمند.
+
+    کارمند نمی‌تواند دسترسی‌ای را بدهد که خودش ندارد؛ در نتیجه هیچ کارمندی
+    نمی‌تواند از این مسیر اختیار خودش را بالا ببرد.
+    """
     u = await db.get(User, user_id)
     if u is None or u.role != UserRole.SUPPORT:
-        raise HTTPException(404, "پشتیبان یافت نشد")
-    u.permissions_json = json.dumps(
-        _normalize_permissions(body.permissions), ensure_ascii=False
-    )
+        raise HTTPException(404, "کارمند یافت نشد")
+
+    perms = _normalize_permissions(body.permissions)
+    if admin.role != UserRole.ADMIN:
+        _guard_no_escalation(perms, admin, target=u)
+
+    u.permissions_json = json.dumps(perms, ensure_ascii=False)
     await db.commit()
     return {"ok": True, "permissions": _staff_permissions(u)}
 
 
 @router.get("/institutes")
-async def list_institutes(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def list_institutes(admin: User = Depends(require_permission("institutes")), db: AsyncSession = Depends(get_db)):
     """لیست موسسات برای تایید/رد — بهینه: مدیران و تعداد اعضا با ۲ کوئری (بدون N+1)."""
     rows = (await db.execute(select(Institute).order_by(Institute.id.desc()))).scalars().all()
     if not rows:
@@ -653,7 +905,7 @@ class EditInstitute(BaseModel):
 async def edit_institute(
     institute_id: int,
     body: EditInstitute,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("institutes")),
     db: AsyncSession = Depends(get_db),
 ):
     inst = await db.get(Institute, institute_id)
@@ -691,7 +943,7 @@ async def edit_institute(
 @router.get("/users/{user_id}/stats")
 async def user_stats(
     user_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("users")),
     db: AsyncSession = Depends(get_db),
 ):
     """نمودار عملکرد اپراتور برای مالک: تاریخچه کارها، مهارت‌ها و روند ۶ ماه."""
@@ -707,7 +959,7 @@ async def user_stats(
 async def set_institute_status(
     institute_id: int,
     body: SetInstituteStatus,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("institutes")),
     db: AsyncSession = Depends(get_db),
 ):
     inst = await db.get(Institute, institute_id)
@@ -726,7 +978,7 @@ async def set_institute_status(
 
 
 @router.get("/orders")
-async def all_orders(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def all_orders(admin: User = Depends(require_permission("orders")), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Order).order_by(Order.id.desc()).limit(500))).scalars().all()
     return [
         {
@@ -747,7 +999,7 @@ async def all_orders(admin: User = Depends(get_current_admin), db: AsyncSession 
 @router.get("/orders/{order_id}/chat")
 async def read_order_chat(
     order_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("orders")),
     db: AsyncSession = Depends(get_db),
 ):
     """دسترسی فقط-خواندنی ادمین به تمام چت‌ها."""
@@ -794,7 +1046,7 @@ async def list_conversations(
     q: str = "",
     date_from: str = "",
     date_to: str = "",
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("chats")),
     db: AsyncSession = Depends(get_db),
 ):
     """لیست تمام گفتگوها (جدید به قدیمی) با نام طرفین + شروع/آخرین پیام.
@@ -1019,7 +1271,7 @@ async def _arbitration_payload(c: Complaint, db: AsyncSession) -> dict:
 async def arbitration_list(
     status: str = "",
     q: str = "",
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("arbitration")),
     db: AsyncSession = Depends(get_db),
 ):
     """فهرست پرونده‌های شکایت برای مالک — با طرفین، دفاعیه، رأی و تعداد پیام‌ها."""
@@ -1052,7 +1304,7 @@ async def arbitration_list(
 @router.get("/arbitration/{complaint_id}/messages")
 async def arbitration_messages(
     complaint_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("arbitration")),
     db: AsyncSession = Depends(get_db),
 ):
     """پیام‌های گفتگوی سفارشِ شکایتی — مدرک اصلی داوری (فقط‌خواندنی)."""
@@ -1127,7 +1379,7 @@ class ArbitrationDecision(BaseModel):
 async def arbitration_decision(
     complaint_id: int,
     body: ArbitrationDecision,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("arbitration")),
     db: AsyncSession = Depends(get_db),
 ):
     """صدور رأی نهایی و تسویه‌ی مالی بر اساس اقلام فاکتور.
@@ -1268,7 +1520,7 @@ async def arbitration_decision(
 async def arbitration_review(
     complaint_id: int,
     body: ArbitrationReview,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_permission("arbitration")),
     db: AsyncSession = Depends(get_db),
 ):
     """بازرس پرونده را «در حال بررسی» می‌کند یا رد می‌کند (بدون صدور رأی مالی)."""

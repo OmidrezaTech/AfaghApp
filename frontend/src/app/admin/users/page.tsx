@@ -30,7 +30,7 @@ const ROLE_FA: Record<string, string> = {
   customer: "مشتری",
   operator: "اپراتور",
   institute_manager: "مدیر موسسه",
-  support: "پشتیبان",
+  support: "کارمند",
   admin: "ادمین/مالک",
 };
 
@@ -128,7 +128,7 @@ export default function AdminUsers() {
           { value: "customer", label: "مشتریان" },
           { value: "operator", label: "اپراتورها" },
           { value: "institute_manager", label: "مؤسسات" },
-          { value: "support", label: "پشتیبان‌ها" },
+          { value: "support", label: "کارمندان" },
           { value: "admin", label: "مالکان" },
         ]}
       />

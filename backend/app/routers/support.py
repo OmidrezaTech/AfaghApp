@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import get_current_staff, get_current_user
+from app.core.security import get_current_user, require_permission
 from app.database import get_db
 from app.models.order import Order, OrderStatus
 from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation, SupportMessage
@@ -165,7 +165,7 @@ async def send_support_message(
 
 @router.get("/conversations")
 async def list_conversations(
-    staff: User = Depends(get_current_staff), db: AsyncSession = Depends(get_db)
+    staff: User = Depends(require_permission("chats")), db: AsyncSession = Depends(get_db)
 ):
     """لیست گفتگوهای پشتیبانی — بهینه: کاربران/آخرین پیام/ناخوانده با ۳ کوئری (بدون N+1)."""
     rows = (
@@ -263,7 +263,7 @@ async def list_conversations(
 @router.get("/conversations/{conversation_id}/messages")
 async def conversation_messages(
     conversation_id: int,
-    staff: User = Depends(get_current_staff),
+    staff: User = Depends(require_permission("chats")),
     db: AsyncSession = Depends(get_db),
 ):
     conv = await db.get(SupportConversation, conversation_id)
@@ -293,7 +293,7 @@ async def staff_reply(
     conversation_id: int,
     body: str = Form(""),
     file: UploadFile | None = File(None),
-    staff: User = Depends(get_current_staff),
+    staff: User = Depends(require_permission("chats")),
     db: AsyncSession = Depends(get_db),
 ):
     if not body.strip() and file is None:
@@ -336,7 +336,7 @@ class SetConvStatus(BaseModel):
 async def set_conversation_status(
     conversation_id: int,
     body: SetConvStatus,
-    staff: User = Depends(get_current_staff),
+    staff: User = Depends(require_permission("chats")),
     db: AsyncSession = Depends(get_db),
 ):
     conv = await db.get(SupportConversation, conversation_id)
@@ -354,7 +354,7 @@ async def set_conversation_status(
 
 @router.get("/complaints")
 async def list_complaints(
-    staff: User = Depends(get_current_staff), db: AsyncSession = Depends(get_db)
+    staff: User = Depends(require_permission("complaints")), db: AsyncSession = Depends(get_db)
 ):
     rows = ((await db.execute(select(Complaint).order_by(Complaint.id.desc()))).scalars().all())
     out = []

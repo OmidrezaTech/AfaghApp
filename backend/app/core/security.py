@@ -9,8 +9,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.permissions import (
+    ALL_PERMISSION_KEYS,
+    PERMISSION_GROUPS,
+    normalize_permissions,
+)
 from app.database import get_db
 from app.models.user import AccountStatus, User, UserRole
+
+# برچسب فارسی هر دسترسی، برای پیام خطای ۴۰۳
+PERMISSION_LABELS: dict[str, str] = {
+    item["key"]: item["label"]
+    for group in PERMISSION_GROUPS
+    for item in group["items"]
+}
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -63,28 +75,24 @@ async def get_current_admin(user: User = Depends(get_current_user)) -> User:
 
 
 async def get_current_staff(user: User = Depends(get_current_user)) -> User:
-    """ادمین یا پشتیبان"""
+    """مالک (ادمین) یا کارمند"""
     if user.role not in (UserRole.ADMIN, UserRole.SUPPORT):
-        raise HTTPException(status_code=403, detail="فقط تیم پشتیبانی")
+        raise HTTPException(status_code=403, detail="فقط کارمندان به این بخش دسترسی دارند")
     return user
 
 
-STAFF_PERMISSIONS = {
-    "users",       # مشاهده کاربران
-    "orders",      # مشاهده سفارش‌ها
-    "finance",     # بخش مالی (رسیدها/تسویه/شارژ کیف پول)
-    "services",    # نرخنامه خدمات
-    "support",     # چت پشتیبانی
-    "tickets",
-    "complaints",  # شکایات و داوری
-    "settings",    # تنظیمات (مالک)
-}
+# کلیدها از کاتالوگ مرکزی می‌آیند تا بک‌اند و فرانت‌اند همیشه هم‌خوان بمانند.
+STAFF_PERMISSIONS = set(ALL_PERMISSION_KEYS)
 
 
 def staff_permissions(user: User) -> dict:
-    """دسترسی‌های پشتیبان از permissions_json - ادمین (مالک) همیشه همه را دارد."""
+    """دسترسی‌های کارمند از permissions_json — مالک (ادمین) همیشه همه را دارد.
+
+    دادهٔ قدیمی با مهاجرت کلیدهای منسوخ خوانده می‌شود تا دسترسیِ قبلاً داده‌شده
+    بی‌صدا از بین نرود.
+    """
     if user.role == UserRole.ADMIN:
-        return {k: True for k in STAFF_PERMISSIONS}
+        return {k: True for k in ALL_PERMISSION_KEYS}
     if user.role != UserRole.SUPPORT:
         return {}
     import json
@@ -93,16 +101,24 @@ def staff_permissions(user: User) -> dict:
         raw = json.loads(user.permissions_json or "{}")
     except Exception:  # noqa
         raw = {}
-    return {k: bool(raw.get(k, False)) for k in STAFF_PERMISSIONS}
+    migrated = normalize_permissions(raw)
+    return {k: bool(migrated.get(k, False)) for k in ALL_PERMISSION_KEYS}
 
 
 def require_permission(perm: str):
-    """وابسته به نقش: ادمین همیشه، پشتیبان در صورت داشتن دسترسی."""
+    """وابسته به نقش: ادمین همیشه، کارمند در صورت داشتن دسترسی.
+
+    پیام خطا نام همان بخش را می‌آورد تا کارمند بداند دقیقاً چه چیزی را ندارد.
+    """
+    label = PERMISSION_LABELS.get(perm, perm)
 
     async def checker(user: User = Depends(get_current_staff)) -> User:
         perms = staff_permissions(user)
         if not perms.get(perm, False):
-            raise HTTPException(status_code=403, detail="دسترسی لازم را ندارید")
+            raise HTTPException(
+                status_code=403,
+                detail=f"دسترسی «{label}» برای شما فعال نیست",
+            )
         return user
 
     return checker

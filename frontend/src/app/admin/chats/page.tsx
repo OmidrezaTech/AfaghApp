@@ -47,7 +47,7 @@ const ROLE_FA: Record<string, string> = {
   operator: "اپراتور",
   institute_manager: "مدیر موسسه",
   admin: "ادمین",
-  support: "پشتیبان",
+  support: "کارمند",
 };
 
 export default function AdminChatsPage() {
