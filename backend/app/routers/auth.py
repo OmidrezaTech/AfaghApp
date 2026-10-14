@@ -18,7 +18,7 @@ from app.database import get_db
 from app.models.documents import OperatorDocument
 from app.models.user import AccountStatus, User, UserRole
 from app.services.cache import cache
-from app.services.sms import send_otp_sms
+from app.services.sms import debug_otp_mode, send_otp_sms
 from app.services.uploads import save_upload
 
 logger = logging.getLogger("afagh.auth")
@@ -58,7 +58,8 @@ def normalize_phone(phone: str) -> str:
 async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     phone = normalize_phone(body.phone)
     logger.info("📥 درخواست OTP  phone=%s", phone)
-    if not settings.DEBUG:
+    test_mode = await debug_otp_mode(db)
+    if not test_mode:
         hits = await cache.incr(f"otp-rl:{phone}", ttl=60)
         if hits > 3:
             logger.warning("⚠️ rate-limit OTP برای %s", phone)
@@ -70,8 +71,8 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=502, detail=f"ارسال پیامک ناموفق بود: {code}")
 
     resp = {"ok": True}
-    # کد فقط در حالت DEBUG برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
-    if settings.DEBUG:
+    # کد فقط در حالت آزمایشی برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
+    if test_mode:
         resp["devCode"] = code
     return resp
 

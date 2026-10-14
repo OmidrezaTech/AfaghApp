@@ -35,6 +35,11 @@ services:
       DATABASE_URL: postgresql+asyncpg://afaq:afaq123@postgres:5432/afaq_db
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: change-me-in-production-9f2c1b
+      # حالت آزمایشی: ورود با کد ثابت ۱۲۳۴۵ و بدون ارسال پیامک، تا وقتی که
+      # سرویس پیامک از پنل فعال شود. با فعال‌شدن پیامک خودکار خاموش می‌شود.
+      DEBUG: "true"
+      DEBUG_FIXED_OTP: "12345"
+      DEFAULT_ADMIN_PHONE: "09106105620"
       SMS_API_KEY: ""
       SMS_SENDER: ""
       KAVENEGAR_API_KEY: ""

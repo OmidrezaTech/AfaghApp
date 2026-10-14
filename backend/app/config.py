@@ -31,8 +31,12 @@ class Settings(BaseSettings):
     MELIPAYAMAK_SENDER: str = ""
 
     # Debug / توسعه
-    DEBUG: bool = False
+    DEBUG: bool = True
     DEBUG_FIXED_OTP: str = "12345"  # در حالت DEBUG این کد همیشه پذیرفته می‌شود
+    # شمارهٔ پیش‌فرض مالک سیستم. با تغییر این مقدار، seed شمارهٔ قبلی را
+    # به این شماره منتقل می‌کند (حساب و سابقه حفظ می‌شود).
+    DEFAULT_ADMIN_PHONE: str = "09106105620"
+    DEFAULT_ADMIN_NAME: str = "مدیر سیستم"
 
     # Payments
     COMMISSION_PERCENT: int = 15

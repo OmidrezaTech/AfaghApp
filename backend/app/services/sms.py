@@ -23,6 +23,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.settings import SystemSetting
+
 from app.config import settings
 
 logger = logging.getLogger("afagh.sms")
@@ -446,21 +448,56 @@ async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
     return {"ok": True, "numbers": numbers}
 
 
+async def debug_otp_mode(db: AsyncSession | None) -> bool:
+    """آیا ورود با کد ثابت آزمایشی فعال است؟
+
+    دو شرط لازم است:
+      ۱) متغیر محیطی DEBUG روشن باشد (کلید اصلی)
+      ۲) تنظیم «حالت آزمایشی ورود» در پنل هنوز خاموش نشده باشد
+
+    شرط دوم باعث می‌شود با فعال‌شدن سرویس پیامک، حالت آزمایشی همان لحظه
+    خاموش شود — بدون ری‌استارت کانتینر یا تغییر متغیر محیطی.
+    """
+    if not settings.DEBUG:
+        return False
+    return _on_off(await _get_setting(db, "sms_debug_mode"))
+
+
+async def disable_debug_otp_mode(db: AsyncSession) -> bool:
+    """خاموش‌کردن حالت آزمایشی. اگر از قبل خاموش بود، False برمی‌گرداند."""
+    if not _on_off(await _get_setting(db, "sms_debug_mode")):
+        return False
+    row = await db.scalar(
+        select(SystemSetting).where(SystemSetting.key == "sms_debug_mode")
+    )
+    if row is None:
+        db.add(SystemSetting(key="sms_debug_mode", value="false"))
+    else:
+        row.value = "false"
+    await db.commit()
+    logger.warning(
+        "حالت آزمایشی ورود خاموش شد — از این پس کد ورود واقعی با پیامک می‌رسد"
+    )
+    return True
+
+
 async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
     """تولید و ارسال کد تایید.
 
     درگاه فعال از الگوی خدماتی OTP استفاده می‌کند.
 
-    در حالت DEBUG کد ثابت (DEBUG_FIXED_OTP - پیش‌فرض 12345) بدون ارسال پیامک
-    پذیرفته می‌شود تا ورود آزمایشی همیشه کار کند.
+    تا وقتی حالت آزمایشی روشن است، کد ثابت (DEBUG_FIXED_OTP - پیش‌فرض
+    12345) بدون ارسال پیامک پذیرفته می‌شود تا راه‌اندازی اولیهٔ سرویس پیامک
+    ممکن باشد. با فعال‌شدن ملی پیامک، حالت آزمایشی خودکار خاموش می‌شود.
     """
     from app.services.cache import cache
 
-    if settings.DEBUG:
+    if await debug_otp_mode(db):
         code = settings.DEBUG_FIXED_OTP
         await cache.set(f"otp:{phone}", code, ttl=settings.OTP_EXPIRE_SECONDS)
         logger.warning(
-            "🐞 DEBUG MODE — OTP ثابت فعال است. ورود با هر شماره و کد %s امکان‌پذیر است", code
+            "حالت آزمایشی — کد ثابت فعال است. ورود با هر شماره و کد %s ممکن است",
+            code,
         )
         return True, code
 

@@ -62,6 +62,8 @@ export default function AdminSettings() {
     { ok: boolean; error?: string; numbers?: { number: string; sender: string }[] }
   | null>(null);
 
+  const [testMode, setTestMode] = useState(false);
+
   const load = useCallback(() => {
     // /all شامل تنظیمات خصوصی است (مثل ملی پیامک) — رمزها به‌صورت خالی می‌آیند
     api
@@ -78,6 +80,11 @@ export default function AdminSettings() {
         setDrafts(Object.fromEntries(list.map((r) => [r.key, r.value])));
       })
       .catch((e) => setError(e.message));
+    // وضعیت واقعی حالت آزمایشی از سرور پرسیده می‌شود تا بنر هشدار دقیق باشد
+    api
+      .get<{ debugMode?: boolean }>("/api/settings/sms/melipayamak/status")
+      .then((s) => setTestMode(!!s.debugMode))
+      .catch(() => {});
   }, []);
 
   useEffect(load, [load]);
@@ -173,7 +180,7 @@ export default function AdminSettings() {
     try {
       // تنظیمات باید اول ذخیره شده باشند تا تست با مقادیر واقعی انجام شود
       if (!(await saveAll())) return;
-      const r = await api.post<{ bodyId?: string }>(
+      const r = await api.post<{ bodyId?: string; debugModeDisabled?: boolean }>(
         "/api/settings/sms/melipayamak/test",
         {
           phone,
@@ -181,7 +188,15 @@ export default function AdminSettings() {
           sampleCount: scenario === "new_jobs" ? sampleCount : 5,
         },
       );
-      flash(`پیامک آزمایشی با الگوی ${r?.bodyId ?? ""} ارسال شد ✓`);
+      // اگر سرویس فعال بوده، حالت آزمایشی ورود همین الان خاموش شده است
+      if (r?.debugModeDisabled) {
+        setTestMode(false);
+        flash(
+          "پیامک آزمایشی ارسال شد ✓ — حالت آزمایشی ورود خاموش شد؛ از این پس کد تایید واقعی با پیامک می‌رسد.",
+        );
+      } else {
+        flash(`پیامک آزمایشی با الگوی ${r?.bodyId ?? ""} ارسال شد ✓`);
+      }
       setTestPhone("");
     } catch (e: any) {
       setError(e.message);
@@ -262,6 +277,16 @@ export default function AdminSettings() {
         </h2>
 
         <div className="space-y-4 p-4">
+          {/* حالت آزمایشی: تا وقتی پیامک راه‌اندازی نشده، ورود با کد ثابت ممکن است */}
+          {testMode && (
+            <Alert tone="warn">
+              <b>حالت آزمایشی ورود فعال است.</b> کد تایید با ۱۲۳۴۵ یکسان است و
+              هیچ پیامکی ارسال نمی‌شود. به‌محض اینکه سرویس پیامک را فعال کنید یا
+              یک ارسال آزمایشی موفق بزنید، این حالت خودکار خاموش می‌شود و کد تایید
+              واقعی با پیامک به گوشی شما می‌رسد.
+            </Alert>
+          )}
+
           <Alert tone="info">
             تنظیمات درگاه مشابه WP-SMS است. پیامک‌های OTP و اعلان کار جدید با وب‌سرویس الگوی خدماتی ارسال می‌شوند؛ برای هرکدام یک الگوی جداگانه و تأییدشده در پنل ملی‌پیامک ثبت کنید.
           </Alert>

@@ -57,9 +57,17 @@ async def lifespan(app: FastAPI):
         await seed_defaults(session)
     banner(settings.DEBUG, settings.DATABASE_URL.split("@")[-1])
     if settings.DEBUG:
-        logger.warning(
-            "🐞 DEBUG فعال — OTP ثابت: %s  (هر شماره‌ای قابل ورود است)", settings.DEBUG_FIXED_OTP
-        )
+        # حالت آزمایشی یک کلید جدا دارد و با فعال‌شدن پیامک خاموش می‌شود
+        from app.services.sms import debug_otp_mode
+
+        if await debug_otp_mode(session):
+            logger.warning(
+                "🐞 حالت آزمایشی ورود فعال — کد ثابت: %s (هر شماره‌ای قابل ورود). "
+                "با فعال‌کردن سرویس پیامک خودکار خاموش می‌شود.",
+                settings.DEBUG_FIXED_OTP,
+            )
+        else:
+            logger.info("حالت آزمایشی ورود خاموش است — کد تایید با پیامک واقعی می‌رسد")
     logger.info("✅ سرور آماده است")
 
     worker_task = asyncio.create_task(worker_loop())

@@ -15,6 +15,8 @@ from app.services.sms import (
     _generate_otp,
     _get_setting,
     _on_off,
+    debug_otp_mode,
+    disable_debug_otp_mode,
     new_jobs_pattern_body_id,
     pattern_body_id,
 )
@@ -98,7 +100,14 @@ async def update_setting(
     else:
         row.value = body.value
     await db.commit()
-    return {"ok": True}
+
+    # با روشن‌شدن سرویس پیامک، حالت آزمایشی ورود خودکار خاموش می‌شود؛
+    # دیگر لازم نیست کسی با کد ثابت وارد شود.
+    debug_disabled = False
+    if body.key == "melipayamak_enabled" and _on_off(body.value):
+        debug_disabled = await disable_debug_otp_mode(db)
+
+    return {"ok": True, "debugModeDisabled": debug_disabled}
 
 
 @router.get("/sms/melipayamak/status")
@@ -110,6 +119,7 @@ async def melipayamak_status(
     enabled = _on_off(await _get_setting(db, "melipayamak_enabled"))
     return {
         "enabled": enabled,
+        "debugMode": await debug_otp_mode(db),
         "user": bool(await _get_setting(db, "melipayamak_user")),
         "sender": bool(await _get_setting(db, "melipayamak_sender")),
         "hasPassword": bool(
@@ -169,11 +179,19 @@ async def melipayamak_test(
     )
     if not ok:
         raise HTTPException(400, f"ارسال نشد: {msg}")
+
+    # اولین ارسال موفق یعنی سرویس واقعاً کار می‌کند؛ حالت آزمایشی ورود را
+    # خاموش می‌کنیم تا از این پس کد فقط با پیامک واقعی برسد.
+    debug_disabled = False
+    if _on_off(await _get_setting(db, "melipayamak_enabled")):
+        debug_disabled = await disable_debug_otp_mode(db)
+
     return {
         "ok": True,
         "scenario": scenario,
         "bodyId": body_id,
         "sampleCount": body.sampleCount if scenario == "new_jobs" else None,
+        "debugModeDisabled": debug_disabled,
     }
 
 
