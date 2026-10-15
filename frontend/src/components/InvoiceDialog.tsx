@@ -41,8 +41,8 @@ interface ExistingInvoice {
 /**
  * پاپ‌آپ صدور/ویرایش فاکتور.
  * از نوار سنجاق چت باز می‌شود و داخل Dialog باز می‌ماند تا فضای کمی در چت
- * اشغال نشود. اگر فاکتوری صادر شده باشد، به‌جای صدور، ویرایش انجام می‌شود
- * (فقط تا پیش از پرداخت).
+ * اشغال نشود. فاکتور پرداخت‌نشده ویرایش یا مرجوع می‌شود؛ پس از پرداخت، فرم
+ * برای صدور فاکتور مرحله بعدی خالی باز می‌شود.
  */
 export default function InvoiceDialog({
   open,
@@ -62,7 +62,7 @@ export default function InvoiceDialog({
   const [busy, setBusy] = useState(false);
   const [existing, setExisting] = useState<ExistingInvoice | null>(null);
 
-  const isEdit = !!existing;
+  const isEdit = existing?.status === "issued";
 
   // با هر باز شدن، فرم از نو شروع می‌شود و فاکتور فعلی (اگر هست) بارگذاری می‌شود
   useEffect(() => {
@@ -84,14 +84,16 @@ export default function InvoiceDialog({
       .then((inv) => {
         if (!inv) return;
         setExisting(inv);
-        setNote(inv.note ?? "");
-        setPicked(
-          (inv.items ?? []).map((it) => ({
-            serviceItemId: it.serviceItemId ?? -1,
-            quantity: it.quantity || 1,
-            note: it.note ?? "",
-          })),
-        );
+        if (inv.status === "issued") {
+          setNote(inv.note ?? "");
+          setPicked(
+            (inv.items ?? []).map((it) => ({
+              serviceItemId: it.serviceItemId ?? -1,
+              quantity: it.quantity || 1,
+              note: it.note ?? "",
+            })),
+          );
+        }
       })
       .catch(() => {
         /* فاکتوری وجود ندارد → حالت صدور */
@@ -144,6 +146,27 @@ export default function InvoiceDialog({
       } else {
         await api.post(`/api/orders/${orderId}/invoice`, body);
       }
+      window.dispatchEvent(
+        new CustomEvent("afagh:invoice:changed", { detail: { orderId } }),
+      );
+      onIssued();
+      onClose();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const returnInvoice = async () => {
+    if (!window.confirm("فاکتور پرداخت‌نشده مرجوع شود؟")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.post(`/api/orders/${orderId}/invoice/cancel`);
+      window.dispatchEvent(
+        new CustomEvent("afagh:invoice:changed", { detail: { orderId } }),
+      );
       onIssued();
       onClose();
     } catch (e: any) {
@@ -157,14 +180,16 @@ export default function InvoiceDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={isEdit ? "ویرایش فاکتور" : "صدور فاکتور"}
+      title={isEdit ? "ویرایش فاکتور" : "صدور فاکتور جدید"}
       className="max-w-xl"
     >
       <div className="dialog-body space-y-4">
         <p className="text-xs leading-6 text-muted">
           {isEdit
-            ? "اقلام فاکتور را اصلاح کنید. پس از پرداخت، فاکتور قفل می‌شود و دیگر قابل ویرایش نیست."
-            : "زیرخدمت‌های موردنظر را از نرخنامه انتخاب کنید و تعداد هر کدام را مشخص کنید. مبلغ فاکتور از قیمت زیرخدمت‌ها محاسبه می‌شود و به‌صورت پیام در گفتگوی سفارش ثبت می‌شود."}
+            ? "تا زمان پرداخت می‌توانید این فاکتور را ویرایش یا مرجوع کنید. پس از پرداخت، فاکتور قفل می‌شود و امکان صدور فاکتور بعدی فعال خواهد شد."
+            : existing?.status === "paid"
+              ? "فاکتور قبلی پرداخت شده است. اقلام مرحله بعدی کار را انتخاب کنید؛ مبلغ این فاکتور جداگانه به پرداخت‌های قبلی اضافه می‌شود."
+              : "زیرخدمت‌های موردنظر را از نرخنامه انتخاب کنید و تعداد هر کدام را مشخص کنید. مبلغ فاکتور از قیمت زیرخدمت‌ها محاسبه می‌شود و در گفتگوی سفارش ثبت می‌شود."}
         </p>
 
         {error && <Alert>{error}</Alert>}
@@ -308,8 +333,17 @@ export default function InvoiceDialog({
               ? "در حال ذخیره..."
               : isEdit
                 ? "ذخیره تغییرات فاکتور"
-                : "صدور فاکتور"}
+                : "صدور فاکتور جدید"}
           </button>
+          {isEdit && (
+            <button
+              className="btn-danger"
+              disabled={busy}
+              onClick={returnInvoice}
+            >
+              مرجوع‌کردن فاکتور
+            </button>
+          )}
           <button className="btn-ghost" onClick={onClose}>
             انصراف
           </button>

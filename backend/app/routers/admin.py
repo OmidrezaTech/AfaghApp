@@ -1172,10 +1172,15 @@ async def _arbitration_invoice_items(
     """
     if order is None:
         return []
-    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
-    if inv is None:
+    invoices = (
+        await db.scalars(
+            select(Invoice)
+            .where(Invoice.order_id == order.id, Invoice.status != "cancelled")
+            .order_by(Invoice.id)
+        )
+    ).all()
+    if not invoices:
         return []
-    await db.refresh(inv)
     verdicts = {
         v.invoice_item_id: v
         for v in (
@@ -1198,6 +1203,7 @@ async def _arbitration_invoice_items(
             "customerShare": verdicts[it.id].customer_share if it.id in verdicts else None,
             "verdictNote": verdicts[it.id].note if it.id in verdicts else None,
         }
+        for inv in invoices
         for it in inv.items
     ]
 
@@ -1404,12 +1410,17 @@ async def arbitration_decision(
     if not order.customer_id:
         raise HTTPException(400, "سفارش مشتری ندارد")
 
-    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
-    if inv is None:
+    invoices = (
+        await db.scalars(
+            select(Invoice)
+            .where(Invoice.order_id == order.id, Invoice.status != "cancelled")
+            .order_by(Invoice.id)
+        )
+    ).all()
+    if not invoices:
         raise HTTPException(400, "فاکتوری برای این سفارش صادر نشده است")
-    await db.refresh(inv)  # اقلام فاکتور برای محاسبه بارگذاری شود
 
-    valid_ids = {it.id for it in inv.items}
+    valid_ids = {it.id for inv in invoices for it in inv.items}
     if not body.items:
         raise HTTPException(400, "برای حداقل یک قلم فاکتور باید تعیین تکلیف شود")
     if len({i.invoiceItemId for i in body.items}) != len(body.items):

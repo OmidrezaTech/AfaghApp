@@ -90,11 +90,15 @@ export default function OperatorJobs() {
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!orders) return <Spinner />;
 
-  const active = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
-  const archive = orders
-    .filter(
-      (o) => ARCHIVED_STATUSES.includes(o.status) || o.status === "disputed",
-    )
+  // برای حفاظت از اطلاعات و فایل‌های شخصی مشتری، کارهای تحویل‌شده، تکمیل‌شده
+  // و در حال شکایت در فهرست اپراتور نمایش داده نمی‌شوند. دسترسی از پرونده شکایت
+  // برای بررسی اختلاف همچنان برقرار است.
+  const operatorVisibleOrders = orders.filter(
+    (o) => !["delivered", "completed", "disputed"].includes(o.status),
+  );
+  const active = operatorVisibleOrders.filter((o) => ACTIVE_STATUSES.includes(o.status));
+  const archive = operatorVisibleOrders
+    .filter((o) => ARCHIVED_STATUSES.includes(o.status))
     .sort((a, b) =>
       (b.updatedAt ?? b.createdAt ?? "").localeCompare(
         a.updatedAt ?? a.createdAt ?? "",
@@ -102,7 +106,7 @@ export default function OperatorJobs() {
     );
 
   const list = tab === "active" ? active : archive;
-  const earned = archive
+  const earned = orders
     .filter((o) => o.status === "completed")
     .reduce((s, o) => s + (o.operatorAmount ?? 0), 0);
 

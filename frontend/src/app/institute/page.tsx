@@ -154,6 +154,9 @@ export default function InstituteHome() {
   if (!team || !orders) return <Spinner />;
 
   const completed = orders.filter((o) => o.status === "completed");
+  const visibleRecentOrders = orders.filter(
+    (o) => !["delivered", "completed", "disputed"].includes(o.status),
+  );
   const totalIncome = completed.reduce(
     (s, o) => s + (o.operatorAmount ?? 0),
     0,
@@ -304,11 +307,11 @@ export default function InstituteHome() {
           <Icon name="box" size={16} />
           آخرین سفارش‌های موسسه
         </h2>
-        {orders.length === 0 ? (
-          <Empty text="سفارشی ثبت نشده" />
+        {visibleRecentOrders.length === 0 ? (
+          <Empty text="سفارش قابل نمایش وجود ندارد" />
         ) : (
           <div className="card !p-0 divide-y divide-line">
-            {orders.slice(0, 10).map((o) => (
+            {visibleRecentOrders.slice(0, 10).map((o) => (
               <Link
                 key={o.id}
                 href={`/app/orders/${o.id}`}

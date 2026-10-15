@@ -26,8 +26,11 @@ export default function ChatBox({
   onCancel,
   /** مشتری است (برای نمایش دکمه پرداخت و فرم تایید کار) */
   isCustomer = false,
-  /** پرونده شکایت باز است → گفتگو قفل و کاربر به صفحه شکایت هدایت می‌شود */
+  /** پرونده شکایت باز است؛ تاریخچه فقط‌خواندنی می‌ماند */
   lockedByComplaint = false,
+  /** سفارش تحویل/تکمیل شده؛ تاریخچه و فایل‌ها قابل مشاهده‌اند اما پیام بسته است */
+  readOnly = false,
+  closedMessage = "این گفتگو فقط برای مشاهده و دریافت فایل‌ها در دسترس است.",
   /** شناسه شکایت، برای لینک مستقیم به صفحه پرونده */
   complaintId,
   /** فاکتور از قبل صادر شده → دکمه به «ویرایش» تغییر می‌کند */
@@ -45,6 +48,8 @@ export default function ChatBox({
   onCancel?: () => void;
   isCustomer?: boolean;
   lockedByComplaint?: boolean;
+  readOnly?: boolean;
+  closedMessage?: string;
   complaintId?: number | null;
   invoiceEditing?: boolean;
 }) {
@@ -59,24 +64,39 @@ export default function ChatBox({
   const [paying, setPaying] = useState(false);
   /** سهم اپراتور پس از کمیسیون — مشتری هرگز این را دریافت نمی‌کند */
   const [share, setShare] = useState<number | null>(null);
+  const [shareInvoiceId, setShareInvoiceId] = useState<number | null>(null);
 
   // این endpoint برای مشتری سهم را برنمی‌گرداند، پس نمایش‌اش امن است
   useEffect(() => {
     if (!canReview) {
       setShare(null);
+      setShareInvoiceId(null);
       return;
     }
     let alive = true;
-    api
-      .get<{ operatorAmount?: number }>(`/api/orders/${orderId}/invoice`)
-      .then((inv) => {
-        if (alive) setShare(inv?.operatorAmount ?? null);
-      })
-      .catch(() => {
-        if (alive) setShare(null);
-      });
+    const refreshShare = () => {
+      api
+        .get<{ id?: number; operatorAmount?: number }>(`/api/orders/${orderId}/invoice`)
+        .then((inv) => {
+          if (!alive) return;
+          setShare(inv?.operatorAmount ?? null);
+          setShareInvoiceId(inv?.id ?? null);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setShare(null);
+          setShareInvoiceId(null);
+        });
+    };
+    const onInvoiceChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ orderId?: number }>).detail;
+      if (detail?.orderId === orderId) refreshShare();
+    };
+    refreshShare();
+    window.addEventListener("afagh:invoice:changed", onInvoiceChanged);
     return () => {
       alive = false;
+      window.removeEventListener("afagh:invoice:changed", onInvoiceChanged);
     };
   }, [orderId, canReview]);
 
@@ -92,14 +112,22 @@ export default function ChatBox({
 
   useEffect(() => {
     setLoading(true);
-    api
-      .get<ChatMessage[]>(`/api/orders/${orderId}/chat`)
-      .then(setMessages)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+    const loadMessages = () => {
+      setError("");
+      api
+        .get<ChatMessage[]>(`/api/orders/${orderId}/chat`)
+        .then(setMessages)
+        .catch((e) => setError(e.message))
+        .finally(() => setLoading(false));
+    };
+    loadMessages();
 
     const socket = getSocket();
     socket?.emit("join_order", { orderId });
+    const onAccepted = (event: Event) => {
+      const detail = (event as CustomEvent<{ orderId?: number }>).detail;
+      if (detail?.orderId === orderId) loadMessages();
+    };
     const onNew = (data: { orderId: number; message: ChatMessage }) => {
       if (data.orderId === orderId) {
         setMessages((prev) =>
@@ -115,9 +143,11 @@ export default function ChatBox({
     };
     socket?.on("message:new", onNew);
     socket?.on("message:review", onReview);
+    window.addEventListener("afagh:order:accepted", onAccepted);
     return () => {
       socket?.off("message:new", onNew);
       socket?.off("message:review", onReview);
+      window.removeEventListener("afagh:order:accepted", onAccepted);
     };
   }, [orderId]);
 
@@ -234,8 +264,35 @@ export default function ChatBox({
    * آیا بعد از این پیام، پیام پرداخت آمده است؟
    * پیام‌ها تغییرناپذیرند، پس وضعیت پرداخت از روی پیام‌های بعدی محاسبه می‌شود.
    */
-  const paidAfter = (messageId: number) =>
-    messages.some((m) => m.id > messageId && m.meta === "payment");
+  const paidAfter = (messageId: number) => {
+    const request = messages.find((m) => m.id === messageId);
+    const invoiceId = (request?.data as Record<string, any> | null)?.invoiceId;
+    return messages.some((m) => {
+      if (m.id <= messageId || m.meta !== "payment") return false;
+      const paymentInvoiceId = (m.data as Record<string, any> | null)?.invoiceId;
+      return invoiceId == null || paymentInvoiceId === invoiceId;
+    });
+  };
+
+  const cancelledAfter = (messageId: number) => {
+    const request = messages.find((m) => m.id === messageId);
+    const invoiceId = (request?.data as Record<string, any> | null)?.invoiceId;
+    return messages.some((m) => {
+      if (m.id <= messageId || m.meta !== "invoice_cancelled") return false;
+      const cancelledInvoiceId = (m.data as Record<string, any> | null)?.invoiceId;
+      return invoiceId == null || cancelledInvoiceId === invoiceId;
+    });
+  };
+
+  const supersededAfter = (messageId: number) => {
+    const request = messages.find((m) => m.id === messageId);
+    const invoiceId = (request?.data as Record<string, any> | null)?.invoiceId;
+    return messages.some((m) => {
+      if (m.id <= messageId || m.meta !== "invoice") return false;
+      const revised = (m.data as Record<string, any> | null) ?? {};
+      return revised.edited === true && revised.invoiceId === invoiceId;
+    });
+  };
 
   /** آیا سفارش بعد از این پیام تکمیل (تایید مشتری) شده است؟ */
   const completedAfter = (messageId: number) =>
@@ -409,10 +466,16 @@ export default function ChatBox({
                 isOperator={canReview}
                 isCustomer={isCustomer}
                 paid={paidAfter(m.id)}
+                cancelled={cancelledAfter(m.id)}
+                superseded={supersededAfter(m.id)}
                 paying={paying}
                 onPay={() => payFromWallet()}
                 completed={completedAfter(m.id)}
-                share={share}
+                share={
+                  (m.data as Record<string, any> | null)?.invoiceId === shareInvoiceId
+                    ? share
+                    : null
+                }
               />
             );
           }
@@ -548,7 +611,13 @@ export default function ChatBox({
         </div>
       )}
 
-      {!isStaff && !lockedByComplaint && (
+      {!isStaff && readOnly && !lockedByComplaint && (
+        <div className="border-t border-line bg-panel2/50 p-3 text-center text-xs text-muted">
+          {closedMessage}
+        </div>
+      )}
+
+      {!isStaff && !readOnly && !lockedByComplaint && (
         <div className="border-t border-line p-3">
           {error && (
             <div className="mb-3">
@@ -715,6 +784,7 @@ function HeaderAction({
 
 const META_FA: Record<string, { label: string; icon: IconName; tone: string }> = {
   invoice: { label: "فاکتور", icon: "clip", tone: "text-accent" },
+  invoice_cancelled: { label: "فاکتور مرجوع شد", icon: "clip", tone: "text-muted" },
   payment_request: { label: "پرداخت", icon: "wallet", tone: "text-accent" },
   payment: { label: "پرداخت شد", icon: "check", tone: "text-success" },
   release: { label: "پایان کار", icon: "check", tone: "text-success" },
@@ -783,6 +853,8 @@ function SystemCard({
   isOperator,
   isCustomer,
   paid,
+  cancelled,
+  superseded,
   paying,
   onPay,
   completed,
@@ -793,6 +865,8 @@ function SystemCard({
   isCustomer: boolean;
   /** آیا سفارش پرداخت شده (پیام پرداخت بعد از این آمده) */
   paid: boolean;
+  cancelled: boolean;
+  superseded: boolean;
   paying: boolean;
   onPay: () => void;
   /** آیا سفارش بعد از این پیام تکمیل شده است */
@@ -822,6 +896,10 @@ function SystemCard({
         {/* فاکتور: اقلام + جمع */}
         {message.meta === "invoice" && (
           <div className="space-y-2 text-sm">
+            <div className="text-[11px] font-bold text-muted">
+              فاکتور #{Number(data.invoiceId).toLocaleString("fa-IR")}
+              {data.edited ? " · ویرایش‌شده" : ""}
+            </div>
             {Array.isArray(data.items) && data.items.length > 0 && (
               <div className="space-y-1.5">
                 {data.items.map((it: any, i: number) => (
@@ -856,7 +934,7 @@ function SystemCard({
               </div>
             )}
             <div className="flex items-center justify-between border-t border-line pt-2 font-bold">
-              <span>جمع کل</span>
+              <span>مبلغ این فاکتور</span>
               <span className="text-accent">{money(data.amount)}</span>
             </div>
             {isOperator && (
@@ -884,6 +962,14 @@ function SystemCard({
             {paid ? (
               <p className="rounded-lg bg-success/10 px-3 py-2 text-center text-xs font-bold text-success">
                 این فاکتور پرداخت شده است ✓
+              </p>
+            ) : cancelled ? (
+              <p className="rounded-lg bg-panel2 px-3 py-2 text-center text-xs font-bold text-muted">
+                این فاکتور مرجوع شده است
+              </p>
+            ) : superseded ? (
+              <p className="rounded-lg bg-panel2 px-3 py-2 text-center text-xs font-bold text-muted">
+                این درخواست با مبلغ به‌روز فاکتور جایگزین شده است
               </p>
             ) : isCustomer ? (
               <button

@@ -189,8 +189,13 @@ async def _get_order_for_operator_or_customer(order_id: int, user: User, db: Asy
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     is_party = user.id in (order.customer_id, order.operator_id)
+    is_institute_manager = (
+        user.role == UserRole.INSTITUTE_MANAGER
+        and order.institute_id is not None
+        and order.institute_id == user.institute_id
+    )
     is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
-    if not (is_party or is_staff):
+    if not (is_party or is_institute_manager or is_staff):
         raise HTTPException(403, "دسترسی مجاز نیست")
     return order
 
@@ -479,6 +484,37 @@ def _invoice_dict(inv: Invoice, *, viewer: User | None = None) -> dict:
     return data
 
 
+async def _paid_invoice_totals(
+    db: AsyncSession, order: Order, *, normalize_legacy: bool = False
+) -> tuple[int, int, int, bool]:
+    """مجموع فاکتورهای پرداخت‌شده را برای مانده امانی سفارش برمی‌گرداند.
+
+    در نسخه‌های قبلی وضعیت Invoice پس از پرداخت به‌روز نمی‌شد؛ برای سفارش‌هایی
+    که از مرحله فاکتور عبور کرده‌اند، فاکتور issued قدیمی را پرداخت‌شده حساب می‌کنیم.
+    """
+    invoices = (
+        await db.scalars(
+            select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id)
+        )
+    ).all()
+    amount = commission = operator_amount = 0
+    has_paid = False
+    legacy_paid = order.status not in (OrderStatus.ACCEPTED, OrderStatus.INVOICED)
+    for invoice in invoices:
+        is_paid = invoice.status == "paid" or (
+            legacy_paid and invoice.status == "issued"
+        )
+        if not is_paid:
+            continue
+        has_paid = True
+        if normalize_legacy and invoice.status == "issued":
+            invoice.status = "paid"
+        amount += invoice.amount
+        commission += invoice.commission
+        operator_amount += invoice.operator_amount or 0
+    return amount, commission, operator_amount, has_paid
+
+
 async def _build_invoice_items(
     db: AsyncSession, inv: Invoice, items: list[InvoiceItemIn]
 ) -> tuple[int, list[dict]]:
@@ -537,15 +573,29 @@ async def issue_invoice(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """صدور فاکتور با یک یا چند آیتم از نرخنامه + جمع کل — فقط یک‌بار."""
+    """صدور فاکتور مرحله‌ای؛ فاکتور جدید فقط پس از پرداخت قبلی صادر می‌شود."""
     order = await _get_order_for_operator_or_customer(order_id, user, db)
     if order.operator_id != user.id:
         raise HTTPException(403, "فقط اپراتور سفارش")
-    # فاکتور فقط یک‌بار قابل صدور است؛ پس از صدور، امکان صدور مجدد وجود ندارد
-    existing_inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
-    if existing_inv is not None:
-        raise HTTPException(400, "برای این سفارش قبلاً فاکتور صادر شده است؛ در صورت نیاز آن را ویرایش کنید")
-    if order.status not in (OrderStatus.ACCEPTED,):
+    # صدور هم‌زمان دو فاکتور برای یک سفارش را serialize می‌کند.
+    await db.scalar(
+        select(Order)
+        .where(Order.id == order.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if order.status in (OrderStatus.PAID, OrderStatus.IN_PROGRESS):
+        # فاکتورهای پرداخت‌شده‌ی قدیمی در نسخه قبلی با وضعیت issued باقی می‌ماندند.
+        await _paid_invoice_totals(db, order, normalize_legacy=True)
+    invoices = (
+        await db.scalars(
+            select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
+        )
+    ).all()
+    latest = invoices[0] if invoices else None
+    if latest is not None and latest.status == "issued":
+        raise HTTPException(400, "یک فاکتور پرداخت‌نشده دارید؛ ابتدا آن را پرداخت، ویرایش یا مرجوع کنید")
+    if order.status not in (OrderStatus.ACCEPTED, OrderStatus.PAID, OrderStatus.IN_PROGRESS):
         raise HTTPException(400, "در این مرحله فاکتور صادر نمی‌شود")
     if not body.items:
         raise HTTPException(400, "حداقل یک آیتم فاکتور لازم است")
@@ -554,6 +604,9 @@ async def issue_invoice(
     op_user = await db.get(User, order.operator_id) if order.operator_id else None
     pct = await wallet.commission_percent_for_role(db, op_user.role.value if op_user else None)
 
+    paid_amount, paid_commission, paid_operator_amount, _ = await _paid_invoice_totals(
+        db, order, normalize_legacy=True
+    )
     inv = Invoice(order_id=order.id, note=body.note.strip()[:500], amount=0, commission=0, operator_amount=0)
     db.add(inv)
     await db.flush()
@@ -566,9 +619,9 @@ async def issue_invoice(
     inv.operator_amount = total - commission
     inv.status = "issued"
 
-    order.amount = total
-    order.commission = commission
-    order.operator_amount = total - commission
+    order.amount = paid_amount + total
+    order.commission = paid_commission + commission
+    order.operator_amount = paid_operator_amount + total - commission
     order.status = OrderStatus.INVOICED
     await db.commit()
     await db.refresh(inv)
@@ -596,9 +649,9 @@ async def issue_invoice(
     await add_system_message(
         db,
         order.id,
-        f"برای تکمیل سفارش، فاکتور به مبلغ {total:,} تومان از کیف پول پرداخت شود.",
+        f"برای ادامه کار، فاکتور #{inv.id} به مبلغ {total:,} تومان از کیف پول پرداخت شود.",
         meta="payment_request",
-        payload={"amount": total, "orderId": order.id},
+        payload={"amount": total, "orderId": order.id, "invoiceId": inv.id},
         sender_id=order.operator_id or order.customer_id,
     )
     return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
@@ -618,8 +671,16 @@ async def edit_invoice(
     order = await _get_order_for_operator_or_customer(order_id, user, db)
     if order.operator_id != user.id:
         raise HTTPException(403, "فقط اپراتور سفارش می‌تواند فاکتور را ویرایش کند")
-    inv = await db.scalar(select(Invoice).where(Invoice.order_id == order.id).limit(1))
-    if inv is None:
+    await db.scalar(
+        select(Order)
+        .where(Order.id == order.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    inv = await db.scalar(
+        select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
+    )
+    if inv is None or inv.status != "issued":
         raise HTTPException(400, "ابتدا باید فاکتور صادر شود")
     if inv.status == "paid" or order.status != OrderStatus.INVOICED:
         raise HTTPException(400, "فاکتور پس از پرداخت قابل ویرایش نیست")
@@ -642,9 +703,10 @@ async def edit_invoice(
     inv.commission = commission
     inv.operator_amount = total - commission
 
-    order.amount = total
-    order.commission = commission
-    order.operator_amount = total - commission
+    paid_amount, paid_commission, paid_operator_amount, _ = await _paid_invoice_totals(db, order)
+    order.amount = paid_amount + total
+    order.commission = paid_commission + commission
+    order.operator_amount = paid_operator_amount + total - commission
     await db.commit()
     await db.refresh(inv)
 
@@ -661,9 +723,64 @@ async def edit_invoice(
         },
         sender_id=order.operator_id or order.customer_id,
     )
+    await add_system_message(
+        db,
+        order.id,
+        f"مبلغ به‌روز فاکتور #{inv.id} را از کیف پول پرداخت کنید: {total:,} تومان.",
+        meta="payment_request",
+        payload={"amount": total, "orderId": order.id, "invoiceId": inv.id},
+        sender_id=order.operator_id or order.customer_id,
+    )
     await _broadcast_order(order, "invoiced", db)
     await notify.emit_to_user(order.customer_id, "order:invoiced", {"orderId": order.id})
     return {"ok": True, "invoiceId": inv.id, "amount": total, "commission": commission}
+
+
+@router.post("/{order_id}/invoice/cancel")
+async def cancel_invoice(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """مرجوع‌کردن آخرین فاکتور پرداخت‌نشده توسط اپراتور سفارش."""
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if order.operator_id != user.id:
+        raise HTTPException(403, "فقط اپراتور سفارش می‌تواند فاکتور را مرجوع کند")
+    await db.scalar(
+        select(Order)
+        .where(Order.id == order.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if order.status != OrderStatus.INVOICED:
+        raise HTTPException(400, "سفارش فاکتور پرداخت‌نشده‌ای ندارد")
+    inv = await db.scalar(
+        select(Invoice).where(Invoice.order_id == order.id).order_by(Invoice.id.desc())
+    )
+    if inv is None or inv.status != "issued":
+        raise HTTPException(400, "فاکتور پرداخت‌نشده‌ای برای مرجوع‌کردن وجود ندارد")
+
+    inv.status = "cancelled"
+    paid_amount, paid_commission, paid_operator_amount, has_paid = await _paid_invoice_totals(
+        db, order
+    )
+    order.amount = paid_amount
+    order.commission = paid_commission
+    order.operator_amount = paid_operator_amount
+    order.status = OrderStatus.IN_PROGRESS if has_paid else OrderStatus.ACCEPTED
+    await db.commit()
+
+    await add_system_message(
+        db,
+        order.id,
+        f"فاکتور #{inv.id} به مبلغ {inv.amount:,} تومان توسط اپراتور مرجوع شد.",
+        meta="invoice_cancelled",
+        payload={"invoiceId": inv.id, "amount": inv.amount},
+        sender_id=user.id,
+    )
+    await _broadcast_order(order, order.status.value, db)
+    await notify.emit_to_user(order.customer_id, "order:invoiced", {"orderId": order.id})
+    return {"ok": True, "invoiceId": inv.id, "status": inv.status}
 
 
 @router.get("/{order_id}/invoice")
@@ -691,7 +808,7 @@ async def cancel_order(
     db: AsyncSession = Depends(get_db),
 ):
     """انصراف مشتری از سفارش - اگر پرداخت شده باشد، وجه به کیف پولش برمی‌گردد."""
-    order = await db.get(Order, order_id)
+    order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     if order.customer_id != user.id:
@@ -699,16 +816,29 @@ async def cancel_order(
     if order.status in (OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.CANCELLED):
         raise HTTPException(400, "در این مرحله امکان انصراف نیست")
 
-    was_paid = order.status == OrderStatus.PAID
+    paid_amount, paid_commission, paid_operator_amount, has_paid = await _paid_invoice_totals(
+        db, order
+    )
+    if order.status == OrderStatus.INVOICED:
+        pending_invoice = await db.scalar(
+            select(Invoice).where(
+                Invoice.order_id == order.id, Invoice.status == "issued"
+            ).order_by(Invoice.id.desc())
+        )
+        if pending_invoice is not None:
+            pending_invoice.status = "cancelled"
     order.status = OrderStatus.CANCELLED
+    order.amount = paid_amount
+    order.commission = paid_commission
+    order.operator_amount = paid_operator_amount
 
-    if was_paid and order.amount > 0:
+    if has_paid and paid_amount > 0:
         await wallet.add_transaction(
             db,
             user.id,
             order.id,
             "wallet_refund",
-            order.amount,
+            paid_amount,
             f"برگشت وجه انصراف از سفارش #{order.id}",
         )
 
@@ -722,7 +852,7 @@ async def cancel_order(
                 sender_id=user.id,
                 kind="system",
                 body="مشتری از سفارش انصراف داد و سفارش لغو شد." +
-                     (" وجه به کیف پول مشتری برگشت داده شد." if was_paid else ""),
+                     (" وجه فاکتورهای پرداخت‌شده به کیف پول مشتری برگشت داده شد." if has_paid else ""),
             )
         )
     await db.commit()
@@ -731,7 +861,7 @@ async def cancel_order(
     await notify.emit_to_user(order.customer_id, "order:cancelled", {"orderId": order.id})
     if order.operator_id:
         await notify.emit_to_user(order.operator_id, "order:cancelled", {"orderId": order.id})
-    return {"ok": True, "status": "cancelled", "refunded": was_paid}
+    return {"ok": True, "status": "cancelled", "refunded": has_paid, "refundAmount": paid_amount}
 
 
 @router.post("/{order_id}/withdraw")
@@ -741,13 +871,24 @@ async def withdraw_order(
     db: AsyncSession = Depends(get_db),
 ):
     """انصراف اپراتور از کار (قبل از پرداخت مشتری) - سفارش به صف اپراتورها برمی‌گردد."""
-    order = await db.get(Order, order_id)
+    order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     if order.operator_id != user.id:
         raise HTTPException(403, "فقط اپراتور سفارش")
     if order.status not in (OrderStatus.ACCEPTED, OrderStatus.INVOICED):
         raise HTTPException(400, "بعد از پرداخت، انصراف اپراتور امکان‌پذیر نیست - با پشتیبانی هماهنگ کنید")
+
+    _, _, _, has_paid = await _paid_invoice_totals(db, order)
+    if has_paid:
+        raise HTTPException(400, "پس از پرداخت اولین فاکتور، انصراف اپراتور فقط با هماهنگی پشتیبانی ممکن است")
+    pending_invoice = await db.scalar(
+        select(Invoice).where(
+            Invoice.order_id == order.id, Invoice.status == "issued"
+        ).order_by(Invoice.id.desc())
+    )
+    if pending_invoice is not None:
+        pending_invoice.status = "cancelled"
 
     order.operator_id = None
     order.institute_id = None
@@ -805,21 +946,26 @@ async def pay_from_wallet(
     db: AsyncSession = Depends(get_db),
 ):
     """پرداخت فاکتور از کیف پول مشتری - ایجاد تراکنش با تاریخچه و وضعیت."""
-    order = await db.get(Order, order_id)
+    order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     if order.customer_id != user.id:
         raise HTTPException(403, "فقط مشتری سفارش")
     if order.status != OrderStatus.INVOICED:
         raise HTTPException(400, "فاکتور صادرنشده یا قبلاً پرداخت شده است")
-    if order.amount <= 0:
-        raise HTTPException(400, "مبلغ سفارش نامعتبر است")
+    inv = await db.scalar(
+        select(Invoice).where(
+            Invoice.order_id == order.id, Invoice.status == "issued"
+        ).order_by(Invoice.id.desc())
+    )
+    if inv is None or inv.amount <= 0:
+        raise HTTPException(400, "فاکتور پرداخت‌نشده‌ای وجود ندارد")
 
     balance = await wallet.customer_balance(db, user.id)
-    if balance < order.amount:
+    if balance < inv.amount:
         raise HTTPException(
             400,
-            f"موجودی کیف پول کافی نیست (موجودی: {balance:,} تومان - نیاز: {order.amount:,} تومان)",
+            f"موجودی کیف پول کافی نیست (موجودی: {balance:,} تومان - نیاز: {inv.amount:,} تومان)",
         )
 
     # کم شدن از کیف پول مشتری (تراکنش با تاریخچه)
@@ -828,8 +974,8 @@ async def pay_from_wallet(
         user.id,
         order.id,
         "wallet_payment",
-        order.amount,
-        f"پرداخت سفارش #{order.id} از کیف پول",
+        inv.amount,
+        f"پرداخت فاکتور #{inv.id} سفارش #{order.id} از کیف پول",
     )
     # واریز به صندوق امانی تا پایان کار (escrow)
     await wallet.add_transaction(
@@ -837,32 +983,38 @@ async def pay_from_wallet(
         None,
         order.id,
         "escrow",
-        order.amount,
-        f"پرداخت از کیف پول مشتری برای سفارش #{order.id} (صندوق)",
+        inv.amount,
+        f"پرداخت فاکتور #{inv.id} از کیف پول مشتری برای سفارش #{order.id} (صندوق)",
     )
 
-    order.status = OrderStatus.PAID
+    inv.status = "paid"
+    paid_amount, paid_commission, paid_operator_amount, _ = await _paid_invoice_totals(db, order)
+    order.amount = paid_amount
+    order.commission = paid_commission
+    order.operator_amount = paid_operator_amount
+    order.status = OrderStatus.IN_PROGRESS
     await db.commit()
 
     # رسید پرداخت از کیف پول هم به شکل پیام سیستمی در چت ثبت می‌شود
     await add_system_message(
         db,
         order.id,
-        f"پرداخت از کیف پول انجام شد — {order.amount:,} تومان به صندوق امانی سفارش واریز شد.",
+        f"پرداخت فاکتور #{inv.id} انجام شد — {inv.amount:,} تومان به صندوق امانی سفارش واریز شد.",
         meta="payment",
         payload={
-            "amount": order.amount,
+            "amount": inv.amount,
+            "invoiceId": inv.id,
             "kind": "wallet",
-            "remainingBalance": balance - order.amount,
+            "remainingBalance": balance - inv.amount,
         },
         sender_id=user.id,
     )
 
-    await _broadcast_order(order, "paid", db)
+    await _broadcast_order(order, "in_progress", db)
     await notify.emit_to_user(order.customer_id, "order:paid", {"orderId": order.id})
     if order.operator_id:
         await notify.emit_to_user(order.operator_id, "order:paid", {"orderId": order.id})
-    return {"ok": True, "status": "paid", "remainingBalance": balance - order.amount}
+    return {"ok": True, "status": order.status.value, "invoiceId": inv.id, "remainingBalance": balance - inv.amount}
 
 
 @router.post("/{order_id}/deliver")
@@ -878,7 +1030,7 @@ async def deliver_order(
     order = await _get_order_for_operator_or_customer(order_id, user, db)
     if order.operator_id != user.id:
         raise HTTPException(403, "فقط اپراتور سفارش")
-    if order.status != OrderStatus.PAID:
+    if order.status not in (OrderStatus.PAID, OrderStatus.IN_PROGRESS):
         raise HTTPException(400, "پرداخت تایید نشده است")
     order.status = OrderStatus.DELIVERED
     await db.commit()

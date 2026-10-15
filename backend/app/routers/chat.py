@@ -21,11 +21,14 @@ router = APIRouter(prefix="/api/orders/{order_id}/chat", tags=["chat"])
 
 
 async def _is_chat_locked(order_id: int, db: AsyncSession) -> bool:
-    """گفتگو وقتی قفل است که شکایتِ بازی روی این سفارش وجود داشته باشد."""
+    """بعد از شکایت یا پایان کار، تاریخچه خواندنی است و ارسال بسته می‌شود."""
     from app.models.support import Complaint, ComplaintStatus
 
     if order_id is None:
         return False
+    order_status = await db.scalar(select(Order.status).where(Order.id == order_id))
+    if order_status in (OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.DISPUTED):
+        return True
     open_complaint = await db.scalar(
         select(Complaint.id).where(
             Complaint.order_id == order_id,
@@ -40,12 +43,17 @@ async def _get_conversation(order_id: int, user: User, db: AsyncSession) -> Conv
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     is_party = user.id in (order.customer_id, order.operator_id)
+    is_institute_manager = (
+        user.role == UserRole.INSTITUTE_MANAGER
+        and order.institute_id is not None
+        and order.institute_id == user.institute_id
+    )
     is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
-    if not (is_party or is_staff):
+    if not (is_party or is_institute_manager or is_staff):
         raise HTTPException(403, "دسترسی مجاز نیست")
     conv = await db.scalar(select(Conversation).where(Conversation.order_id == order_id))
     if conv is None:
-        raise HTTPException(404, "چت هنوز آغاز نشده است")
+        raise HTTPException(404, "اپراتور هنوز سفارش را قبول نکرده است")
     return conv
 
 
@@ -89,7 +97,7 @@ async def send_message(
     # حتی اگر داور وضعیت سفارش را عوض کند.
     if await _is_chat_locked(conv.order_id, db):
         raise HTTPException(
-            409, "به دلیل ثبت شکایت، گفتگو بسته شده است؛ ادامه گفتگو در صفحه شکایت"
+            409, "به‌دلیل وضعیت سفارش یا ثبت شکایت، ارسال پیام در این گفتگو بسته شده است"
         )
 
     if not body.strip() and file is None:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
@@ -26,16 +26,6 @@ export default function OrderDetailPage() {
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [ratingOpen, setRatingOpen] = useState(false);
   const [customerRatingOpen, setCustomerRatingOpen] = useState(false);
-  const router = useRouter();
-
-  /** مسیر صفحه شکایات متناسب با نقش کاربر. */
-  const complaintsHrefFor = (role?: string) =>
-    role === "operator"
-      ? "/operator/complaints"
-      : role === "institute_manager"
-        ? "/institute/complaints"
-        : "/app/complaints";
-
   const load = useCallback(() => {
     setError("");
     api
@@ -71,12 +61,6 @@ export default function OrderDetailPage() {
       window.removeEventListener("afagh:open-rating", openRating);
     };
   }, [id, load]);
-
-  // با ثبت شکایت، گفتگو بسته می‌شود و کاربر به صفحه پرونده هدایت می‌شود
-  const disputed = order?.status === "disputed";
-  useEffect(() => {
-    if (disputed) router.replace(complaintsHrefFor(user?.role));
-  }, [disputed, user?.role, router]);
 
   if (error && !order) return <ErrorState message={error} onRetry={load} />;
   if (!order) return <Spinner />;
@@ -226,6 +210,12 @@ export default function OrderDetailPage() {
         canReview={canReviewDocs}
         isCustomer={isCustomer}
         lockedByComplaint={order.status === "disputed"}
+        readOnly={["disputed", "delivered", "completed"].includes(order.status)}
+        closedMessage={
+          order.status === "disputed"
+            ? "به‌دلیل ثبت شکایت، گفتگو فقط برای مشاهده و دریافت فایل‌ها در دسترس است."
+            : "پس از تحویل کار، گفتگو فقط برای مشاهده و دریافت فایل‌ها در دسترس است."
+        }
         invoiceEditing={order.status === "invoiced"}
         onComplaint={
           canComplain && order.status !== "disputed"
@@ -233,14 +223,16 @@ export default function OrderDetailPage() {
             : undefined
         }
         onInvoice={
-          // صدور در وضعیت «پذیرفته‌شده»؛ ویرایش تا پیش از پرداخت
+          // فاکتور اول پس از پذیرش؛ فاکتورهای بعدی پس از پرداخت قبلی
           isOperator &&
-          (order.status === "accepted" || order.status === "invoiced")
+          ["accepted", "invoiced", "paid", "in_progress"].includes(order.status)
             ? () => setInvoiceOpen(true)
             : undefined
         }
         onDeliver={
-          isOperator && order.status === "paid" ? deliver : undefined
+          isOperator && ["paid", "in_progress"].includes(order.status)
+            ? deliver
+            : undefined
         }
         onRate={
           isCustomer && order.status === "delivered"
