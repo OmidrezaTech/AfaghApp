@@ -15,9 +15,11 @@ export function setToken(token: string | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfter: number | null;
+  constructor(status: number, message: string, retryAfter: number | null = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -51,7 +53,14 @@ async function request<T>(
     } catch {
       /* ignore */
     }
-    throw new ApiError(res.status, detail);
+    const retryAfterHeader = Number(res.headers.get("Retry-After"));
+    throw new ApiError(
+      res.status,
+      detail,
+      Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+        ? retryAfterHeader
+        : null,
+    );
   }
   return res.json() as Promise<T>;
 }

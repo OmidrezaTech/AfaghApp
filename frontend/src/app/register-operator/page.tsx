@@ -7,6 +7,10 @@ import { api, getToken, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { Alert, Spinner } from "@/components/ui";
 import type { User } from "@/lib/types";
+import {
+  formatOtpCountdown,
+  useOtpResendCooldown,
+} from "@/lib/useOtpResendCooldown";
 
 /**
  * ثبت‌نام اپراتور/موسسه:
@@ -20,7 +24,6 @@ function RegisterForm() {
   const setAuth = useAuth((s) => s.setAuth);
 
   const [phone, setPhone] = useState(params.get("phone") ?? "");
-  const [otpSent, setOtpSent] = useState(false);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [step, setStep] = useState<"phone" | "otp" | "form">("phone");
@@ -36,19 +39,25 @@ function RegisterForm() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { remainingSeconds, startCooldown } = useOtpResendCooldown(phone);
 
   const sendOtp = async () => {
     setError("");
     setLoading(true);
     try {
-      const r = await api.post<{ ok: boolean; devCode?: string }>(
+      const r = await api.post<{
+        ok: boolean;
+        devCode?: string;
+        resendAfter?: number;
+      }>(
         "/api/auth/request-otp",
         { phone },
       );
       setDevCode(r.devCode ?? null);
-      setOtpSent(true);
+      startCooldown(r.resendAfter ?? 180);
       setStep("otp");
     } catch (e: any) {
+      if (e.retryAfter) startCooldown(e.retryAfter);
       setError(e.message);
     } finally {
       setLoading(false);
@@ -182,6 +191,18 @@ function RegisterForm() {
             onClick={verify}
           >
             تایید و ادامه
+          </button>
+          <button
+            type="button"
+            className="btn-quiet w-full"
+            disabled={loading || remainingSeconds > 0}
+            onClick={sendOtp}
+          >
+            {loading
+              ? "در حال ارسال..."
+              : remainingSeconds > 0
+                ? `ارسال مجدد کد تا ${formatOtpCountdown(remainingSeconds)}`
+                : "ارسال مجدد کد"}
           </button>
         </div>
       )}

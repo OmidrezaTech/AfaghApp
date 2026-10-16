@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -24,6 +25,7 @@ from app.services.uploads import save_upload
 logger = logging.getLogger("afagh.auth")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+OTP_RESEND_COOLDOWN_SECONDS = 180
 
 
 class RequestOtp(BaseModel):
@@ -59,18 +61,42 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     phone = normalize_phone(body.phone)
     logger.info("📥 درخواست OTP  phone=%s", phone)
     test_mode = await debug_otp_mode(db)
-    if not test_mode:
-        hits = await cache.incr(f"otp-rl:{phone}", ttl=60)
-        if hits > 3:
-            logger.warning("⚠️ rate-limit OTP برای %s", phone)
-            raise HTTPException(status_code=429, detail="تعداد درخواست زیاد است، بعداً تلاش کنید")
+    cooldown_key = f"otp-resend:{phone}"
+    deadline = str(int(time.time()) + OTP_RESEND_COOLDOWN_SECONDS)
+    reserved = await cache.set_if_absent(
+        cooldown_key, deadline, ttl=OTP_RESEND_COOLDOWN_SECONDS
+    )
+    if not reserved:
+        try:
+            retry_after = max(1, int(float(await cache.get(cooldown_key) or "0") - time.time()))
+        except (TypeError, ValueError):
+            retry_after = OTP_RESEND_COOLDOWN_SECONDS
+        logger.warning("⚠️ درخواست مجدد OTP زودتر از موعد برای %s", phone)
+        raise HTTPException(
+            status_code=429,
+            detail=f"برای ارسال دوباره کد، {retry_after} ثانیه صبر کنید",
+            headers={"Retry-After": str(retry_after)},
+        )
 
-    ok, code = await send_otp_sms(db, phone)
+    try:
+        ok, code = await send_otp_sms(db, phone)
+    except Exception:
+        await cache.delete(cooldown_key)
+        raise
     if not ok:
+        # خطای سرویس پیامک نباید شماره را برای ۱۸۰ ثانیه قفل کند.
+        await cache.delete(cooldown_key)
         # پیام واقعی سرویس (مثلاً موجودی ناکافی یا رمز اشتباه) به کاربر نشان داده می‌شود
         raise HTTPException(status_code=502, detail=f"ارسال پیامک ناموفق بود: {code}")
 
-    resp = {"ok": True}
+    # شروع بازه پس از پذیرش موفق پیامک باشد، نه از زمان شروع تماس سرویس.
+    await cache.set(
+        cooldown_key,
+        str(int(time.time()) + OTP_RESEND_COOLDOWN_SECONDS),
+        ttl=OTP_RESEND_COOLDOWN_SECONDS,
+    )
+
+    resp = {"ok": True, "resendAfter": OTP_RESEND_COOLDOWN_SECONDS}
     # کد فقط در حالت آزمایشی برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
     if test_mode:
         resp["devCode"] = code

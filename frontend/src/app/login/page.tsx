@@ -10,6 +10,10 @@ import type { User } from "@/lib/types";
 import Icon from "@/components/Icon";
 import ThemeToggle from "@/components/ThemeToggle";
 import { Alert } from "@/components/ui";
+import {
+  formatOtpCountdown,
+  useOtpResendCooldown,
+} from "@/lib/useOtpResendCooldown";
 
 /**
  * ورود بدون انتخاب نقش — سیستم خودش تشخیص می‌دهد کاربر چه نقشی دارد.
@@ -31,6 +35,7 @@ export default function LoginPage() {
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { remainingSeconds, startCooldown } = useOtpResendCooldown(phone);
 
   // کارمند به اولین بخشی می‌رود که واقعاً به آن دسترسی دارد؛ اگر هیچ
   // دسترسی‌ای نداشته باشد به پنل کارمندان می‌رود تا پیام روشن ببیند.
@@ -74,13 +79,19 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const r = await api.post<{ ok: boolean; devCode?: string }>(
+      const r = await api.post<{
+        ok: boolean;
+        devCode?: string;
+        resendAfter?: number;
+      }>(
         "/api/auth/request-otp",
         { phone },
       );
       setDevCode(r.devCode ?? null);
+      startCooldown(r.resendAfter ?? 180);
       setStep("otp");
     } catch (e: any) {
+      if (e.retryAfter) startCooldown(e.retryAfter);
       setError(e.message);
     } finally {
       setLoading(false);
@@ -315,6 +326,18 @@ export default function LoginPage() {
                   type="submit"
                 >
                   {loading ? "در حال بررسی..." : "تایید و ادامه"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-quiet w-full"
+                  disabled={loading || remainingSeconds > 0}
+                  onClick={sendOtp}
+                >
+                  {loading
+                    ? "در حال ارسال..."
+                    : remainingSeconds > 0
+                      ? `ارسال مجدد کد تا ${formatOtpCountdown(remainingSeconds)}`
+                      : "ارسال مجدد کد"}
                 </button>
                 <button
                   type="button"
