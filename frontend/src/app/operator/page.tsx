@@ -40,6 +40,11 @@ export default function OperatorHome() {
   }, []);
 
   useEffect(() => {
+    if (user?.status !== "active") {
+      setAvailable([]);
+      setWallet(null);
+      return;
+    }
     load();
     // real-time: درخواست جدید/تغییر وضعیت → رفرش بدون لود مجدد صفحه
     const onRefresh = () => load();
@@ -61,7 +66,7 @@ export default function OperatorHome() {
       window.removeEventListener("afagh:wallet:changed", onRefresh);
       window.removeEventListener("afagh:presence", onPresence);
     };
-  }, [load]);
+  }, [load, user?.status]);
 
   const toggleOnline = async () => {
     setError("");
@@ -91,6 +96,63 @@ export default function OperatorHome() {
   };
 
   if (user === null) return <Spinner />;
+
+  if (user.status === "pending") {
+    const registrationStages = [
+      { title: "ثبت درخواست", detail: "انجام شد", done: true },
+      { title: "بررسی مدارک", detail: "در حال بررسی", done: false },
+      { title: "فعال‌سازی پنل", detail: "پس از تأیید مالک", done: false },
+    ];
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div>
+          <h1 className="page-title">پیگیری ثبت‌نام اپراتور</h1>
+          <p className="mt-1 text-sm text-muted">
+            درخواست شما ثبت شده و نتیجهٔ بررسی همین‌جا نمایش داده می‌شود.
+          </p>
+        </div>
+        <section className="card space-y-5 p-5">
+          <div className="flex items-start gap-3 rounded-xl border border-warn/30 bg-warn/5 p-4">
+            <Icon name="clock" size={20} className="mt-0.5 shrink-0 text-warn" />
+            <div>
+              <h2 className="text-sm font-bold">وضعیت: در انتظار تأیید مالک</h2>
+              <p className="mt-1 text-xs leading-6 text-muted">
+                مدارک ثبت‌نام برای مالک ارسال شده است. تا زمان تأیید، دریافت و قبول کار غیرفعال است. می‌توانید اطلاعات پروفایل را تکمیل کنید یا با پشتیبانی گفتگو کنید.
+              </p>
+            </div>
+          </div>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {registrationStages.map(({ title, detail, done }) => (
+              <li
+                key={title}
+                className={`rounded-xl border p-3 ${done ? "border-success/30 bg-success/5" : "border-line bg-panel2/50"}`}
+              >
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <Icon
+                    name={done ? "check" : "clock"}
+                    size={14}
+                    className={done ? "text-success" : "text-warn"}
+                  />
+                  {title}
+                </div>
+                <p className="mt-1 text-[11px] text-muted">{detail}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <button className="btn-primary" onClick={() => router.push("/profile")}>
+              <Icon name="user" size={15} />
+              تکمیل پروفایل
+            </button>
+            <button className="btn-ghost" onClick={() => router.push("/support-center")}>
+              <Icon name="headset" size={15} />
+              گفتگو با پشتیبانی
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const stats = [
     {

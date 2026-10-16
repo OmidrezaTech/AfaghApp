@@ -54,7 +54,7 @@ services:
       DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
       DEFAULT_COMMISSION_PERCENT: "15"
       UPLOAD_DIR: /app/uploads
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:${FRONTEND_PORT:-3002},http://127.0.0.1:${FRONTEND_PORT:-3002}"
     restart: unless-stopped
     depends_on:
       postgres:
@@ -80,7 +80,7 @@ services:
       args:
         NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3002}:3000"
     environment:
       # پروکسی /api و /uploads فرانت به بک‌اند داخل شبکه داکر
       API_PROXY_TARGET: http://backend:8000

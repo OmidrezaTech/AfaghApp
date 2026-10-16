@@ -127,8 +127,9 @@ async def toggle_online(
     user.is_online = body.online
     await db.commit()
     # اعلام حضور به همه برای نمایش زنده آنلاین/آفلاین
-    from app.realtime.socket_server import sio
+    from app.realtime.socket_server import set_operator_room, sio
 
+    await set_operator_room(user.id, user.is_online)
     await sio.emit("user:presence", {"userId": user.id, "isOnline": user.is_online})
     return {"ok": True, "isOnline": user.is_online}
 

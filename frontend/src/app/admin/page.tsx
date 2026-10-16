@@ -18,6 +18,8 @@ interface Dash {
     customers: number;
     operators: number;
     institutes: number;
+    onlineOperators: number;
+    activeOperators: number;
   };
   orders: { active: number; completed: number };
   money: { escrow: number; commission: number; pendingSettlements: number };
@@ -47,9 +49,11 @@ export default function AdminDashboard() {
     const onRefresh = () => load();
     window.addEventListener("afagh:staff:refresh", onRefresh);
     window.addEventListener("afagh:order:status", onRefresh);
+    window.addEventListener("afagh:presence", onRefresh);
     return () => {
       window.removeEventListener("afagh:staff:refresh", onRefresh);
       window.removeEventListener("afagh:order:status", onRefresh);
+      window.removeEventListener("afagh:presence", onRefresh);
     };
   }, [load]);
 
@@ -94,7 +98,13 @@ export default function AdminDashboard() {
           </Link>
         }
       />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        <StatCard
+          label="اپراتور آنلاین"
+          value={d.users.onlineOperators.toLocaleString("fa-IR")}
+          icon="online"
+          hint={`از ${d.users.activeOperators.toLocaleString("fa-IR")} اپراتور فعال`}
+        />
         <StatCard
           label="سفارش‌های فعال"
           value={d.orders.active.toLocaleString("fa-IR")}

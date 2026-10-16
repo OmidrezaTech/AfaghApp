@@ -5,8 +5,14 @@ import { useCallback, useEffect, useState } from "react";
 const COOLDOWN_SECONDS = 180;
 const STORAGE_PREFIX = "afagh_otp_resend_until:";
 
+export function normalizeDigits(value: string) {
+  return value
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+}
+
 function normalizePhone(phone: string) {
-  let normalized = phone.trim().replace(/[\s-]/g, "");
+  let normalized = normalizeDigits(phone).trim().replace(/[\s-]/g, "");
   if (normalized.startsWith("+98")) normalized = `0${normalized.slice(3)}`;
   if (normalized.startsWith("98") && normalized.length === 12)
     normalized = `0${normalized.slice(2)}`;

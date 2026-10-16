@@ -12,6 +12,8 @@ from app.core.security import require_permission
 from app.database import get_db
 from app.models.settings import SystemSetting
 from app.services.sms import (
+    DEFAULT_JOB_ALERT_END_TIME,
+    DEFAULT_JOB_ALERT_START_TIME,
     _generate_otp,
     _get_setting,
     _on_off,
@@ -27,6 +29,7 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 SENSITIVE_SETTINGS = {
     "melipayamak_password",
     "melipayamak_api_key",
+    "webpush_vapid_private_key",
     "jwt_secret",
     "api_key",
     "password",
@@ -90,6 +93,14 @@ async def update_setting(
     اگر مقدار ارسالی خالی باشد ولی تنظیم حساس از قبل مقدار داشته باشد، مقدار
     قبلی حفظ می‌شود — تا پنل با رمزِ نمایش‌داده‌نشده، رمز واقعی را پاک نکند.
     """
+    if body.key in {"sms_new_job_start_time", "sms_new_job_end_time"}:
+        try:
+            from datetime import datetime
+
+            datetime.strptime(body.value, "%H:%M")
+        except ValueError:
+            raise HTTPException(400, "ساعت باید با قالب ۲۴ساعته مثل 08:30 وارد شود")
+
     row = await db.scalar(select(SystemSetting).where(SystemSetting.key == body.key))
     if body.key.lower() in SENSITIVE_SETTINGS and not body.value.strip():
         if row is not None and row.value:
@@ -130,6 +141,8 @@ async def melipayamak_status(
         "jobBodyId": await new_jobs_pattern_body_id(db),
         "jobIntervalMinutes": (await _get_setting(db, "sms_new_job_interval_minutes")) or "60",
         "jobMinCount": (await _get_setting(db, "sms_new_job_min_count")) or "1",
+        "jobStartTime": (await _get_setting(db, "sms_new_job_start_time")) or DEFAULT_JOB_ALERT_START_TIME,
+        "jobEndTime": (await _get_setting(db, "sms_new_job_end_time")) or DEFAULT_JOB_ALERT_END_TIME,
         "jobAlertsEnabled": _on_off(await _get_setting(db, "sms_new_job_alert")),
     }
 

@@ -12,6 +12,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { Alert } from "@/components/ui";
 import {
   formatOtpCountdown,
+  normalizeDigits,
   useOtpResendCooldown,
 } from "@/lib/useOtpResendCooldown";
 
@@ -122,7 +123,7 @@ export default function LoginPage() {
 
       setAuth(r.token, r.user);
       if (r.needsAdminApproval || r.user.status === "pending")
-        router.replace("/pending");
+        router.replace(r.user.role === "operator" ? "/operator" : "/pending");
       else router.replace(homeOf(r.user.role, r.user.permissions));
     } catch (e: any) {
       setError(e.message);
@@ -264,7 +265,7 @@ export default function LoginPage() {
                       autoComplete="tel"
                       inputMode="numeric"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => setPhone(normalizeDigits(e.target.value))}
                     />
                   </label>
                   <p className="mt-1.5 text-[11px] leading-6 text-muted">
@@ -310,7 +311,7 @@ export default function LoginPage() {
                       autoComplete="one-time-code"
                       autoFocus
                       value={code}
-                      onChange={(e) => setCode(e.target.value)}
+                      onChange={(e) => setCode(normalizeDigits(e.target.value).replace(/\D/g, ""))}
                     />
                   </label>
                   {devCode && (

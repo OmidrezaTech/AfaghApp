@@ -28,6 +28,31 @@ function emitLocal(type: string, detail: unknown) {
   window.dispatchEvent(new CustomEvent(`afagh:${type}`, { detail }));
 }
 
+function notifyBrowser(title: string, body: string, url: string) {
+  if (
+    document.visibilityState === "visible" ||
+    !("Notification" in window) ||
+    Notification.permission !== "granted"
+  )
+    return;
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.ready
+      .then((registration) =>
+        registration.showNotification(title, {
+          body,
+          icon: "/afagh-logo.png",
+          badge: "/afagh-logo.png",
+          dir: "rtl",
+          lang: "fa",
+          data: { url },
+        }),
+      )
+      .catch(() => {});
+  } else {
+    new Notification(title, { body, icon: "/afagh-logo.png" });
+  }
+}
+
 let beepCtx: AudioContext | null = null;
 function beep() {
   try {
@@ -86,6 +111,7 @@ export default function RealtimeLayer() {
       if (role === "operator" || role === "institute_manager") {
         beep();
         notify("🆕 درخواست کار جدید", `${d.category} — سفارش #${d.orderId}`, "info", "/operator");
+        notifyBrowser("درخواست کار جدید", `${d.category} — سفارش #${d.orderId}`, "/operator");
       }
     };
 
@@ -96,6 +122,7 @@ export default function RealtimeLayer() {
       if (!st) return;
       beep();
       notify(`سفارش #${d.orderId}`, st, d.status === "completed" ? "success" : "info", `/app/orders/${d.orderId}`);
+      notifyBrowser(`سفارش #${d.orderId}`, st, `/app/orders/${d.orderId}`);
     };
 
     // اپراتور سفارش را قبول کرد → سوییچ خودکار طرفین به پیام‌رسان

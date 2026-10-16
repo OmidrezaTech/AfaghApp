@@ -75,7 +75,8 @@ export const api = {
     request<T>(path, { method: "PATCH", json }),
   put: <T>(path: string, json?: unknown) =>
     request<T>(path, { method: "PUT", json }),
-  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  del: <T>(path: string, json?: unknown) =>
+    request<T>(path, { method: "DELETE", json }),
 };
 
 export function fileUrl(u: string | null | undefined): string | null {

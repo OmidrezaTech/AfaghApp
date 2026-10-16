@@ -26,6 +26,7 @@ logger = logging.getLogger("afagh.auth")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 OTP_RESEND_COOLDOWN_SECONDS = 180
+DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
 class RequestOtp(BaseModel):
@@ -48,7 +49,7 @@ class OperatorSignup(BaseModel):
 
 
 def normalize_phone(phone: str) -> str:
-    p = phone.strip().replace(" ", "").replace("-", "")
+    p = phone.translate(DIGIT_TRANSLATION).strip().replace(" ", "").replace("-", "")
     if p.startswith("+98"):
         p = "0" + p[3:]
     if p.startswith("98") and len(p) == 12:
@@ -56,9 +57,15 @@ def normalize_phone(phone: str) -> str:
     return p
 
 
+def _validate_iranian_mobile(phone: str) -> None:
+    if len(phone) != 11 or not phone.startswith("09") or not phone.isascii() or not phone.isdigit():
+        raise HTTPException(400, "شماره موبایل معتبر نیست؛ شماره را با قالب 09xxxxxxxxx وارد کنید")
+
+
 @router.post("/request-otp")
 async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     phone = normalize_phone(body.phone)
+    _validate_iranian_mobile(phone)
     logger.info("📥 درخواست OTP  phone=%s", phone)
     test_mode = await debug_otp_mode(db)
     cooldown_key = f"otp-resend:{phone}"
@@ -111,8 +118,12 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
     - شماره جدید: فقط مشتری ساخته می‌شود. برای اپراتور باید از /register-operator استفاده شود.
     """
     phone = normalize_phone(body.phone)
+    _validate_iranian_mobile(phone)
+    code = body.code.translate(DIGIT_TRANSLATION).strip()
+    if len(code) != 5 or not code.isascii() or not code.isdigit():
+        raise HTTPException(400, "کد تایید باید ۵ رقم باشد")
     saved = await cache.get(f"otp:{phone}")
-    if not saved or saved != body.code.strip():
+    if not saved or saved != code:
         logger.warning("❌ کد اشتباه  phone=%s", phone)
         raise HTTPException(status_code=400, detail="کد تایید نامعتبر یا منقضی است")
 

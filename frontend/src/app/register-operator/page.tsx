@@ -9,6 +9,7 @@ import { Alert, Spinner } from "@/components/ui";
 import type { User } from "@/lib/types";
 import {
   formatOtpCountdown,
+  normalizeDigits,
   useOtpResendCooldown,
 } from "@/lib/useOtpResendCooldown";
 
@@ -23,7 +24,7 @@ function RegisterForm() {
   const params = useSearchParams();
   const setAuth = useAuth((s) => s.setAuth);
 
-  const [phone, setPhone] = useState(params.get("phone") ?? "");
+  const [phone, setPhone] = useState(normalizeDigits(params.get("phone") ?? ""));
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [step, setStep] = useState<"phone" | "otp" | "form">("phone");
@@ -113,7 +114,7 @@ function RegisterForm() {
       );
       setToken(r.token);
       setAuth(r.token, r.user);
-      router.replace("/pending");
+      router.replace("/operator");
     } catch (e: any) {
       setError(e.message);
       setLoading(false);
@@ -150,7 +151,7 @@ function RegisterForm() {
                 placeholder="09xxxxxxxxx"
                 inputMode="numeric"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(normalizeDigits(e.target.value))}
               />
             </label>
           </div>
@@ -177,7 +178,7 @@ function RegisterForm() {
                 inputMode="numeric"
                 maxLength={5}
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => setCode(normalizeDigits(e.target.value).replace(/\D/g, ""))}
               />
             </label>
             {devCode && (

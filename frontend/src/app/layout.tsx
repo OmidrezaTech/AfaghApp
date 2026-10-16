@@ -1,12 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ThemeScript from "@/components/ThemeScript";
+import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 
 export const metadata: Metadata = {
   title: "آفاق‌اپ | پلتفرم خدمات اداری",
   description:
     "اتصال مشتریان به اپراتورهای متخصص خدمات اداری با پرداخت امن و چت مستقیم",
-  icons: { icon: "/afagh-logo.png" },
+  icons: {
+    icon: [
+      { url: "/afagh-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/afagh-icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/afagh-icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "آفاق‌اپ",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
@@ -27,6 +39,7 @@ export default function RootLayout({
     <html lang="fa" dir="rtl" suppressHydrationWarning>
       <body className="min-h-screen font-sans antialiased">
         <ThemeScript />
+        <ServiceWorkerRegistration />
         {children}
       </body>
     </html>

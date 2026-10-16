@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # کلید API — جایگزین رمز عبور (پنل می‌تواند آن را الزامی کند)
     MELIPAYAMAK_API_KEY: str = ""
     MELIPAYAMAK_SENDER: str = ""
+    WEBPUSH_SUBJECT: str = "mailto:admin@example.com"
 
     # Debug / توسعه
     DEBUG: bool = True

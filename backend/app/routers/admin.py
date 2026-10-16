@@ -69,6 +69,17 @@ async def dashboard(admin: User = Depends(require_permission("dashboard")), db: 
     total_users = await count(User)
     customers = await count(User, User.role == UserRole.CUSTOMER)
     operators = await count(User, User.role == UserRole.OPERATOR)
+    online_operators = await count(
+        User,
+        User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
+        User.status == AccountStatus.ACTIVE,
+        User.is_online == True,  # noqa: E712
+    )
+    active_operators = await count(
+        User,
+        User.role.in_([UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER]),
+        User.status == AccountStatus.ACTIVE,
+    )
     institutes = await count(Institute)
     active_orders = await count(Order, Order.status.in_(
         [OrderStatus.CREATED, OrderStatus.ACCEPTED, OrderStatus.INVOICED,
@@ -91,7 +102,14 @@ async def dashboard(admin: User = Depends(require_permission("dashboard")), db: 
     pending_charges = await count(WalletCharge, WalletCharge.status == "pending")
 
     return {
-        "users": {"total": total_users, "customers": customers, "operators": operators, "institutes": institutes},
+        "users": {
+            "total": total_users,
+            "customers": customers,
+            "operators": operators,
+            "institutes": institutes,
+            "onlineOperators": online_operators,
+            "activeOperators": active_operators,
+        },
         "orders": {"active": active_orders, "completed": completed},
         "money": {
             "escrow": int(escrow_sum or 0),

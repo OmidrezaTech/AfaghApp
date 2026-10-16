@@ -26,6 +26,8 @@ const MELI_KEYS = [
   "sms_new_job_alert",
   "sms_new_job_interval_minutes",
   "sms_new_job_min_count",
+  "sms_new_job_start_time",
+  "sms_new_job_end_time",
 ];
 
 const LEGACY_MELI_KEYS = [
@@ -119,12 +121,18 @@ export default function AdminSettings() {
     setOk("");
     const interval = Number(drafts.sms_new_job_interval_minutes || 60);
     const minimum = Number(drafts.sms_new_job_min_count || 1);
+    const startTime = drafts.sms_new_job_start_time || "08:00";
+    const endTime = drafts.sms_new_job_end_time || "22:00";
     if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
       setError("فاصله ارسال باید بین ۱ تا ۱۰۰۸۰ دقیقه باشد");
       return false;
     }
     if (!Number.isInteger(minimum) || minimum < 1 || minimum > 10000) {
       setError("حداقل تعداد کار باید بین ۱ تا ۱۰۰۰۰ باشد");
+      return false;
+    }
+    if (![startTime, endTime].every((value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) {
+      setError("ساعت شروع و پایان باید در قالب ۲۴ساعته مثل 08:30 باشند");
       return false;
     }
     try {
@@ -437,6 +445,28 @@ export default function AdminSettings() {
                 }
                 ltr
                 inputMode="numeric"
+              />
+              <MeliField
+                label="شروع بازه ارسال پیامک"
+                hint="ساعت ایران، قالب ۲۴ساعته؛ پیش‌فرض 08:00. اگر ساعت شروع و پایان برابر باشند، ارسال شبانه‌روزی است."
+                value={drafts.sms_new_job_start_time ?? "08:00"}
+                type="time"
+                onChange={(v) =>
+                  setDrafts({ ...drafts, sms_new_job_start_time: v })
+                }
+                ltr
+                placeholder="08:00"
+              />
+              <MeliField
+                label="پایان بازه ارسال پیامک"
+                hint="پیش‌فرض 22:00؛ اگر پایان قبل از شروع باشد، بازه از نیمه‌شب عبور می‌کند"
+                value={drafts.sms_new_job_end_time ?? "22:00"}
+                type="time"
+                onChange={(v) =>
+                  setDrafts({ ...drafts, sms_new_job_end_time: v })
+                }
+                ltr
+                placeholder="22:00"
               />
             </div>
           </section>

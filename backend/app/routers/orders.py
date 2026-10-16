@@ -138,25 +138,26 @@ async def _new_order(
                 {"orderId": order.id, "customerId": user.id, "category": type_name or "سفارشی"},
             )
 
-    # به اپراتورهای آفلاین پیامک می‌رود (حداکثر یک‌بار در ساعت برای هر نفر)
-    try:
-        pending = int(
-            await db.scalar(
-                select(func.count())
-                .select_from(Order)
-                .where(
-                    Order.status == OrderStatus.CREATED,
-                    Order.operator_id.is_(None),
+    # فقط وقتی هیچ اپراتور فعالی آنلاین نیست، پیامکِ کار جدید ارسال شود.
+    if not any(w.is_online for w in workers):
+        try:
+            pending = int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(Order)
+                    .where(
+                        Order.status == OrderStatus.CREATED,
+                        Order.operator_id.is_(None),
+                    )
                 )
+                or 0
             )
-            or 0
-        )
-        offline_ids = [w.id for w in workers if not w.is_online]
-        await sms.notify_new_jobs_offline(
-            db, user_ids=offline_ids, pending=pending
-        )
-    except Exception:  # noqa: BLE001 — اعلان نباید ثبت سفارش را خراب کند
-        logger.exception("اعلام کار جدید به اپراتورهای آفلاین ناموفق بود")
+            offline_ids = [w.id for w in workers]
+            await sms.notify_new_jobs_offline(
+                db, user_ids=offline_ids, pending=pending
+            )
+        except Exception:  # noqa: BLE001 — اعلان نباید ثبت سفارش را خراب کند
+            logger.exception("اعلام کار جدید به اپراتورهای آفلاین ناموفق بود")
     return order
 
 
@@ -292,6 +293,8 @@ def _system_msg_dict(m: Message) -> dict:
 async def available_orders(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if user.role not in (UserRole.OPERATOR, UserRole.INSTITUTE_MANAGER):
         raise HTTPException(403, "فقط اپراتور")
+    if user.status != AccountStatus.ACTIVE:
+        raise HTTPException(403, "دسترسی دریافت کار پس از تایید مالک فعال می‌شود")
     if not user.is_online:
         return []
     # سفارش‌هایی که این کاربر قبلاً رد کرده، فقط برای خودش پنهان می‌شود

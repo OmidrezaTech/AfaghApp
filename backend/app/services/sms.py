@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -451,15 +452,19 @@ async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
 async def debug_otp_mode(db: AsyncSession | None) -> bool:
     """آیا ورود با کد ثابت آزمایشی فعال است؟
 
-    دو شرط لازم است:
-      ۱) متغیر محیطی DEBUG روشن باشد (کلید اصلی)
-      ۲) تنظیم «حالت آزمایشی ورود» در پنل هنوز خاموش نشده باشد
+    در توسعه، اگر هیچ درگاه واقعی فعالی وجود نداشته باشد، ورود با کد تست
+    فعال می‌ماند تا خاموش‌کردن تصادفی درگاه، حساب مدیر را قفل نکند. وقتی
+    درگاه واقعی فعال شد، فقط تنظیم صریح پنل اجازهٔ کد تست می‌دهد.
 
     شرط دوم باعث می‌شود با فعال‌شدن سرویس پیامک، حالت آزمایشی همان لحظه
     خاموش شود — بدون ری‌استارت کانتینر یا تغییر متغیر محیطی.
     """
     if not settings.DEBUG:
         return False
+    if not await is_melipayamak_active(db) and not (
+        settings.SMS_PROVIDER == "kavenegar" and settings.SMS_API_KEY
+    ):
+        return True
     return _on_off(await _get_setting(db, "sms_debug_mode"))
 
 
@@ -501,6 +506,10 @@ async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
         )
         return True, code
 
+    has_kavenegar = settings.SMS_PROVIDER == "kavenegar" and bool(settings.SMS_API_KEY)
+    if not await is_melipayamak_active(db) and not has_kavenegar:
+        return False, "درگاه پیامک فعال نیست؛ ملی‌پیامک را در تنظیمات فعال کنید"
+
     code = _generate_otp()
     await cache.set(f"otp:{phone}", code, ttl=settings.OTP_EXPIRE_SECONDS)
 
@@ -523,11 +532,30 @@ async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
 # بازه پیش‌فرض اعلان کار جدید، قابل تغییر از تنظیمات مدیر
 DEFAULT_JOB_ALERT_INTERVAL_MINUTES = 60
 DEFAULT_JOB_ALERT_MIN_PENDING = 1
+DEFAULT_JOB_ALERT_START_TIME = "08:00"
+DEFAULT_JOB_ALERT_END_TIME = "22:00"
 
 
 async def _positive_setting(db: AsyncSession | None, key: str, default: int, maximum: int) -> int:
     value = _as_int(await _get_setting(db, key))
     return value if value is not None and 1 <= value <= maximum else default
+
+
+def _in_job_alert_window(start: str, end: str) -> bool:
+    """پیامک کار جدید فقط در بازهٔ روزانهٔ تهران ارسال شود؛ بازه شبانه هم پشتیبانی می‌شود."""
+    try:
+        start_at = datetime.strptime(start, "%H:%M").time()
+        end_at = datetime.strptime(end, "%H:%M").time()
+    except ValueError:
+        start_at = datetime.strptime(DEFAULT_JOB_ALERT_START_TIME, "%H:%M").time()
+        end_at = datetime.strptime(DEFAULT_JOB_ALERT_END_TIME, "%H:%M").time()
+    tehran_timezone = timezone(timedelta(hours=3, minutes=30))
+    now = datetime.now(tehran_timezone).time().replace(tzinfo=None)
+    if start_at == end_at:
+        return True
+    if start_at < end_at:
+        return start_at <= now < end_at
+    return now >= start_at or now < end_at
 
 
 async def notify_new_jobs_offline(
@@ -542,14 +570,34 @@ async def notify_new_jobs_offline(
 
     if not user_ids or pending <= 0:
         return
-    if not await is_melipayamak_active(db):
-        return
-    if not _on_off(await _get_setting(db, "sms_new_job_alert")):
-        return
     minimum = await _positive_setting(db, "sms_new_job_min_count", DEFAULT_JOB_ALERT_MIN_PENDING, 10000)
     if pending < minimum:
         return
     interval = await _positive_setting(db, "sms_new_job_interval_minutes", DEFAULT_JOB_ALERT_INTERVAL_MINUTES, 10080)
+
+    # اعلان مرورگر برای کاربران مشترک، مستقل از روشن بودن درگاه پیامک.
+    from app.services.web_push import send_push_to_users
+
+    push_users = []
+    for uid in dict.fromkeys(u for u in user_ids if u):
+        if await cache.set_if_absent(f"webpush:new-job:{uid}", "1", ttl=interval * 60):
+            push_users.append(uid)
+    await send_push_to_users(
+        db,
+        push_users,
+        title="کار جدید در آفاق‌اپ",
+        body=f"{pending} کار در صف انتظار اپراتورهاست.",
+        url="/operator",
+    )
+
+    if not await is_melipayamak_active(db):
+        return
+    if not _on_off(await _get_setting(db, "sms_new_job_alert")):
+        return
+    start_time = (await _get_setting(db, "sms_new_job_start_time")) or DEFAULT_JOB_ALERT_START_TIME
+    end_time = (await _get_setting(db, "sms_new_job_end_time")) or DEFAULT_JOB_ALERT_END_TIME
+    if not _in_job_alert_window(start_time, end_time):
+        return
     body_id = await new_jobs_pattern_body_id(db)
     if not body_id.isdigit():
         logger.warning("الگوی اعلان کار جدید تنظیم نشده یا معتبر نیست؛ bodyId=%r", body_id)

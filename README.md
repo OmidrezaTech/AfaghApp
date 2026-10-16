@@ -31,7 +31,7 @@ cd frontend && npm install && npm run dev
 ```bash
 docker compose up -d --build
 
-# فرانت:  http://localhost:3000
+# فرانت:  http://localhost:3002 (یا پورت تنظیم‌شده با FRONTEND_PORT)
 # API:    http://localhost:8000/api/health
 # اسناد:  http://localhost:8000/docs
 ```

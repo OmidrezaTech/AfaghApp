@@ -10,6 +10,7 @@ import RealtimeLayer from "@/components/RealtimeLayer";
 import ToastHost from "@/components/ToastHost";
 import ThemeToggle from "@/components/ThemeToggle";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
+import BrowserAppControls from "@/components/BrowserAppControls";
 import Dialog from "@/components/Dialog";
 import { Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -306,9 +307,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       .get<User>("/api/auth/me")
       .then((u) => {
         setUser(u);
-        if (u.status === "pending" && pathname !== "/pending")
-          router.replace("/pending");
-        else if (u.status === "rejected") {
+        if (u.status === "rejected") {
           logout();
           router.replace("/login?rejected=1");
         }
@@ -320,12 +319,37 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, hydratedState]);
   useEffect(() => {
+    if (!user || user.status !== "pending") return;
+    if (user.role === "operator") {
+      const allowed = ["/operator", "/profile", "/support-center"].some(
+        (path) => pathname === path || pathname.startsWith(`${path}/`),
+      );
+      if (!allowed) router.replace("/operator");
+      return;
+    }
+    if (pathname !== "/pending") router.replace("/pending");
+  }, [user, pathname, router]);
+  useEffect(() => {
+    if (user?.status !== "pending" || user.role !== "operator") return;
+    const timer = window.setInterval(() => {
+      api
+        .get<User>("/api/auth/me")
+        .then(setUser)
+        .catch(() => {});
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [user?.id, user?.role, user?.status, setUser]);
+  useEffect(() => {
     setDrawer(false);
   }, [pathname]);
   // منوی کارمند بر اساس دسترسی‌های خودش فیلتر می‌شود؛ مالک همه را می‌بیند.
   const nav = useMemo(() => {
     if (!user) return [] as Entry[];
     const all = NAV[user.role] ?? [];
+    if (user.status === "pending" && user.role === "operator")
+      return all.filter((entry) =>
+        !isGroup(entry) && ["/operator", "/support-center"].includes(entry.href),
+      );
     if (user.role !== "support") return all;
     const perms = (user.permissions ?? {}) as Record<string, boolean>;
     return all.filter((e) => visible(e, perms));
@@ -444,6 +468,24 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {(user.fullName || "آ").trim().charAt(0)}
     </span>
   );
+  const signOut = async () => {
+    try {
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+          await api.del("/api/notifications/push-subscriptions", {
+            endpoint: subscription.endpoint,
+          });
+          await subscription.unsubscribe();
+        }
+      }
+    } catch {
+      // خروج باید حتی در صورت خطای پاک‌کردن اعلان هم انجام شود.
+    }
+    logout();
+    router.replace("/login");
+  };
   const userCard = (
     <div className="space-y-3">
       <div className="flex items-center gap-2.5">
@@ -476,10 +518,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           className="btn-quiet btn-sm flex-1"
-          onClick={() => {
-            logout();
-            router.replace("/login");
-          }}
+          onClick={() => void signOut()}
         >
           <Icon name="logout" size={14} />
           خروج
@@ -540,6 +579,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </nav>
           <div className="mr-auto flex items-center gap-2">
+            <BrowserAppControls />
             <Link href="/" className="btn-quiet btn-sm hidden sm:inline-flex">
               <Icon name="arrow" size={14} />
               وب‌سایت
@@ -564,6 +604,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             className={`mx-auto w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}
           >
             <AnnouncementBanner />
+            {user.status === "pending" && user.role === "operator" && (
+              <div className="flex items-start gap-3 rounded-xl border border-warn/30 bg-warn/5 p-4 text-warn">
+                <Icon name="clock" size={18} className="mt-0.5 shrink-0" />
+                <div className="space-y-1">
+                  <p className="text-sm font-bold">درخواست اپراتوری در انتظار بررسی مالک است</p>
+                  <p className="text-xs leading-6">
+                    تا تأیید مدارک نمی‌توانید آنلاین شوید یا کاری بگیرید. در این مدت می‌توانید پروفایل را تکمیل کنید و با پشتیبانی گفتگو کنید.
+                  </p>
+                </div>
+              </div>
+            )}
             {user.profileComplete === false &&
               ["customer", "operator", "institute_manager"].includes(
                 user.role,

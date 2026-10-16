@@ -8,11 +8,12 @@ import socketio
 from app.config import settings
 from app.core.security import decode_token
 from app.database import AsyncSessionLocal
-from app.models.user import User
+from app.models.user import AccountStatus, User
 
 logger = logging.getLogger("afagh.socket")
 
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
+_user_sids: dict[int, set[str]] = {}
 
 # rooms:
 #   user:<id>          همه سوکت‌های یک کاربر
@@ -26,6 +27,15 @@ def _room_user(user_id) -> str:
 
 def _room_order(order_id) -> str:
     return f"order:{order_id}"
+
+
+async def set_operator_room(user_id: int, online: bool) -> None:
+    """Keep every tab in the available-order room in sync with presence."""
+    for sid in tuple(_user_sids.get(user_id, ())):
+        if online:
+            await sio.enter_room(sid, "operators")
+        else:
+            await sio.leave_room(sid, "operators")
 
 
 @sio.event
@@ -42,17 +52,25 @@ async def connect(sid, environ, auth: dict | None = None):
         return False
 
     await sio.save_session(sid, {"user_id": user_id, "role": role})
+    _user_sids.setdefault(user_id, set()).add(sid)
     await sio.enter_room(sid, _room_user(user_id))
     if role in ("admin", "support"):
         await sio.enter_room(sid, "staff")
-    if role in ("operator", "institute_manager"):
+    is_active = False
+    try:
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, user_id)
+            is_active = bool(user and user.status == AccountStatus.ACTIVE)
+    except Exception:  # noqa: BLE001
+        logger.exception("خطا در بررسی وضعیت کاربر برای اتصال realtime")
+    if role in ("operator", "institute_manager") and is_active:
         await sio.enter_room(sid, "operators")
 
     # حضور: کاربر متصل شد → آنلاین + اعلام به همه
     try:
         async with AsyncSessionLocal() as db:
             user = await db.get(User, user_id)
-            if user and not user.is_online:
+            if user and user.status == AccountStatus.ACTIVE and not user.is_online:
                 user.is_online = True
                 await db.commit()
                 await sio.emit(
@@ -69,6 +87,11 @@ async def disconnect(sid):
         session = await sio.get_session(sid)
         user_id = session.get("user_id")
         if user_id:
+            sessions = _user_sids.get(user_id, set())
+            sessions.discard(sid)
+            if sessions:
+                return
+            _user_sids.pop(user_id, None)
             async with AsyncSessionLocal() as db:
                 user = await db.get(User, user_id)
                 if user and user.is_online:
