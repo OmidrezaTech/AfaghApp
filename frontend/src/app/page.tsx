@@ -254,15 +254,17 @@ export default async function Home() {
       <main className="flex-1">
         {/* ۱ — هیرو */}
         <Hero
-          badge="خدمات اداری، آنلاین و مطمئن"
+          badge="خدمات اداری، از یک جا"
           title={
             <>
-              کارهای اداری‌تان را
+              درخواست‌تان را آنلاین ثبت کنید
               <br />
-              <span className="text-accent">آنلاین و مطمئن</span> انجام دهید
+              و <span className="text-accent">مرحله‌به‌مرحله</span> پیگیری کنید
             </>
           }
-          subtitle={site.description}
+          subtitle="خدمت موردنیاز را انتخاب کنید، فاکتور را ببینید و با اپراتور در صفحه سفارش در ارتباط باشید؛ مراحل انجام کار در پنل شما ثبت می‌شود."
+          primaryCta={{ href: "/login", label: "ثبت درخواست" }}
+          secondaryCta={{ href: "/services", label: "مشاهده خدمات" }}
           stats={
             statCards.length > 0 && (
               <div className="flex flex-wrap gap-x-8 gap-y-5 pt-5">
@@ -279,9 +281,10 @@ export default async function Home() {
 
         {/* مسیر سفارش */}
         <Section
+          id="workflow"
           eyebrow="شروع ساده"
-          title="در چهار قدم، سفارش‌تان را پیگیری کنید"
-          lead="از انتخاب خدمت تا دریافت نتیجه، مراحل سفارش در پنل شما مشخص است."
+          title="از ثبت درخواست تا دریافت نتیجه"
+          lead="چهار مرحله روشن، تا بدانید سفارش‌تان در چه وضعیتی است و قدم بعدی چیست."
           className="border-t border-line"
         >
           <HowItWorks steps={STEPS} />
@@ -290,9 +293,9 @@ export default async function Home() {
         {/* ۴ — امکانات */}
         <Section
           id="features"
-          eyebrow="امکانات"
-          title="همه‌چیز در یک پنل"
-          lead="هر آنچه برای یک سفارش لازم دارید، در یک جا."
+          eyebrow="امکانات آفاق‌اپ"
+          title="پیگیری سفارش در یک صفحه"
+          lead="پیام‌ها، فاکتور و فایل‌های مربوط به هر درخواست کنار هم قرار می‌گیرند."
           className="border-t border-line"
         >
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -307,8 +310,8 @@ export default async function Home() {
           <Section
             id="services"
             eyebrow="انتخاب خدمت"
-            title="چه کاری می‌خواهید انجام دهید؟"
-            lead="خدمت موردنظرتان را انتخاب کنید و پیش از ثبت درخواست، نرخنامه را ببینید."
+            title="خدمت موردنظرتان را پیدا کنید"
+            lead="دسته‌بندی را باز کنید تا جزئیات و قیمت پایه خدمات را ببینید. مبلغ نهایی در فاکتور سفارش مشخص می‌شود."
             className="border-t border-line"
           >
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -316,100 +319,40 @@ export default async function Home() {
                 <Link
                   key={s.id}
                   href={`/services/${s.slug}`}
-                  className="card group space-y-4 p-6 transition-colors hover:border-accent/50"
+                  className="marketing-card marketing-card-interactive group block overflow-hidden transition-colors"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-bold">{s.name}</h3>
-                    <Icon
-                      name="forward"
-                      size={16}
-                      className="shrink-0 text-muted transition-transform group-hover:-translate-x-1"
-                    />
+                  <div className="flex items-center gap-3 border-b border-line bg-panel2/60 px-5 py-4">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent">
+                      <Icon name="badge" size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-[15px] font-bold">{s.name}</h3>
+                      <p className="mt-0.5 text-[11px] text-muted">{s.items.length.toLocaleString("fa-IR")} خدمت</p>
+                    </div>
+                    <Icon name="forward" size={17} className="shrink-0 text-muted transition-transform group-hover:-translate-x-1" />
                   </div>
-                  <ul className="space-y-2">
-                    {s.items.map((i) => (
+                  <ul className="space-y-0 px-5 py-2">
+                    {s.items.slice(0, 4).map((i) => (
                       <li
                         key={i.id}
-                        className="flex items-center justify-between gap-2 text-[13px]"
+                        className="flex items-center justify-between gap-3 border-b border-line/70 py-3 text-[13px] last:border-0"
                       >
-                        <span className="text-muted">{i.name}</span>
-                        <span className="shrink-0 font-bold">
+                        <span className="min-w-0 truncate text-muted">{i.name}</span>
+                        <span className="shrink-0 font-bold text-ink">
                           {money(i.price)}
                         </span>
                       </li>
                     ))}
                   </ul>
+                  <div className="flex items-center justify-between px-5 pb-4 text-xs font-bold text-accent">
+                    <span>دیدن همه خدمات این دسته</span>
+                    <span className="rounded-full bg-accent/10 p-2"><Icon name="forward" size={14} /></span>
+                  </div>
                 </Link>
               ))}
             </div>
           </Section>
         )}
-
-        {/* مزیت‌ها */}
-        <Section
-          eyebrow="مزیت"
-          title="چرا کاربران ما را انتخاب می‌کنند؟"
-          lead="مواردی که واقعاً در پلتفرم وجود دارد، نه شعار."
-        >
-          <div className="grid gap-5 sm:grid-cols-3">
-            {[
-              {
-                t: "هزینه قابل بررسی",
-                d: "نرخ پایه و فاکتور سفارش را پیش از پرداخت بررسی کنید.",
-              },
-              {
-                t: "پیگیری در پنل",
-                d: "وضعیت سفارش، پیام‌ها و فایل‌های مرتبط را در یک صفحه ببینید.",
-              },
-              {
-                t: "امکان تماس با پشتیبانی",
-                d: "در صورت بروز مشکل، درخواست بررسی را از بخش پشتیبانی ثبت کنید.",
-              },
-            ].map((x) => (
-              <div key={x.t} className="card space-y-3 p-7">
-                <h3 className="text-[15px] font-bold">{x.t}</h3>
-                <p className="text-[13px] leading-8 text-muted">{x.d}</p>
-              </div>
-            ))}
-          </div>
-        </Section>
-
-        {/* ۸ — اعتمادسازی (فقط اعداد واقعی) */}
-        <Section
-          eyebrow="اعتماد"
-          title="کاربران و فعالیت واقعی"
-          lead="آمار به‌روز فعالیت آفاق‌اپ."
-          className="border-t border-line"
-        >
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              stats.orders > 0 && { v: stats.orders, l: "سفارش ثبت‌شده" },
-              stats.ordersDone > 0 && {
-                v: stats.ordersDone,
-                l: "سفارش تحویل‌شده",
-              },
-              stats.operators > 0 && { v: stats.operators, l: "اپراتور فعال" },
-              stats.avgRating !== null && {
-                v: `${stats.avgRating} از ۵`,
-                l: `رضایت از ${stats.ratingCount} نظر`,
-              },
-            ]
-              .filter(Boolean)
-              .map((x, i) => {
-                const c = x as { v: number | string; l: string };
-                return (
-                  <div key={i} className="card space-y-2 p-8 text-center">
-                    <div className="text-3xl font-semibold">
-                      {typeof c.v === "number"
-                        ? c.v.toLocaleString("fa-IR")
-                        : c.v}
-                    </div>
-                    <div className="text-[13px] text-muted">{c.l}</div>
-                  </div>
-                );
-              })}
-          </div>
-        </Section>
 
         {/* نرخنامه */}
         {services.length > 0 && allItems.length > 0 && (
@@ -442,8 +385,9 @@ export default async function Home() {
 
         {/* ۱۲ — CTA نهایی */}
         <FinalCta
-          title="آماده‌اید ساده‌تر شروع کنید؟"
-          body="همین حالا رایگان ثبت‌نام کنید، اولین سفارش را ثبت کنید و تجربه انجام خدمات اداری بدون مراجعه حضوری را از همین امروز شروع کنید."
+          title="خدمت موردنیازتان را پیدا کنید"
+          body="حساب کاربری بسازید، نرخ پایه را ببینید و درخواست‌تان را ثبت کنید. فاکتور و مراحل انجام کار از پنل قابل پیگیری است."
+          cta={{ href: "/services", label: "دیدن خدمات و قیمت‌ها" }}
         />
       </main>
 

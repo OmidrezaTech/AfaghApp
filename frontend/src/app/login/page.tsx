@@ -180,13 +180,13 @@ export default function LoginPage() {
         <section className="hidden border-l border-line py-12 pl-14 lg:block">
           <span className="eyebrow">فضای کار شما، ساده‌تر</span>
           <h2 className="mt-5 text-3xl font-semibold leading-[1.7]">
-            کارهای اداری را
+            درخواست خدمات اداری را
             <br />
-            با خیال راحت پیش ببرید.
+            آنلاین و مرحله‌به‌مرحله پیگیری کنید.
           </h2>
           <p className="mt-4 max-w-sm text-sm leading-8 text-muted">
-            از ثبت درخواست تا دریافت نتیجه، سفارش‌ها، مدارک و پرداخت‌های شما در
-            یک فضای منظم و قابل پیگیری قرار دارند.
+            خدمت را انتخاب کنید، فاکتور را پیش از شروع کار ببینید و پیام‌های
+            مربوط به سفارش را در حساب کاربری‌تان دنبال کنید.
           </p>
           <div className="mt-10 space-y-5">
             {[
@@ -197,8 +197,8 @@ export default function LoginPage() {
               },
               {
                 icon: "lock",
-                title: "پرداخت امن",
-                body: "نگهداری مبلغ در صندوق امانی",
+                title: "هزینه مشخص پیش از شروع",
+                body: "فاکتور را پیش از پرداخت بررسی کنید",
               },
               {
                 icon: "archive",
@@ -416,7 +416,7 @@ export default function LoginPage() {
           {step === "phone" && (
             <p className="mt-6 text-center text-xs leading-6 text-muted">
               با ورود، <span className="text-accent">قوانین آفاق‌اپ</span> را
-              می‌پذیرید. چت‌های شما غیرقابل حذف و تحت نظارت پشتیبانی است.
+              می‌پذیرید. پیام‌ها و فایل‌های هر سفارش را در صفحه همان سفارش ببینید.
             </p>
           )}
         </div>

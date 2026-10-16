@@ -21,7 +21,7 @@ export async function generateMetadata({
   if (!service) return { title: `خدمت یافت نشد | ${site.siteName}` };
   const desc =
     service.description ||
-    `انجام آنلاین ${service.name} در ${site.siteName} با پرداخت امن، پیگیری لحظه‌ای و فاکتور رسمی.`;
+    `قیمت پایه و مراحل ثبت ${service.name} در ${site.siteName} را ببینید و درخواست‌تان را آنلاین ثبت کنید.`;
   return {
     title: `${service.name} | انجام آنلاین و نرخنامه | ${site.siteName}`,
     description: desc.slice(0, 300),
@@ -119,12 +119,12 @@ export default async function ServicePage({
       </nav>
 
       <article className="space-y-12">
-        <header className="space-y-4">
-          <span className="badge bg-accent/10 text-accent">خدمات اداری</span>
-          <h1 className="text-3xl font-semibold sm:text-4xl">{service.name}</h1>
-          <p className="max-w-2xl text-sm leading-8 text-muted">
+        <header className="marketing-hero -mx-5 -mt-8 space-y-5 border-b border-line px-5 py-10 sm:-mx-8 sm:-mt-12 sm:px-8 sm:py-14">
+          <span className="marketing-kicker">خدمات آفاق‌اپ</span>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{service.name}</h1>
+          <p className="max-w-2xl text-sm leading-8 text-muted sm:text-base">
             {service.description ||
-              `انجام ${service.name} به‌صورت آنلاین در ${site.siteName}؛ بدون مراجعه حضوری، با پرداخت امن در صندوق اختصاصی و پیگیری لحظه‌ای وضعیت سفارش.`}
+              `قیمت پایه و مراحل ثبت ${service.name} را ببینید. پس از ثبت درخواست، اپراتور جزئیات را بررسی می‌کند و فاکتور را پیش از شروع کار برایتان می‌فرستد.`}
           </p>
           {/* آمار واقعی این دسته — فقط اگر صفر نباشد */}
           {(service.ordersDone ?? 0) > 0 && (
@@ -140,7 +140,7 @@ export default async function ServicePage({
             href="/login"
             className="btn-primary mt-2 inline-flex !px-5 !py-2.5"
           >
-            ثبت سفارش {service.name}
+            ثبت درخواست {service.name}
           </Link>
         </header>
 
@@ -181,8 +181,7 @@ export default async function ServicePage({
             </div>
           )}
           <p className="text-[11px] text-muted">
-            قیمت‌ها پایه هستند و مبلغ نهایی بر اساس حجم و جزئیات کار در فاکتور
-            رسمی سفارش اعلام می‌شود.
+            قیمت‌ها پایه‌اند. مبلغ نهایی پس از بررسی جزئیات درخواست در فاکتور سفارش مشخص می‌شود.
           </p>
         </section>
 
@@ -198,16 +197,16 @@ export default async function ServicePage({
                 body: `در پنل کاربری، دسته ${service.name} را انتخاب و توضیحات کار خود را بنویسید.`,
               },
               {
-                title: "انتخاب اپراتور",
-                body: "اپراتور متخصص سفارش را می‌پذیرد و در گفتگوی اختصاصی با شما هماهنگ می‌کند.",
+                title: "بررسی و فاکتور",
+                body: "اپراتور درخواست را بررسی می‌کند و در صورت پذیرش، فاکتور را در صفحه سفارش می‌فرستد.",
               },
               {
-                title: "پرداخت امن",
-                body: "فاکتور صادر می‌شود و پرداخت شما در صندوق اختصاصی نگه داشته می‌شود.",
+                title: "پرداخت فاکتور",
+                body: "مبلغ و روش پرداخت را بررسی کنید و پیش از شروع کار، فاکتور را پرداخت کنید.",
               },
               {
                 title: "دریافت نتیجه",
-                body: "خروجی کار تحویل داده می‌شود و با تأیید شما مبلغ آزاد می‌شود.",
+                body: "اپراتور کار را انجام می‌دهد و نتیجه را از صفحه سفارش در اختیارتان می‌گذارد.",
               },
             ]}
           />
@@ -221,16 +220,16 @@ export default async function ServicePage({
           <div className="grid gap-4 sm:grid-cols-3">
             {[
               {
-                t: "بدون مراجعه حضوری",
-                d: `برای ${service.name} دیگر لازم نیست حضوری مراجعه کنید.`,
+                t: "ثبت درخواست آنلاین",
+                d: `درخواست ${service.name} را از پنل کاربری ثبت کنید.`,
               },
               {
-                t: "پیگیری لحظه‌ای",
-                d: "هر مرحله از کار در گفتگوی سفارش به شما اعلام می‌شود.",
+                t: "هماهنگی در سفارش",
+                d: "پیام‌ها و فایل‌های مربوط به کار را در صفحه سفارش ببینید.",
               },
               {
-                t: "پرداخت امن",
-                d: "پول شما تا تأیید نهایی در صندوق نگه داشته می‌شود.",
+                t: "هزینه پیش از شروع",
+                d: "پیش از پرداخت، جزئیات و مبلغ فاکتور را بررسی کنید.",
               },
             ].map((x) => (
               <div key={x.t} className="card space-y-2 p-5">
@@ -257,7 +256,8 @@ export default async function ServicePage({
 
       <FinalCta
         title={`${service.name} را آنلاین انجام دهید`}
-        body="همین حالا ثبت‌نام کنید، سفارش را ثبت کنید و کار را با خیال راحت به متخصص بسپارید."
+        body="درخواست را ثبت کنید، فاکتور را پیش از پرداخت بخوانید و مراحل انجام کار را از صفحه سفارش پیگیری کنید."
+        cta={{ href: "/login", label: "ثبت درخواست" }}
       />
     </PublicShell>
   );

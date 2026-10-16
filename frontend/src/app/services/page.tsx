@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   return {
     title: `خدمات اداری آنلاین و نرخنامه | ${site.siteName}`,
-    description: `فهرست خدمات اداری ${site.siteName} با نرخنامه شفاف؛ مالیاتی، خودرو و ثبت شرکت — آنلاین، با پرداخت امن و پیگیری لحظه‌ای.`,
+    description: `خدمات اداری ${site.siteName} را ببینید، قیمت پایه هر خدمت را بررسی کنید و درخواست‌تان را آنلاین ثبت کنید.`,
     alternates: { canonical: "/services" },
     openGraph: {
       title: `خدمات اداری آنلاین | ${site.siteName}`,
@@ -46,32 +46,32 @@ export default async function ServicesPage() {
         <header className="space-y-3">
           <h1 className="text-3xl font-semibold">خدمات و نرخنامه</h1>
           <p className="max-w-2xl text-sm leading-8 text-muted">
-            هر خدمت صفحه و نرخنامه مخصوص خودش را دارد. قیمت‌ها پایه هستند و
-            فاکتور نهایی بر اساس حجم کار صادر می‌شود.
+            قیمت پایه هر خدمت را ببینید. مبلغ نهایی پس از بررسی درخواست، در فاکتور سفارش اعلام می‌شود.
           </p>
         </header>
 
         {services.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted">
-            هنوز خدمتی ثبت نشده است.
+            هنوز خدمتی برای ثبت سفارش آماده نیست.
           </p>
         ) : (
-          <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-2">
             {services.map((s) => (
               <Link
                 key={s.id}
                 href={`/services/${s.slug}`}
-                className="card block p-6 transition-colors hover:border-accent/50"
+                className="marketing-card marketing-card-interactive group block overflow-hidden transition-colors"
               >
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold">
-                    <Icon name="badge" size={20} className="text-accent" />
-                    {s.name}
-                  </h2>
-                  <Icon name="forward" size={18} className="text-muted" />
+                <div className="flex items-center gap-3 border-b border-line bg-panel2/60 px-5 py-4">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Icon name="badge" size={20} /></span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-base font-bold">{s.name}</h2>
+                    <p className="mt-0.5 text-xs text-muted">{s.items.length.toLocaleString("fa-IR")} خدمت</p>
+                  </div>
+                  <Icon name="forward" size={18} className="text-muted transition-transform group-hover:-translate-x-1" />
                 </div>
                 {s.description && (
-                  <p className="mb-4 text-xs leading-7 text-muted">
+                  <p className="px-5 py-4 text-xs leading-7 text-muted">
                     {s.description}
                   </p>
                 )}

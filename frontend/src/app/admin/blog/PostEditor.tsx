@@ -186,7 +186,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
             <input
               aria-label="عنوان"
               className="input"
-              placeholder="مثلا: پرداخت امن در آفاق‌اپ چگونه کار می‌کند؟"
+              placeholder="مثلاً: فاکتور سفارش را چطور بررسی و پرداخت کنم؟"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />

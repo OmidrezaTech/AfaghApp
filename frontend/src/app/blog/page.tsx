@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   return {
     title: `وبلاگ ${site.siteName} | راهنمای خدمات اداری`,
-    description: `مقالات آموزشی درباره خدمات اداری، پرداخت امن، ثبت سفارش و ساخت موسسه در ${site.siteName}.`,
+    description: `راهنمای ثبت سفارش، فاکتور، پیگیری خدمات و کار با ${site.siteName}.`,
     alternates: { canonical: "/blog" },
     openGraph: {
       title: `وبلاگ ${site.siteName}`,
@@ -38,8 +38,7 @@ export default async function BlogListPage() {
             وبلاگ {site.siteName}
           </h1>
           <p className="text-sm leading-8 text-muted">
-            راهنماهای کاربردی درباره انجام خدمات اداری، پرداخت امن، داوری شکایات
-            و کار با پلتفرم.
+            راهنمای ثبت درخواست، بررسی فاکتور، پیگیری سفارش و استفاده از امکانات آفاق‌اپ.
           </p>
         </header>
 

@@ -7,7 +7,7 @@ import FirstRunGate from "@/components/FirstRunGate";
 export const metadata: Metadata = {
   title: "آفاق‌اپ | پلتفرم خدمات اداری",
   description:
-    "اتصال مشتریان به اپراتورهای متخصص خدمات اداری با پرداخت امن و چت مستقیم",
+    "ثبت درخواست خدمات اداری، دریافت فاکتور و پیگیری سفارش در یک پنل کاربری",
   icons: {
     icon: [
       { url: "/afagh-icon-192.png", sizes: "192x192", type: "image/png" },
@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0f1218" },
-    { media: "(prefers-color-scheme: light)", color: "#f7f8fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d121c" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
   ],
   width: "device-width",
   initialScale: 1,

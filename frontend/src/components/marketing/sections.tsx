@@ -20,14 +20,14 @@ export function Hero({
   stats?: React.ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden border-b border-line bg-panel py-14 sm:py-20 lg:py-24">
+    <section className="marketing-hero relative overflow-hidden border-b border-line py-14 sm:py-20 lg:py-24">
       <div className="wrap grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-        <div className="space-y-7 text-right">
-          <span className="badge bg-accent/10 text-accent">{badge}</span>
-          <h1 className="text-3xl font-semibold leading-[1.6] sm:text-4xl lg:text-[2.8rem]">
+        <div className="space-y-6 text-right">
+          <span className="marketing-kicker"><span className="status-dot" />{badge}</span>
+          <h1 className="max-w-2xl text-3xl font-bold leading-[1.55] tracking-tight sm:text-4xl lg:text-[2.8rem]">
             {title}
           </h1>
-          <p className="max-w-xl text-sm leading-8 text-muted sm:text-[15px]">
+          <p className="max-w-xl text-sm leading-8 text-muted sm:text-base">
             {subtitle}
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
@@ -50,7 +50,7 @@ export function Hero({
 function ProductMock() {
   return (
     <div
-      className="overflow-hidden rounded-xl border border-line bg-panel shadow-soft"
+      className="marketing-card overflow-hidden"
       aria-label="نمونه نمای سفارش در آفاق"
     >
       <div className="flex items-center justify-between border-b border-line bg-panel2/40 px-4 py-3">
@@ -96,18 +96,15 @@ function ProductMock() {
               در حال انجام
             </span>
           </div>
-          <div className="flex flex-wrap gap-2 border-b border-line pb-4 text-[10px] text-muted">
-            <span className="flex items-center gap-1">
-              <Icon name="check" size={12} className="text-success" />
-              ثبت درخواست
-            </span>
-            <Icon name="forward" size={11} />
-            <span className="flex items-center gap-1">
-              <Icon name="check" size={12} className="text-success" />
-              پرداخت امن
-            </span>
-            <Icon name="forward" size={11} />
-            <span className="text-accent">انجام خدمت</span>
+          <div className="grid grid-cols-4 gap-1 border-b border-line pb-4 text-center text-[10px] text-muted">
+            {["ثبت درخواست", "دریافت فاکتور", "پرداخت", "انجام کار"].map((step, index) => (
+              <div key={step} className="space-y-1.5">
+                <span className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full ${index < 2 ? "bg-accent/10 text-accent" : "bg-panel2 text-muted"}`}>
+                  {String(index + 1).replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) + 1728))}
+                </span>
+                <span className="block leading-5">{step}</span>
+              </div>
+            ))}
           </div>
           <div className="space-y-4 py-5">
             <p className="text-center text-[10px] text-muted">نمونه گفتگو</p>
@@ -116,17 +113,17 @@ function ProductMock() {
                 <Icon name="user" size={12} />
               </span>
               <div className="max-w-[90%] rounded-lg border border-line bg-bg px-3 py-2 text-xs leading-7">
-                سلام، لطفاً مدارک خودرو را ارسال کنید.
+                سلام، درخواست شما بررسی شد. فاکتور را برایتان فرستادم.
                 <span className="block text-[9px] text-muted">
                   اپراتور آفاق
                 </span>
               </div>
             </div>
             <div className="mr-6 rounded-lg bg-accent/5 px-3 py-2 text-xs leading-7">
-              <span>مدارک ارسال شد. ممنون از شما.</span>
+              <span>ممنون، مبلغ فاکتور را بررسی می‌کنم.</span>
               <div className="mt-2 flex items-center gap-2 rounded-md border border-accent/15 bg-panel p-2">
                 <Icon name="doc" size={16} className="text-accent" />
-                <span className="text-[10px] text-muted">مدارک خودرو.pdf</span>
+                <span className="text-[10px] text-muted">فاکتور سفارش</span>
                 <Icon name="check" size={12} className="mr-auto text-success" />
               </div>
             </div>
@@ -141,8 +138,8 @@ function ProductMock() {
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-line bg-panel2/30 px-4 py-2.5 text-[10px] text-muted">
-        <Icon name="lock" size={12} />
-        مبلغ سفارش تا تأیید شما در صندوق امانی می‌ماند.
+        <Icon name="check" size={12} />
+        وضعیت، پیام‌ها و فاکتور سفارش را یک‌جا پیگیری کنید.
       </div>
     </div>
   );
@@ -165,18 +162,18 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section id={id} className={`py-12 sm:py-16 lg:py-20 ${className}`}>
+    <section id={id} className={`marketing-section py-14 sm:py-16 lg:py-20 ${className}`}>
       <div className="wrap">
-        <header className="max-w-2xl space-y-3">
+        <header className="mx-auto max-w-2xl space-y-3 text-center">
           {eyebrow && (
-            <span className="badge bg-accent/10 text-accent">{eyebrow}</span>
+            <span className="marketing-kicker">{eyebrow}</span>
           )}
-          <h2 className="text-xl font-semibold leading-relaxed sm:text-2xl lg:text-3xl">
+          <h2 className="text-xl font-bold leading-relaxed tracking-tight sm:text-2xl lg:text-3xl">
             {title}
           </h2>
           {lead && <p className="text-[15px] leading-9 text-muted">{lead}</p>}
         </header>
-        <div className="mt-7 sm:mt-9">{children}</div>
+        <div className="mt-8 sm:mt-10">{children}</div>
       </div>
     </section>
   );
@@ -193,8 +190,8 @@ export function FeatureCard({
   body: string;
 }) {
   return (
-    <div className="h-full space-y-3 border-t border-line py-5">
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
+    <div className="marketing-card h-full space-y-3 p-5 sm:p-6">
+      <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent">
         <Icon name={icon} size={20} />
       </span>
       <h3 className="text-[15px] font-bold leading-7">{title}</h3>
@@ -214,18 +211,18 @@ export function HowItWorks({
       {steps.map((s, i) => (
         <li
           key={s.title}
-          className="relative space-y-3 border-t border-line py-5"
+          className="marketing-card relative space-y-4 p-5 sm:p-6"
         >
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-bg">
-              {i + 1}
+            <span className="marketing-step-number">
+              {String(i + 1).padStart(2, "0").replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) + 1728))}
             </span>
             <h3 className="text-[15px] font-bold">{s.title}</h3>
           </div>
           <p className="text-[13px] leading-8 text-muted">{s.body}</p>
           {i < steps.length - 1 && (
-            <span className="absolute -left-2.5 top-1/2 hidden -translate-y-1/2 text-muted lg:block">
-              <Icon name="forward" size={16} />
+            <span className="absolute -left-2.5 top-1/2 hidden -translate-y-1/2 rounded-full border border-line bg-panel p-1.5 text-accent lg:block">
+              <Icon name="forward" size={14} />
             </span>
           )}
         </li>
@@ -237,10 +234,10 @@ export function HowItWorks({
 /** پرسش و پاسخ — هم برای کاربر و هم برای داده ساختاریافته FAQPage */
 export function FaqList({ items }: { items: { q: string; a: string }[] }) {
   return (
-    <div className="reading divide-y divide-line border-y border-line">
+    <div className="reading space-y-3">
       {items.map((f) => (
-        <details key={f.q} className="group">
-          <summary className="flex cursor-pointer items-center justify-between gap-4 p-5 text-[15px] font-bold">
+        <details key={f.q} className="marketing-card group overflow-hidden">
+          <summary className="flex cursor-pointer items-center justify-between gap-4 p-4 text-sm font-bold sm:p-5 sm:text-[15px]">
             {f.q}
             <Icon
               name="down"
@@ -248,7 +245,7 @@ export function FaqList({ items }: { items: { q: string; a: string }[] }) {
               className="shrink-0 text-muted transition-transform group-open:rotate-180"
             />
           </summary>
-          <p className="px-5 pb-5 text-sm leading-8 text-muted">{f.a}</p>
+          <p className="px-4 pb-5 text-sm leading-8 text-muted sm:px-5">{f.a}</p>
         </details>
       ))}
     </div>
@@ -266,26 +263,29 @@ export function FinalCta({
   cta?: { href: string; label: string };
 }) {
   return (
-    <section className="py-12 sm:py-16 lg:py-20">
+    <section className="py-14 sm:py-16 lg:py-20">
       <div className="wrap-narrow">
-        <div className="card flex flex-col items-center gap-5 p-8 text-center sm:p-12 lg:p-16">
-          <Image
-            src="/afagh-logo.png"
-            alt="آفاق‌اپ"
-            width={52}
-            height={52}
-            className="rounded-xl"
-          />
-          <h2 className="text-2xl font-semibold leading-relaxed sm:text-3xl">
-            {title}
-          </h2>
-          <p className="max-w-xl text-[15px] leading-9 text-muted">{body}</p>
-          <Link
-            href={cta.href}
-            className="btn-primary mt-1 !px-7 !py-3 !text-sm"
-          >
-            {cta.label}
-          </Link>
+        <div className="relative overflow-hidden rounded-3xl border border-ink/10 bg-brand px-6 py-10 text-center text-bg shadow-lift sm:px-12 sm:py-14 lg:px-16">
+          <span aria-hidden="true" className="pointer-events-none absolute -left-16 -top-20 h-60 w-60 rounded-full bg-accent/25 blur-3xl" />
+          <div className="relative flex flex-col items-center gap-5">
+            <Image
+              src="/afagh-logo.png"
+              alt="آفاق‌اپ"
+              width={52}
+              height={52}
+              className="rounded-xl"
+            />
+            <h2 className="text-2xl font-bold leading-relaxed sm:text-3xl">
+              {title}
+            </h2>
+            <p className="max-w-xl text-[15px] leading-9 text-bg/75">{body}</p>
+            <Link
+              href={cta.href}
+              className="btn-accent mt-1 !px-7 !py-3 !text-sm"
+            >
+              {cta.label}
+            </Link>
+          </div>
         </div>
       </div>
     </section>

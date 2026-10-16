@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PublicShell from "@/components/PublicShell";
 import Icon from "@/components/Icon";
-import { getServices, getSite, getStats } from "@/lib/publicApi";
+import { getServices, getSite } from "@/lib/publicApi";
 import { money } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   return {
-    title: `تعرفه‌ها و مدل پرداخت | ${site.siteName}`,
-    description: `نرخنامه شفاف خدمات ${site.siteName}؛ پرداخت به ازای هر خدمت، بدون اشتراک و بدون هزینه ثبت‌نام.`,
+    title: `قیمت خدمات | ${site.siteName}`,
+    description: `قیمت پایه خدمات ${site.siteName} را ببینید. مبلغ نهایی در فاکتور هر سفارش، پیش از شروع کار اعلام می‌شود.`,
     alternates: { canonical: "/services/price" },
     openGraph: {
-      title: `تعرفه‌ها | ${site.siteName}`,
+      title: `قیمت خدمات | ${site.siteName}`,
       type: "website",
       locale: "fa_IR",
     },
@@ -24,31 +24,30 @@ export async function generateMetadata(): Promise<Metadata> {
 const MODELS = [
   {
     t: "ثبت‌نام رایگان",
-    d: "ساخت حساب و ثبت سفارش هیچ هزینه‌ای ندارد. فقط وقتی خدمت انجام شد پرداخت می‌کنید.",
+    d: "ساخت حساب و فرستادن درخواست هزینه‌ای ندارد. هزینه هر سفارش در فاکتور آن اعلام می‌شود.",
     icon: "check",
   },
   {
-    t: "پرداخت به ازای هر خدمت",
-    d: "برای هر سفارش جداگانه فاکتور صادر می‌شود؛ مبلغ فاکتور بر اساس حجم کار تعیین می‌شود.",
+    t: "فاکتور برای هر سفارش",
+    d: "اپراتور درخواست را بررسی می‌کند و پیش از شروع کار، فاکتور همان سفارش را می‌فرستد.",
     icon: "card",
   },
   {
     t: "بدون اشتراک",
-    d: "ماهانه پولی نمی‌دهید و قراردادی نمی‌بندید؛ فقط هر سفارشی که می‌خواهید ثبت می‌کنید.",
+    d: "برای استفاده از خدمات، اشتراک ماهانه لازم نیست؛ هزینه را بر اساس فاکتور هر سفارش می‌پردازید.",
     icon: "x",
   },
   {
-    t: "پرداخت امن",
-    d: "پول شما در صندوق اختصاصی نگه داشته می‌شود و فقط پس از تأیید نهایی به اپراتور می‌رسد.",
-    icon: "lock",
+    t: "پیش از پرداخت بررسی کنید",
+    d: "شرح خدمت، مبلغ و روش پرداخت را در فاکتور بخوانید و بعد پرداخت را انجام دهید.",
+    icon: "check",
   },
 ];
 
 export default async function PricePage() {
-  const [services, site, stats] = await Promise.all([
+  const [services, site] = await Promise.all([
     getServices(),
     getSite(),
-    getStats(),
   ]);
   const allItems = services.flatMap((s) => s.items);
   const min = allItems.length ? Math.min(...allItems.map((i) => i.price)) : 0;
@@ -56,20 +55,21 @@ export default async function PricePage() {
 
   return (
     <PublicShell>
-      <div className="space-y-10">
-        <header className="space-y-3">
-          <h1 className="text-3xl font-semibold">تعرفه‌ها و مدل پرداخت</h1>
-          <p className="max-w-2xl text-sm leading-8 text-muted">
-            مخفی نمی‌کنیم: هزینه‌ها از ابتدا مشخص است. ثبت‌نام رایگان است و
-            پرداخت فقط بعد از انجام خدمت انجام می‌شود.
+      <div className="space-y-12 sm:space-y-16">
+        <header className="marketing-hero -mx-5 -mt-8 space-y-4 border-b border-line px-5 py-12 text-center sm:-mx-8 sm:-mt-12 sm:px-8 sm:py-16">
+          <span className="marketing-kicker">قیمت‌گذاری روشن</span>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">قیمت خدمات را پیش از ثبت سفارش ببینید</h1>
+          <p className="mx-auto max-w-2xl text-sm leading-8 text-muted sm:text-base">
+            این‌ها قیمت‌های پایه‌اند. اگر جزئیات سفارش روی هزینه اثر بگذارد، اپراتور مبلغ نهایی را در فاکتور اعلام می‌کند.
           </p>
+          <p className="text-xs text-muted">بدون اشتراک ماهانه · فاکتور پیش از شروع کار</p>
         </header>
 
         {/* مدل قیمت‌گذاری */}
-        <section className="grid gap-4 sm:grid-cols-2">
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {MODELS.map((m) => (
-            <div key={m.t} className="card space-y-2.5 p-5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-accent/10 text-accent">
+            <div key={m.t} className="marketing-card space-y-3 p-5">
+              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent">
                 <Icon name={m.icon} size={18} />
               </span>
               <h2 className="text-sm font-bold">{m.t}</h2>
@@ -80,114 +80,48 @@ export default async function PricePage() {
 
         {/* بازه قیمت */}
         {allItems.length > 0 && (
-          <section className="card space-y-2 p-6">
-            <h2 className="text-lg font-semibold">بازه قیمت خدمات</h2>
-            <p className="text-sm text-muted">
-              از <b className="text-ink">{money(min)}</b> تا{" "}
-              <b className="text-ink">{money(max)}</b> برای{" "}
-              <b className="text-ink">
-                {allItems.length.toLocaleString("fa-IR")}
-              </b>{" "}
-              خدمت در{" "}
-              <b className="text-ink">
-                {services.length.toLocaleString("fa-IR")}
-              </b>{" "}
-              دسته.
-            </p>
-            <p className="text-[11px] text-muted">
-              این مبالغ پایه هستند و مبلغ نهایی بر اساس جزئیات کار در فاکتور
-              رسمی سفارش اعلام می‌شود.
-            </p>
+          <section className="marketing-card flex flex-wrap items-center justify-between gap-4 p-5 sm:p-7">
+            <div>
+              <h2 className="text-lg font-bold">بازه قیمت پایه</h2>
+              <p className="mt-1 text-sm text-muted">برای {allItems.length.toLocaleString("fa-IR")} خدمت در {services.length.toLocaleString("fa-IR")} دسته</p>
+            </div>
+            <p className="text-xl font-bold text-accent sm:text-2xl">{money(min)} <span className="px-1 text-sm text-muted">تا</span> {money(max)}</p>
           </section>
         )}
 
         {/* نرخنامه کامل */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-semibold">نرخنامه کامل</h2>
-          {services.map((s) => (
-            <div key={s.id} className="card space-y-3 p-5">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold">{s.name}</h3>
-                <Link
-                  href={`/services/${s.slug}`}
-                  className="text-xs text-accent hover:underline"
-                >
-                  جزئیات
-                </Link>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="data-table min-w-[420px]">
-                  <thead className="text-xs text-muted">
-                    <tr className="border-b border-line">
-                      <th className="p-2 text-right font-medium">خدمت</th>
-                      <th className="p-2 text-left font-medium">قیمت پایه</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {s.items.map((i) => (
-                      <tr
-                        key={i.id}
-                        className="border-b border-line/50 last:border-0"
-                      >
-                        <td className="p-2">{i.name}</td>
-                        <td className="whitespace-nowrap p-2 text-left font-semibold">
-                          {money(i.price)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
+        <section className="space-y-6">
+          <header className="space-y-2 text-center">
+            <span className="marketing-kicker">نرخنامه</span>
+            <h2 className="text-2xl font-bold">قیمت پایه هر خدمت</h2>
+            <p className="text-sm leading-7 text-muted">برای دیدن توضیحات هر خدمت، عنوان دسته را باز کنید.</p>
+          </header>
+          <div className="grid gap-5 lg:grid-cols-2">
+            {services.map((s) => (
+              <section key={s.id} className="marketing-card overflow-hidden">
+                <div className="flex items-center justify-between gap-3 border-b border-line bg-panel2/60 px-5 py-4">
+                  <div>
+                    <h3 className="text-base font-bold">{s.name}</h3>
+                    <p className="mt-1 text-xs text-muted">{s.items.length.toLocaleString("fa-IR")} خدمت</p>
+                  </div>
+                  <Link href={`/services/${s.slug}`} className="btn-ghost btn-sm">جزئیات دسته</Link>
+                </div>
+                {s.items.length ? <ul className="divide-y divide-line px-5">
+                  {s.items.map((i) => (
+                    <li key={i.id} className="flex items-center justify-between gap-4 py-3.5 text-sm">
+                      <span className="min-w-0">{i.name}</span>
+                      <span className="shrink-0 font-bold text-accent">{money(i.price)}</span>
+                    </li>
+                  ))}
+                </ul> : <p className="p-5 text-sm text-muted">هنوز خدمتی در این دسته ثبت نشده است.</p>}
+              </section>
+            ))}
+          </div>
         </section>
 
-        {/* چرا پول شما امن است */}
-        <section className="card space-y-3 p-6">
-          <h2 className="text-lg font-semibold">پول شما کجاست؟</h2>
-          <ol className="space-y-2.5 text-sm leading-7 text-muted">
-            <li>
-              ۱. پس از پرداخت، مبلغ در صندوق اختصاصی همان سفارش نگه داشته می‌شود
-              — نه حساب شما، نه حساب اپراتور.
-            </li>
-            <li>
-              ۲. اپراتور کار را انجام می‌دهد و خروجی را در گفتگوی سفارش تحویل
-              می‌دهد.
-            </li>
-            <li>
-              ۳. فقط پس از اینکه شما خروجی را تأیید کردید، مبلغ به کیف پول
-              اپراتور منتقل می‌شود.
-            </li>
-            <li>
-              ۴. اگر راضی نبودید، پرونده شکایت به پشتیبانی می‌رود و رأی منصفانه
-              صادر می‌شود.
-            </li>
-          </ol>
-        </section>
-
-        {/* آمار واقعی */}
-        {stats.orders > 0 && (
-          <section className="card space-y-2 p-6">
-            <h2 className="text-lg font-semibold">فعالیت واقعی پلتفرم</h2>
-            <p className="text-sm text-muted">
-              تا امروز{" "}
-              <b className="text-ink">{stats.orders.toLocaleString("fa-IR")}</b>{" "}
-              سفارش ثبت شده و{" "}
-              <b className="text-ink">
-                {stats.ordersDone.toLocaleString("fa-IR")}
-              </b>{" "}
-              سفارش تحویل داده شده است.
-            </p>
-          </section>
-        )}
-
-        <div className="flex flex-wrap gap-3">
-          <Link href="/login" className="btn-primary !px-5 !py-2.5">
-            ثبت‌نام رایگان
-          </Link>
-          <Link href="/contact" className="btn-ghost !px-5 !py-2.5">
-            سؤالی دارم
-          </Link>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link href="/login" className="btn-primary btn-lg">ثبت درخواست</Link>
+          <Link href="/contact" className="btn-ghost btn-lg">پرسشی دارید؟</Link>
         </div>
 
         <p className="text-[11px] text-muted">

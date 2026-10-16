@@ -45,8 +45,8 @@ export interface BlogPost {
 export const getSite = () =>
   get<SiteContent>("/api/content/site", {
     siteName: "آفاق‌اپ",
-    tagline: "انجام خدمات اداری، آنلاین و مطمئن",
-    description: "آفاق‌اپ بستر انجام آنلاین خدمات اداری با پرداخت امن و پیگیری لحظه‌ای است.",
+    tagline: "خدمات اداری، مرحله‌به‌مرحله",
+    description: "درخواست خدمات اداری را آنلاین ثبت کنید، فاکتور را پیش از شروع ببینید و مراحل انجام سفارش را در پنل پیگیری کنید.",
     phone: "",
     email: "",
     address: "",

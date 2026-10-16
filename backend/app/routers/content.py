@@ -51,7 +51,7 @@ def category_slug(name: str) -> str:
 # توضیح پیش‌فرض هر دسته برای متن صفحه دسته‌بندی (سئو) — فقط به‌عنوان fallback
 CATEGORY_DESC: dict[str, str] = {
     "معرفی": "آشنایی با آفاق‌اپ، خدمات قابل انجام و نحوه کار پلتفرم.",
-    "پرداخت": "راهنمای پرداخت امن، صندوق اختصاصی و آزادسازی وجه پس از تأیید کار.",
+    "پرداخت": "راهنمای بررسی و پرداخت فاکتور سفارش و پیگیری تراکنش‌ها.",
     "راهنما": "آموزش مرحله‌به‌مرحله ثبت سفارش و پیگیری کار در پنل کاربری.",
     "پشتیبانی": "شکایت، داوری و نکات مهم درباره رسیدگی به اختلاف طرفین.",
     "موسسه": "مدیریت موسسه، اعضا، تقویم حضور و تسویه درآمد اعضا.",
@@ -298,11 +298,11 @@ async def site_content(db: AsyncSession = Depends(get_db)):
     cats = (await db.execute(select(ServiceType).where(ServiceType.is_active.is_(True)).order_by(ServiceType.sort_order))).scalars().all()
     return {
         "siteName": settings.get("site_name", "آفاق‌اپ"),
-        "tagline": settings.get("site_tagline", "انجام خدمات اداری، آنلاین و مطمئن"),
+        "tagline": settings.get("site_tagline", "خدمات اداری، مرحله‌به‌مرحله"),
         "description": settings.get(
             "site_description",
-            "آفاق‌اپ بستر ارتباط مشتری با اپراتورهای متخصص خدمات اداری است؛ "
-            "با پرداخت امن در صندوق اختصاصی، پیگیری لحظه‌ای کار و داوری منصفانه شکایات.",
+            "درخواست خدمات اداری را آنلاین ثبت کنید، فاکتور را پیش از شروع ببینید "
+            "و مراحل انجام سفارش را در پنل پیگیری کنید.",
         ),
         "phone": settings.get("support_phone", ""),
         "email": settings.get("support_email", ""),

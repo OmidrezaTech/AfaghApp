@@ -37,7 +37,9 @@ function buildMenu(services: NavCat[], blogs: NavCat[]): Menu[] {
         count: s.count,
       })),
     },
-    { key: "price", label: "تعرفه‌ها", href: "/services/price" },
+    { key: "workflow", label: "نحوه کار", href: "/#workflow" },
+    { key: "price", label: "قیمت خدمات", href: "/services/price" },
+    { key: "faq", label: "پرسش‌ها", href: "/#faq" },
     {
       key: "blog",
       label: "وبلاگ",
@@ -113,14 +115,14 @@ export function SiteNav({
         className="sticky top-0 z-40 border-b border-line"
       >
         <div className="sticky-veil">
-          <div className="wrap flex h-16 items-center gap-2 sm:gap-3">
+          <div className="wrap flex h-[72px] items-center gap-2 sm:gap-3">
             <Link href="/" className="flex shrink-0 items-center gap-2.5">
               <Image
                 src="/afagh-logo.png"
                 alt={siteName}
-                width={34}
-                height={34}
-                className="rounded-xl"
+                width={38}
+                height={38}
+                className="rounded-2xl"
               />
               <span className="text-[17px] font-semibold tracking-tight">
                 {siteName}
@@ -129,7 +131,7 @@ export function SiteNav({
 
             {/* ناوبری دسکتاپ */}
             <nav
-              className="mr-4 hidden items-center gap-1 lg:flex"
+                className="mr-5 hidden items-center gap-1.5 lg:flex"
               aria-label="منوی سایت"
             >
               {menu.map((m) =>
@@ -145,7 +147,7 @@ export function SiteNav({
                     <div className="flex items-center">
                       <Link
                         href={m.href}
-                        className={`rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
+                        className={`rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${
                           isActive(m.href)
                             ? "bg-ink/[0.06] text-ink"
                             : "text-muted hover:bg-ink/[0.04] hover:text-ink"
@@ -208,7 +210,7 @@ export function SiteNav({
                   <Link
                     key={m.key}
                     href={m.href}
-                    className={`rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
+                    className={`rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${
                       isActive(m.href)
                         ? "bg-ink/[0.06] text-ink"
                         : "text-muted hover:bg-ink/[0.04] hover:text-ink"
@@ -225,11 +227,11 @@ export function SiteNav({
                 href="/login"
                 className="btn-ghost btn-sm hidden sm:inline-flex"
               >
-                ورود
+                ورود به حساب
               </Link>
               <Link href="/login" className="btn-primary btn-sm">
                 <Icon name="bolt" size={14} />
-                ثبت سفارش
+                شروع سفارش
               </Link>
               <div className="hidden sm:block">
                 <ThemeToggle compact />
@@ -344,7 +346,7 @@ export function SiteNav({
               ثبت سفارش / ورود
             </Link>
             <Link href="/services/price" className="btn-ghost w-full !py-3">
-              مشاهده تعرفه‌ها
+              قیمت خدمات
             </Link>
           </div>
         </Dialog>
@@ -439,18 +441,20 @@ export function SiteFooter({
   ];
 
   return (
-    <footer className="mt-auto border-t border-line">
-      <div className="wrap grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
+    <footer className="mt-auto border-t border-line bg-brand text-bg">
+      <div className="wrap grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)] lg:py-16">
         <div className="space-y-3">
-          <span className="text-base font-semibold">{site.siteName}</span>
-          <p className="max-w-xs text-xs leading-7 text-muted">
-            انجام خدمات اداری آنلاین و مطمئن با پرداخت امن، گفتگوی اختصاصی و
-            داوری شفاف.
+          <div className="flex items-center gap-2.5">
+            <Image src="/afagh-logo.png" alt="" width={34} height={34} className="rounded-xl" />
+            <span className="text-base font-bold">{site.siteName}</span>
+          </div>
+          <p className="max-w-xs text-xs leading-7 text-bg/70">
+            درخواست خدمات اداری را آنلاین ثبت کنید، فاکتور را ببینید و مراحل انجام کار را از پنل خودتان پیگیری کنید.
           </p>
           {site.phone && (
             <a
               href={`tel:${site.phone}`}
-              className="block text-xs font-bold text-accent"
+              className="block text-xs font-bold text-bg"
               dir="ltr"
             >
               {site.phone}
@@ -459,13 +463,13 @@ export function SiteFooter({
         </div>
         {cols.map((c) => (
           <nav key={c.title} className="space-y-2.5">
-            <span className="text-xs font-semibold">{c.title}</span>
+            <span className="text-xs font-bold">{c.title}</span>
             <ul className="space-y-2">
               {c.links.map((l) => (
                 <li key={l.href}>
                   <Link
                     href={l.href}
-                    className="text-xs text-muted transition-colors hover:text-ink"
+                    className="text-xs text-bg/70 transition-colors hover:text-bg"
                   >
                     {l.label}
                   </Link>
@@ -475,11 +479,10 @@ export function SiteFooter({
           </nav>
         ))}
       </div>
-      <div className="border-t border-line">
-        <div className="wrap flex flex-wrap items-center justify-between gap-2 py-5 text-[11px] text-muted">
+      <div className="border-t border-ink/10">
+        <div className="wrap flex flex-wrap items-center justify-between gap-2 py-5 text-[11px] text-bg/60">
           <p>
-            © {new Date().getFullYear()} {site.siteName} — انجام خدمات اداری
-            آنلاین و مطمئن
+            © {new Date().getFullYear()} {site.siteName} — ثبت و پیگیری آنلاین خدمات اداری
           </p>
           {site.address && <p>{site.address}</p>}
         </div>
