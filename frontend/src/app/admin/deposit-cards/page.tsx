@@ -27,6 +27,7 @@ type FormState = typeof EMPTY_FORM;
 export default function AdminDepositCards() {
   const [cards, setCards] = useState<DepositCard[] | null>(null);
   const [error, setError] = useState("");
+  const [dialogError, setDialogError] = useState("");
   const [ok, setOk] = useState("");
   const [editing, setEditing] = useState<DepositCard | "new" | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -51,10 +52,12 @@ export default function AdminDepositCards() {
 
   const openNew = () => {
     setForm(EMPTY_FORM);
+    setDialogError("");
     setEditing("new");
   };
 
   const openEdit = (c: DepositCard) => {
+    setDialogError("");
     setForm({
       title: c.title,
       cardNumber: c.cardNumber,
@@ -69,8 +72,24 @@ export default function AdminDepositCards() {
   };
 
   const save = async () => {
+    if (!form.title.trim()) {
+      setDialogError("عنوان کارت را وارد کنید");
+      return;
+    }
+    if (!/^\d{16}$/.test(form.cardNumber)) {
+      setDialogError("شماره کارت باید دقیقاً ۱۶ رقم باشد");
+      return;
+    }
+    if (!form.holder.trim()) {
+      setDialogError("نام صاحب کارت را وارد کنید");
+      return;
+    }
+    if (form.sheba && !/^IR\d{24}$/.test(form.sheba)) {
+      setDialogError("شماره شبا باید با IR و ۲۴ رقم وارد شود");
+      return;
+    }
     setSaving(true);
-    setError("");
+    setDialogError("");
     try {
       if (editing === "new") {
         await api.post("/api/deposit-cards/admin", form);
@@ -82,7 +101,7 @@ export default function AdminDepositCards() {
       setEditing(null);
       load();
     } catch (e: any) {
-      setError(e.message);
+      setDialogError(e.message);
     } finally {
       setSaving(false);
     }
@@ -263,10 +282,14 @@ export default function AdminDepositCards() {
       {/* فرم افزودن/ویرایش */}
       <Dialog
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          setDialogError("");
+        }}
         title={editing === "new" ? "افزودن کارت واریز" : "ویرایش کارت واریز"}
       >
         <div className="dialog-body space-y-3">
+          {dialogError && <Alert>{dialogError}</Alert>}
           <Field
             label="عنوان کارت"
             hint="مثلاً «کارت اصلی» یا «کارت پشتیبان»"

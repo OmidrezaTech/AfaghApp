@@ -85,6 +85,7 @@ export default function AdminStaff() {
     role: "support",
     status: "active",
   });
+  const [editError, setEditError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<StaffRow | null>(null);
 
   const lockedForNew = useLockedKeys(catalog, form.role);
@@ -136,15 +137,14 @@ export default function AdminStaff() {
 
   // ---------- ذخیره دسترسی‌ها ----------
   const savePerms = async (id: number, perms: Record<string, boolean>) => {
-    setError("");
+    setEditError("");
     setBusy(true);
     try {
       await api.post(`/api/admin/staff/${id}/permissions`, { permissions: perms });
-      flash("دسترسی‌ها ذخیره شد");
-      setEditId(null);
-      load();
+      return true;
     } catch (e: any) {
-      setError(e.message);
+      setEditError(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -165,6 +165,7 @@ export default function AdminStaff() {
   // ---------- ویرایش ----------
   const openEdit = (s: StaffRow) => {
     setError("");
+    setEditError("");
     setPermDraft({ ...(s.permissions ?? {}) });
     setEditDraft({
       fullName: s.fullName,
@@ -175,9 +176,22 @@ export default function AdminStaff() {
     setEditId(s.id);
   };
 
+  const validateEdit = () => {
+    if (!editDraft.fullName.trim()) {
+      setEditError("نام و نام خانوادگی را وارد کنید");
+      return false;
+    }
+    if (!/^09\d{9}$/.test(editDraft.phone.trim())) {
+      setEditError("شماره موبایل را به‌صورت ۱۱ رقمی مثل 09121234567 وارد کنید");
+      return false;
+    }
+    setEditError("");
+    return true;
+  };
+
   const saveEdit = async () => {
     if (!editId) return;
-    setError("");
+    if (!validateEdit()) return;
     setBusy(true);
     try {
       const body: Record<string, unknown> = {
@@ -194,7 +208,7 @@ export default function AdminStaff() {
       setEditId(null);
       load();
     } catch (e: any) {
-      setError(e.message);
+      setEditError(e.message);
     } finally {
       setBusy(false);
     }
@@ -510,10 +524,14 @@ export default function AdminStaff() {
       {editing && (
         <Dialog
           open={!!editId}
-          onClose={() => setEditId(null)}
+          onClose={() => {
+            setEditId(null);
+            setEditError("");
+          }}
           title={`ویرایش ${editing.fullName}`}
         >
           <div className="space-y-3">
+            {editError && <Alert>{editError}</Alert>}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">
                 <span className="label">نام و نام خانوادگی</span>
@@ -605,15 +623,23 @@ export default function AdminStaff() {
                 className="btn-primary flex-1"
                 disabled={busy}
                 onClick={async () => {
+                  if (!validateEdit()) return;
                   if (editing.role === "support" && editing.id !== user?.id) {
-                    await savePerms(editing.id, permDraft);
+                    const saved = await savePerms(editing.id, permDraft);
+                    if (!saved) return;
                   }
                   await saveEdit();
                 }}
               >
                 ذخیره تغییرات
               </button>
-              <button className="btn-ghost" onClick={() => setEditId(null)}>
+              <button
+                className="btn-ghost"
+                onClick={() => {
+                  setEditId(null);
+                  setEditError("");
+                }}
+              >
                 انصراف
               </button>
             </div>
