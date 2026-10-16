@@ -1,10 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import Shell from "@/components/Shell";
+import BrowserAppControls from "@/components/BrowserAppControls";
+import ThemeToggle from "@/components/ThemeToggle";
 import OperatorStats from "@/components/OperatorStats";
 import { Alert, Spinner, Stars } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -38,7 +42,8 @@ interface PendingInvite {
 }
 
 export default function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, logout } = useAuth();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -227,6 +232,25 @@ export default function ProfilePage() {
     }
   };
 
+  const signOut = async () => {
+    try {
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+          await api.del("/api/notifications/push-subscriptions", {
+            endpoint: subscription.endpoint,
+          });
+          await subscription.unsubscribe();
+        }
+      }
+    } catch {
+      // خروج حتی در صورت خطای پاک‌کردن اعلان هم انجام شود.
+    }
+    logout();
+    router.replace("/login");
+  };
+
   if (!user) return <Spinner />;
 
   const isOperator =
@@ -290,8 +314,57 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        {/* میان‌برهای موبایل؛ مسیرهای اصلی در پایین صفحه در دسترس می‌مانند */}
+        <section className="mobile-profile-tools space-y-3 lg:hidden">
+          <div className="grid grid-cols-2 gap-3">
+            {isOperator && (
+              <Link href="/app/vault" className="card flex items-center gap-3 p-4 transition-colors hover:border-accent/40">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon name="archive" size={19} /></span>
+                <span className="text-sm font-semibold">بانک مدارک</span>
+              </Link>
+            )}
+            <Link href="/support-center" className="card flex items-center gap-3 p-4 transition-colors hover:border-accent/40">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon name="headset" size={19} /></span>
+              <span className="text-sm font-semibold">پشتیبانی</span>
+            </Link>
+            <a href="#profile-settings" className="card flex items-center gap-3 p-4 transition-colors hover:border-accent/40">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel2 text-muted"><Icon name="gear" size={19} /></span>
+              <span className="text-sm font-semibold">تنظیمات</span>
+            </a>
+          </div>
+          <button
+            type="button"
+            className="btn-primary w-full lg:hidden"
+            onClick={() => {
+              setEditing(true);
+              document.getElementById("profile-info")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            <Icon name="pencil" size={16} />
+            ویرایش پروفایل
+          </button>
+        </section>
+
+        <section id="profile-settings" className="mobile-profile-tools card scroll-mt-24 space-y-4 p-5 lg:hidden">
+          <div>
+            <h2 className="text-sm font-bold">تنظیمات و دسترسی‌ها</h2>
+            <p className="mt-1 text-xs leading-6 text-muted">ظاهر برنامه و اعلان‌های این مرورگر را مدیریت کنید.</p>
+          </div>
+          <div className="rounded-xl border border-line px-3 py-2">
+            <ThemeToggle />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
+            <span className="text-sm font-medium">نصب و اعلان‌های برنامه</span>
+            <BrowserAppControls showLabels />
+          </div>
+          <button type="button" onClick={() => void signOut()} className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-danger/20 bg-danger/5 px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/10">
+            <Icon name="logout" size={18} />
+            خروج از حساب کاربری
+          </button>
+        </section>
+
         {/* اطلاعات جزئی */}
-        <div className="card p-5">
+        <div id="profile-info" className="card scroll-mt-24 p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold">مشخصات شخصی</h2>
             <button
@@ -801,6 +874,7 @@ export default function ProfilePage() {
             <OperatorStats endpoint="/api/users/me/stats" />
           </div>
         )}
+
       </div>
     </Shell>
   );

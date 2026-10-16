@@ -8,7 +8,7 @@ mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 if [[ ! -f "$secret_file" ]]; then
   umask 077
-  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3000\n' \
+  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3100\n' \
     "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" > "$secret_file"
 fi
 chmod 600 "$secret_file"
@@ -16,7 +16,7 @@ set -a
 # Values are generated as hex and are safe to source.
 source "$secret_file"
 set +a
-export FRONTEND_PORT=3000
+export FRONTEND_PORT=3100
 mkdir -p logs/backend
 chmod 700 logs logs/backend
 # Start the existing database volume, then rotate its local account password.
@@ -34,7 +34,7 @@ fi
 docker compose exec -T postgres psql -U afaq -d afaq_db -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE afaq WITH PASSWORD '$POSTGRES_PASSWORD';" >/dev/null
 if ! docker compose up -d --build; then
-  echo "اگر پورت 3000 اشغال است، docker ps --filter publish=3000 را برای پیدا کردن سرویس اشغال‌کننده اجرا کنید." >&2
+  echo "اگر پورت 3100 اشغال است، docker ps --filter publish=3100 را برای پیدا کردن سرویس اشغال‌کننده اجرا کنید." >&2
   exit 1
 fi
 printf '\nآفاق‌اپ: http://localhost:%s\nلاگ بک‌اند: logs/backend/backend.log\n' "$FRONTEND_PORT"

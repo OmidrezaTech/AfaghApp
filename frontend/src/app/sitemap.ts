@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getCategories, getPosts, getServices } from "@/lib/publicApi";
 
-const BASE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const BASE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3100";
 
 // sitemap باید همیشه تازه باشد؛ در زمان build سرویس‌ها بالا نیستند
 // و prerender باعث می‌شود لیست خالی ایندکس شود.

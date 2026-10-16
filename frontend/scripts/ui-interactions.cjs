@@ -88,7 +88,7 @@ async function main() {
     page.setDefaultTimeout(10000);
     page.on("pageerror", (e) => errors.push(e.message));
     try {
-      await page.goto("http://127.0.0.1:3000" + url, {
+      await page.goto("http://127.0.0.1:3100" + url, {
         waitUntil: "domcontentloaded",
       });
       if (role) await page.locator("#main-content").waitFor({ timeout: 30000 });

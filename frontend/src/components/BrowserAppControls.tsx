@@ -13,7 +13,7 @@ function decodeVapidKey(value: string) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
-export default function BrowserAppControls() {
+export default function BrowserAppControls({ showLabels = false }: { showLabels?: boolean }) {
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
@@ -158,7 +158,7 @@ export default function BrowserAppControls() {
         title="نصب آفاق‌اپ"
       >
         <Icon name="download" size={14} />
-        <span className="hidden md:inline">نصب برنامه</span>
+        <span className={showLabels ? "" : "hidden md:inline"}>نصب برنامه</span>
       </button>}
       {permission !== "unsupported" && (
         <button
@@ -170,7 +170,7 @@ export default function BrowserAppControls() {
           title={enabled ? "اعلان‌ها فعال‌اند" : "فعال‌سازی اعلان‌های مرورگر"}
         >
           <Icon name={enabled ? "bell" : "bell-off"} size={14} />
-          <span className="hidden md:inline">
+          <span className={showLabels ? "" : "hidden md:inline"}>
             {busy ? "در حال انجام..." : enabled ? "اعلان‌ها فعال" : "فعال‌سازی اعلان"}
           </span>
         </button>

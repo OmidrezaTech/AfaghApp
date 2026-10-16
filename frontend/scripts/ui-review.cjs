@@ -689,7 +689,7 @@ async function main() {
         const page = await ctx.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        await page.goto(`http://127.0.0.1:3000${url}`, {
+        await page.goto(`http://127.0.0.1:3100${url}`, {
           waitUntil: "domcontentloaded",
           timeout: 60000,
         });

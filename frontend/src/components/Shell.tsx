@@ -387,6 +387,32 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname,
   );
   const activeHref = activeItem?.href;
+  const mobileQuickNav: Item[] | null =
+    user.role === "customer"
+      ? [
+          { href: "/app", label: "کارهای من", icon: "chat" },
+          { href: "/app/vault", label: "بانک مدارک", icon: "archive" },
+          { href: "/app/complaints", label: "شکایات من", icon: "gavel" },
+          { href: "/app/wallet", label: "کیف پول", icon: "wallet" },
+          { href: "/profile", label: "پروفایل", icon: "user" },
+        ]
+      : user.role === "operator"
+        ? user.status === "pending"
+          ? [
+              { href: "/operator", label: "داشبورد", icon: "dashboard" },
+              { href: "/profile", label: "پروفایل", icon: "user" },
+            ]
+          : [
+              { href: "/operator", label: "داشبورد", icon: "dashboard" },
+              { href: "/operator/jobs", label: "کارهای من", icon: "box" },
+              { href: "/operator/wallet", label: "کیف پول", icon: "wallet" },
+              { href: "/operator/complaints", label: "شکایت", icon: "gavel" },
+              { href: "/profile", label: "پروفایل", icon: "user" },
+            ]
+        : null;
+  const quickNavItems =
+    mobileQuickNav ??
+    nav.slice(0, 3).map((entry) => (isGroup(entry) ? entry.children[0] : entry));
   const renderNav = (surface: string) => (
     <nav aria-label="منوی اصلی" className="space-y-0.5">
       {nav.map((entry, index) => {
@@ -560,15 +586,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="appbar sm:px-6 lg:px-8">
-          <button
-            type="button"
-            className="btn-quiet btn-icon lg:hidden"
-            aria-label="باز کردن منو"
-            aria-expanded={drawer}
-            onClick={() => setDrawer(true)}
-          >
-            <Icon name="menu" size={20} />
-          </button>
+          {!mobileQuickNav && (
+            <button
+              type="button"
+              className="btn-quiet btn-icon lg:hidden"
+              aria-label="باز کردن منو"
+              aria-expanded={drawer}
+              onClick={() => setDrawer(true)}
+            >
+              <Icon name="menu" size={20} />
+            </button>
+          )}
           <nav className="breadcrumb" aria-label="مسیر صفحه">
             <Link href={home} className="hidden hover:text-ink sm:block">
               {ROLE_FA[user.role]}
@@ -638,42 +666,48 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
-      <Dialog
-        open={drawer}
-        onClose={() => setDrawer(false)}
-        drawer
-        title="آفاق‌اپ · فضای کار"
-      >
-        <div className="app-sidebar nav-scroll min-h-0 flex-1 px-3 py-4">
-          {renderNav("mobile")}
-        </div>
-        <div className="border-t border-line p-4">{userCard}</div>
-      </Dialog>
+      {!mobileQuickNav && (
+        <Dialog
+          open={drawer}
+          onClose={() => setDrawer(false)}
+          drawer
+          title="آفاق‌اپ · فضای کار"
+        >
+          <div className="app-sidebar nav-scroll min-h-0 flex-1 px-3 py-4">
+            {renderNav("mobile")}
+          </div>
+          <div className="border-t border-line p-4">{userCard}</div>
+        </Dialog>
+      )}
       <nav className="tabbar lg:hidden" aria-label="دسترسی سریع">
-        {nav.slice(0, 3).map((entry) => {
-          const item = isGroup(entry) ? entry.children[0] : entry;
+        {quickNavItems.map((item) => {
+          const isCurrent =
+            activeHref === item.href ||
+            (item.href === "/profile" && pathname === "/profile");
           return (
             <Link
               key={item.href}
               href={item.href}
-              aria-current={activeHref === item.href ? "page" : undefined}
-              className={`tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium ${activeHref === item.href ? "text-accent" : "text-muted"}`}
+              aria-current={isCurrent ? "page" : undefined}
+              className={`tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium ${isCurrent ? "text-accent" : "text-muted"}`}
             >
               <Icon name={item.icon} size={19} />
               <span className="max-w-full truncate px-1">{item.label}</span>
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setDrawer(true)}
-          className="tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium text-muted"
-          aria-label="باز کردن همه بخش‌ها"
-          aria-expanded={drawer}
-        >
-          <Icon name="menu" size={19} />
-          <span>بیشتر</span>
-        </button>
+        {!mobileQuickNav && (
+          <button
+            type="button"
+            onClick={() => setDrawer(true)}
+            className="tap flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium text-muted"
+            aria-label="باز کردن همه بخش‌ها"
+            aria-expanded={drawer}
+          >
+            <Icon name="menu" size={19} />
+            <span>بیشتر</span>
+          </button>
+        )}
       </nav>
     </div>
   );

@@ -27,16 +27,16 @@
 /* Semantic tokens shared by Tailwind utilities and component primitives. */
 :root {
   color-scheme: light;
-  --bg-rgb: 246 248 252;
+  --bg-rgb: 255 255 255;
   --panel-rgb: 255 255 255;
-  --panel2-rgb: 242 244 247;
-  --sidebar-rgb: 251 252 253;
-  --line-rgb: 226 231 240;
-  --ink-rgb: 28 37 54;
-  --muted-rgb: 101 112 131;
-  --brand-rgb: 28 37 54;
-  --brand-dark-rgb: 17 24 39;
-  --accent-rgb: 79 70 229;
+  --panel2-rgb: 246 246 246;
+  --sidebar-rgb: 250 250 250;
+  --line-rgb: 229 229 229;
+  --ink-rgb: 23 23 23;
+  --muted-rgb: 105 105 105;
+  --brand-rgb: 23 23 23;
+  --brand-dark-rgb: 10 10 10;
+  --accent-rgb: 23 23 23;
   --on-accent-rgb: 255 255 255;
   --danger-rgb: 185 45 58;
   --success-rgb: 18 120 90;
@@ -58,24 +58,24 @@
   --control-height-sm: 30px;
   --space-unit: 4px;
   --duration-fast: 150ms;
-  --card-shadow: 0 5px 20px rgb(28 37 54 / 0.035);
+  --card-shadow: 0 5px 20px rgb(0 0 0 / 0.035);
   --shadow-popover:
     0 4px 8px -4px rgb(15 23 42 / 0.08), 0 16px 40px -12px rgb(15 23 42 / 0.16);
   --ring: rgb(var(--accent-rgb) / 0.18);
 }
 .dark {
   color-scheme: dark;
-  --bg-rgb: 13 18 28;
-  --panel-rgb: 22 26 34;
-  --panel2-rgb: 28 33 43;
-  --sidebar-rgb: 18 22 29;
-  --line-rgb: 44 51 65;
-  --ink-rgb: 233 237 245;
-  --muted-rgb: 158 169 188;
-  --brand-rgb: 233 237 245;
-  --brand-dark-rgb: 220 225 235;
-  --accent-rgb: 165 164 255;
-  --on-accent-rgb: 27 25 63;
+  --bg-rgb: 10 10 10;
+  --panel-rgb: 20 20 20;
+  --panel2-rgb: 29 29 29;
+  --sidebar-rgb: 16 16 16;
+  --line-rgb: 48 48 48;
+  --ink-rgb: 245 245 245;
+  --muted-rgb: 165 165 165;
+  --brand-rgb: 245 245 245;
+  --brand-dark-rgb: 235 235 235;
+  --accent-rgb: 245 245 245;
+  --on-accent-rgb: 16 16 16;
   --danger-rgb: 255 150 158;
   --success-rgb: 103 215 180;
   --warn-rgb: 236 192 115;
