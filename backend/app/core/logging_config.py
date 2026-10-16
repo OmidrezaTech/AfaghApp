@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import logging
+from logging.handlers import RotatingFileHandler
+import os
+import re
 import sys
 
 # رنگ‌های ANSI
@@ -23,6 +26,21 @@ _LEVEL_COLOR = {
     logging.ERROR: RED,
     logging.CRITICAL: RED + BOLD,
 }
+
+
+class PrivacyFilter(logging.Filter):
+    """Remove Iranian mobile numbers from application and file logs."""
+    _phone = re.compile(r"(?<!\d)(?:\+?98|0)?9\d{9}(?!\d)")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+            record.msg = self._phone.sub("[mobile]", message)
+            record.args = ()
+        except Exception:
+            record.msg = "[log message redacted]"
+            record.args = ()
+        return True
 
 
 class ColorFormatter(logging.Formatter):
@@ -72,8 +90,30 @@ def setup_logging(debug: bool = False) -> None:
         root.removeHandler(h)
 
     handler = SafeStreamHandler(sys.stdout)
+    handler.addFilter(PrivacyFilter())
     handler.setFormatter(ColorFormatter())
     root.addHandler(handler)
+
+    # Persistent backend log, rotated to keep disk usage bounded.
+    log_dir = os.environ.get("LOG_DIR", "./logs")
+    os.makedirs(log_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(log_dir, 0o700)
+        file_handler = RotatingFileHandler(
+            os.path.join(log_dir, "backend.log"),
+            maxBytes=10 * 1024 * 1024,
+            backupCount=5,
+            encoding="utf-8",
+        )
+        os.chmod(file_handler.baseFilename, 0o600)
+        file_handler.addFilter(PrivacyFilter())
+        file_handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)s %(name)s %(message)s"
+        ))
+        root.addHandler(file_handler)
+    except OSError:
+        # Console logging remains available if the optional log mount is read-only.
+        logging.getLogger("afagh.logging").exception("Could not initialize file logging")
 
     # لاگ‌های شلوغ کتابخانه‌ها را کم‌صدا کن
     for noisy in ("uvicorn.access", "sqlalchemy.engine.Engine", "socketio", "engineio", "aiosqlite"):

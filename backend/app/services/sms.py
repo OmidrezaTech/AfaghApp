@@ -45,7 +45,7 @@ DEFAULT_PATTERN_BODY_ID = "378438"
 
 # کدهای خطای REST الگوی خدماتی مطابق رفتار WP-SMS
 PATTERN_ERRORS: dict[int, str] = {
-    0: "نام کاربری یا رمز/API Key اشتباه است",
+    0: "نام کاربری یا API Key اشتباه است",
     2: "اعتبار حساب کافی نیست",
     3: "محدودیت ارسال روزانه حساب به پایان رسیده است",
     4: "حجم ارسال از حد مجاز بیشتر است",
@@ -73,7 +73,7 @@ PATTERN_ERRORS: dict[int, str] = {
     108: "آی‌پی شما به‌دلیل استفاده نادرست مسدود شده است",
     -108: "IP سرور به‌دلیل درخواست‌های ناموفق مسدود شده است",
     -109: "IP سرور را در پنل ملی‌پیامک مجاز کنید",
-    -110: "این پنل به API Key نیاز دارد؛ کلید را در فیلد رمز قرار دهید",
+    -110: "این پنل به API Key نیاز دارد؛ کلید را در تنظیمات ملی‌پیامک وارد کنید",
 }
 
 # ملی پیامک وضعیت را در قالب زیر برمی‌گرداند (واقعی، مشاهده‌شده از سرویس):
@@ -84,7 +84,7 @@ PATTERN_ERRORS: dict[int, str] = {
 MELI_SUCCESS_STATUS = {"", "success", "ok", "true", "done"}
 
 MELIPAYAMAK_ERRORS: dict[str, str] = {
-    "usernameandpasswordfailed": "نام کاربری یا رمز ملی پیامک اشتباه است",
+    "usernameandpasswordfailed": "نام کاربری یا API Key ملی‌پیامک را بررسی کنید",
     "invaliddata": "اطلاعات ارسالی نامعتبر است (شماره فرستنده یا متن را بررسی کنید)",
     "invaliddataformat": "قالب اطلاعات ارسالی نامعتبر است",
     "invalidsender": "شماره فرستنده نامعتبر یا متعلق به این حساب نیست",
@@ -146,6 +146,9 @@ async def _get_setting(db: AsyncSession | None, key: str) -> str | None:
 
     try:
         value = await db.scalar(select(SystemSetting.value).where(SystemSetting.key == key))
+        if key.lower() == "melipayamak_api_key":
+            from app.core.setting_secrets import decrypt_setting
+            value = decrypt_setting(key, value)
     except Exception:  # noqa: BLE001 — دیتابیس در دسترس نبود
         logger.exception("خواندن تنظیم %s ناموفق بود", key)
         return None
@@ -155,21 +158,19 @@ async def _get_setting(db: AsyncSession | None, key: str) -> str | None:
 
 
 async def _melipayamak_config(db: AsyncSession | None) -> dict[str, str]:
-    """تنظیمات ملی پیامک: دیتابیس اولویت دارد، سپس env."""
+    """MeliPayamak username plus API Key; no panel password is stored."""
     return {
         "user": (await _get_setting(db, "melipayamak_user")) or settings.MELIPAYAMAK_USER,
-        "password": (await _get_setting(db, "melipayamak_password"))
-        or (await _get_setting(db, "melipayamak_api_key"))
-        or settings.MELIPAYAMAK_PASSWORD
-        or settings.MELIPAYAMAK_API_KEY,
+        # The provider REST protocol names this request field `password`; its value is the API Key.
+        "api_key": (await _get_setting(db, "melipayamak_api_key")) or settings.MELIPAYAMAK_API_KEY,
         "sender": (await _get_setting(db, "melipayamak_sender"))
         or settings.MELIPAYAMAK_SENDER,
     }
 
 
 def _auth_fields(cfg: dict[str, str]) -> dict[str, str]:
-    """Return the provider's documented username/password fields."""
-    return {"username": cfg["user"], "password": cfg["password"]}
+    """Return provider REST auth fields, using the API Key as its credential value."""
+    return {"username": cfg["user"], "password": cfg["api_key"]}
 
 
 async def is_melipayamak_active(db: AsyncSession | None) -> bool:
@@ -258,8 +259,8 @@ def _meli_config_error(cfg: dict[str, str], *, need_sender: bool = True) -> str 
     """
     if not cfg["user"]:
         return "نام کاربری ملی پیامک ثبت نشده است"
-    if not cfg["password"]:
-        return "کلید API یا رمز عبور ملی پیامک ثبت نشده است"
+    if not cfg["api_key"]:
+        return "API Key ملی پیامک ثبت نشده است"
     if need_sender and not cfg["sender"]:
         return "شماره فرستنده ملی پیامک ثبت نشده است"
     return None
@@ -387,10 +388,10 @@ async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
     """بررسی اتصال و تنظیمات ملی پیامک — برای نمایش در پنل مدیریت."""
     cfg = await _melipayamak_config(db)
     missing = ["user"] if not cfg["user"] else []
-    if not cfg["password"]:
+    if not cfg["api_key"]:
         missing.append("api_key")
     if missing:
-        labels = {"user": "نام کاربری", "api_key": "رمز یا کلید API", "sender": "شماره فرستنده"}
+        labels = {"user": "نام کاربری", "api_key": "API Key", "sender": "شماره فرستنده"}
         return {
             "ok": False,
             "configured": False,
@@ -399,7 +400,7 @@ async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_CREDIT,
-        {"username": cfg["user"], "password": cfg["password"]},
+        {"username": cfg["user"], "password": cfg["api_key"]},
     )
     if not ok:
         return {"ok": False, "configured": True, "error": msg}
@@ -420,12 +421,12 @@ async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
 async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
     """شماره‌های مجاز کاربر — کمک می‌کند شماره فرستنده درست انتخاب شود."""
     cfg = await _melipayamak_config(db)
-    if not (cfg["user"] and cfg["password"]):
-        return {"ok": False, "error": "نام کاربری و رمز یا کلید API ثبت نشده است"}
+    if not (cfg["user"] and cfg["api_key"]):
+        return {"ok": False, "error": "نام کاربری یا API Key ثبت نشده است"}
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_NUMBERS,
-        {"username": cfg["user"], "password": cfg["password"]},
+        {"username": cfg["user"], "password": cfg["api_key"]},
     )
     if not ok:
         return {"ok": False, "error": msg}
@@ -459,13 +460,17 @@ async def debug_otp_mode(db: AsyncSession | None) -> bool:
     شرط دوم باعث می‌شود با فعال‌شدن سرویس پیامک، حالت آزمایشی همان لحظه
     خاموش شود — بدون ری‌استارت کانتینر یا تغییر متغیر محیطی.
     """
-    if not settings.DEBUG:
-        return False
-    if not await is_melipayamak_active(db) and not (
-        settings.SMS_PROVIDER == "kavenegar" and settings.SMS_API_KEY
-    ):
+    has_live_provider = await is_melipayamak_active(db) or (
+        settings.SMS_PROVIDER == "kavenegar" and bool(settings.SMS_API_KEY)
+    )
+    # Production only permits test OTP when an administrator explicitly enabled it.
+    if has_live_provider:
+        return _on_off(await _get_setting(db, "sms_debug_mode"))
+    if _on_off(await _get_setting(db, "sms_debug_mode")):
         return True
-    return _on_off(await _get_setting(db, "sms_debug_mode"))
+    if settings.DEBUG:
+        return True
+    return False
 
 
 async def disable_debug_otp_mode(db: AsyncSession) -> bool:
@@ -483,6 +488,22 @@ async def disable_debug_otp_mode(db: AsyncSession) -> bool:
     logger.warning(
         "حالت آزمایشی ورود خاموش شد — از این پس کد ورود واقعی با پیامک می‌رسد"
     )
+    return True
+
+
+async def enable_debug_otp_mode(db: AsyncSession) -> bool:
+    """Explicitly fall back to visible test OTP when an administrator disables SMS."""
+    if _on_off(await _get_setting(db, "sms_debug_mode")):
+        return False
+    row = await db.scalar(
+        select(SystemSetting).where(SystemSetting.key == "sms_debug_mode")
+    )
+    if row is None:
+        db.add(SystemSetting(key="sms_debug_mode", value="true"))
+    else:
+        row.value = "true"
+    await db.commit()
+    logger.warning("SMS gateway disabled; explicit test OTP fallback is active")
     return True
 
 
@@ -539,6 +560,12 @@ DEFAULT_JOB_ALERT_END_TIME = "22:00"
 async def _positive_setting(db: AsyncSession | None, key: str, default: int, maximum: int) -> int:
     value = _as_int(await _get_setting(db, key))
     return value if value is not None and 1 <= value <= maximum else default
+
+
+async def otp_resend_cooldown_seconds(db: AsyncSession | None) -> int:
+    """Owner-configured resend wait, expressed in minutes in the admin UI."""
+    minutes = await _positive_setting(db, "sms_otp_resend_minutes", 3, 60)
+    return minutes * 60
 
 
 def _in_job_alert_window(start: str, end: str) -> bool:

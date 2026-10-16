@@ -16,6 +16,8 @@ backend/uploads/
 # misc
 .DS_Store
 *.log
+/logs/
+/backend/secrets/
 
 # Local visual QA output
 frontend/.ui-review/

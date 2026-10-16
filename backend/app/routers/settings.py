@@ -19,6 +19,7 @@ from app.services.sms import (
     _on_off,
     debug_otp_mode,
     disable_debug_otp_mode,
+    enable_debug_otp_mode,
     new_jobs_pattern_body_id,
     pattern_body_id,
 )
@@ -27,7 +28,6 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 # تنظیماتی که مقدارشان هرگز نباید به مرورگر برگردد
 SENSITIVE_SETTINGS = {
-    "melipayamak_password",
     "melipayamak_api_key",
     "webpush_vapid_private_key",
     "jwt_secret",
@@ -100,25 +100,41 @@ async def update_setting(
             datetime.strptime(body.value, "%H:%M")
         except ValueError:
             raise HTTPException(400, "ساعت باید با قالب ۲۴ساعته مثل 08:30 وارد شود")
+    if body.key == "sms_otp_resend_minutes":
+        try:
+            minutes = int(body.value)
+        except ValueError:
+            raise HTTPException(400, "فاصله ارسال OTP باید عدد دقیقه باشد")
+        if not 1 <= minutes <= 60:
+            raise HTTPException(400, "فاصله ارسال OTP باید بین ۱ تا ۶۰ دقیقه باشد")
 
     row = await db.scalar(select(SystemSetting).where(SystemSetting.key == body.key))
     if body.key.lower() in SENSITIVE_SETTINGS and not body.value.strip():
         if row is not None and row.value:
             return {"ok": True, "kept": True}
+    from app.core.setting_secrets import encrypt_setting
+    stored_value = encrypt_setting(body.key, body.value)
     if row is None:
-        row = SystemSetting(key=body.key, value=body.value)
+        row = SystemSetting(key=body.key, value=stored_value)
         db.add(row)
     else:
-        row.value = body.value
+        row.value = stored_value
     await db.commit()
 
     # با روشن‌شدن سرویس پیامک، حالت آزمایشی ورود خودکار خاموش می‌شود؛
     # دیگر لازم نیست کسی با کد ثابت وارد شود.
     debug_disabled = False
+    debug_enabled = False
     if body.key == "melipayamak_enabled" and _on_off(body.value):
         debug_disabled = await disable_debug_otp_mode(db)
+    elif body.key == "melipayamak_enabled":
+        debug_enabled = await enable_debug_otp_mode(db)
 
-    return {"ok": True, "debugModeDisabled": debug_disabled}
+    return {
+        "ok": True,
+        "debugModeDisabled": debug_disabled,
+        "debugModeEnabled": debug_enabled,
+    }
 
 
 @router.get("/sms/melipayamak/status")
@@ -133,10 +149,7 @@ async def melipayamak_status(
         "debugMode": await debug_otp_mode(db),
         "user": bool(await _get_setting(db, "melipayamak_user")),
         "sender": bool(await _get_setting(db, "melipayamak_sender")),
-        "hasPassword": bool(
-            await _get_setting(db, "melipayamak_password")
-            or await _get_setting(db, "melipayamak_api_key")
-        ),
+        "hasApiKey": bool(await _get_setting(db, "melipayamak_api_key")),
         "otpBodyId": await pattern_body_id(db),
         "jobBodyId": await new_jobs_pattern_body_id(db),
         "jobIntervalMinutes": (await _get_setting(db, "sms_new_job_interval_minutes")) or "60",

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ThemeScript from "@/components/ThemeScript";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
+import FirstRunGate from "@/components/FirstRunGate";
 
 export const metadata: Metadata = {
   title: "آفاق‌اپ | پلتفرم خدمات اداری",
@@ -40,6 +41,7 @@ export default function RootLayout({
       <body className="min-h-screen font-sans antialiased">
         <ThemeScript />
         <ServiceWorkerRegistration />
+        <FirstRunGate />
         {children}
       </body>
     </html>

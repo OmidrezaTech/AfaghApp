@@ -19,9 +19,10 @@ interface Row {
 const MELI_KEYS = [
   "melipayamak_enabled",
   "melipayamak_user",
-  "melipayamak_password",
+  "melipayamak_api_key",
   "melipayamak_sender",
   "melipayamak_otp_body_id",
+  "sms_otp_resend_minutes",
   "melipayamak_job_body_id",
   "sms_new_job_alert",
   "sms_new_job_interval_minutes",
@@ -31,7 +32,7 @@ const MELI_KEYS = [
 ];
 
 const LEGACY_MELI_KEYS = [
-  "melipayamak_api_key",
+  "melipayamak_password",
   "melipayamak_use_otp_method",
   "sms_otp_mode",
   "melipayamak_body_id",
@@ -50,7 +51,7 @@ export default function AdminSettings() {
   const [ok, setOk] = useState("");
 
   // --- ملی پیامک ---
-  const [showPass, setShowPass] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testPhone, setTestPhone] = useState("");
   const [testSampleCount, setTestSampleCount] = useState("5");
@@ -121,6 +122,7 @@ export default function AdminSettings() {
     setOk("");
     const interval = Number(drafts.sms_new_job_interval_minutes || 60);
     const minimum = Number(drafts.sms_new_job_min_count || 1);
+    const otpResendMinutes = Number(drafts.sms_otp_resend_minutes || 3);
     const startTime = drafts.sms_new_job_start_time || "08:00";
     const endTime = drafts.sms_new_job_end_time || "22:00";
     if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
@@ -129,6 +131,10 @@ export default function AdminSettings() {
     }
     if (!Number.isInteger(minimum) || minimum < 1 || minimum > 10000) {
       setError("حداقل تعداد کار باید بین ۱ تا ۱۰۰۰۰ باشد");
+      return false;
+    }
+    if (!Number.isInteger(otpResendMinutes) || otpResendMinutes < 1 || otpResendMinutes > 60) {
+      setError("فاصله ارسال مجدد OTP باید بین ۱ تا ۶۰ دقیقه باشد");
       return false;
     }
     if (![startTime, endTime].every((value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) {
@@ -230,22 +236,21 @@ export default function AdminSettings() {
   const isOn = onValue(drafts.melipayamak_enabled);
   // رمز و کلید هرگز از سرور برنمی‌گردند؛ اگر قبلاً ذخیره شده باشند با
   // hasValue می‌فهمیم تا فیلد خالی، مقدار ذخیره‌شده را پاک نکند.
-  const hasPass =
-    !!(drafts.melipayamak_password || "").trim() ||
+  const hasApiKey =
+    !!(drafts.melipayamak_api_key || "").trim() ||
     rows.some(
       (r) =>
-        (r.key === "melipayamak_password" || r.key === "melipayamak_api_key") &&
-        r.hasValue,
+        r.key === "melipayamak_api_key" && r.hasValue,
     );
   const newJobAlert = onValue(drafts.sms_new_job_alert);
   const hasOtpBodyId = !!(drafts.melipayamak_otp_body_id ?? "").trim();
   const hasJobBodyId = !!(drafts.melipayamak_job_body_id ?? "").trim();
   const ready =
     !!(drafts.melipayamak_user || "").trim() &&
-    hasPass &&
+    hasApiKey &&
     hasOtpBodyId;
   const canConnect =
-    !!(drafts.melipayamak_user || "").trim() && hasPass;
+    !!(drafts.melipayamak_user || "").trim() && hasApiKey;
 
   return (
     <div className="space-y-4">
@@ -304,7 +309,7 @@ export default function AdminSettings() {
               راه‌اندازی و قالب متغیرها
             </summary>
             <ol className="mt-3 list-decimal space-y-2 pr-5 leading-6 text-muted">
-              <li>نام کاربری، رمز/API Key و شماره فرستنده را مانند درگاه WP-SMS وارد کنید. رمز و کلید فقط در سرور ذخیره می‌شوند.</li>
+              <li>نام کاربری، API Key و شماره فرستنده را وارد کنید. API Key رمزگذاری‌شده فقط در سرور ذخیره می‌شود.</li>
               <li>در پنل ملی‌پیامک دو متن خدماتی تأییدشده بسازید: OTP با یک متغیر <code>{"{0}"}</code> و اعلان کار جدید با یک متغیر برای تعداد کارهای صف. نشانی سایت یا صفحه رسمی اپ را هم طبق ضوابط ملی‌پیامک در متن درج کنید.</li>
               <li>شناسه هر الگو را در فیلد همان بخش بگذارید. سامانه مقدار متغیر را با فرمت REST الگوی خدماتی و جداکننده <code>;</code> می‌فرستد.</li>
               <li>اتصال را بررسی کنید، سپس برای هر الگو پیامک آزمایشی بفرستید. تست پیامک واقعی ارسال می‌کند و از اعتبار حساب کم می‌شود.</li>
@@ -320,26 +325,26 @@ export default function AdminSettings() {
               ltr
             />
             <MeliField
-              label="رمز عبور یا API Key"
+              label="API Key ملی‌پیامک"
               hint={
-                hasPass && !(drafts.melipayamak_password || "").trim()
-                  ? "اعتبارنامه قبلی ذخیره است؛ برای تغییر مقدار تازه وارد کنید"
-                  : "درخواست‌ها مانند WP-SMS با فیلد password احراز هویت می‌شوند"
+                hasApiKey && !(drafts.melipayamak_api_key || "").trim()
+                  ? "API Key قبلی ذخیره است؛ برای تغییر، مقدار تازه وارد کنید"
+                  : "کلید را از بخش API پنل ملی‌پیامک بردارید"
               }
-              placeholder={hasPass ? "•••••••• (ذخیره شده)" : ""}
-              value={drafts.melipayamak_password ?? ""}
+              placeholder={hasApiKey ? "•••••••• (ذخیره شده)" : ""}
+              value={drafts.melipayamak_api_key ?? ""}
               onChange={(v) =>
-                setDrafts({ ...drafts, melipayamak_password: v })
+                setDrafts({ ...drafts, melipayamak_api_key: v })
               }
-              type={showPass ? "text" : "password"}
+              type={showApiKey ? "text" : "password"}
               ltr
               action={
                 <button
                   type="button"
                   className="btn-quiet text-[11px]"
-                  onClick={() => setShowPass((s) => !s)}
+                  onClick={() => setShowApiKey((s) => !s)}
                 >
-                  {showPass ? "پنهان کن" : "نمایش"}
+                  {showApiKey ? "پنهان کن" : "نمایش"}
                 </button>
               }
             />
@@ -383,6 +388,16 @@ export default function AdminSettings() {
                     ...drafts,
                     melipayamak_otp_body_id: v.replace(/\D/g, ""),
                   })
+                }
+                ltr
+                inputMode="numeric"
+              />
+              <MeliField
+                label="ارسال مجدد کد OTP پس از چند دقیقه"
+                hint="پیش‌فرض ۳ دقیقه؛ شمارش معکوس ورود و ثبت‌نام از همین مقدار استفاده می‌کند"
+                value={drafts.sms_otp_resend_minutes ?? "3"}
+                onChange={(v) =>
+                  setDrafts({ ...drafts, sms_otp_resend_minutes: v.replace(/\D/g, "") })
                 }
                 ltr
                 inputMode="numeric"

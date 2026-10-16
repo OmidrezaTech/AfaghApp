@@ -11,11 +11,11 @@ from app.config import settings
 from app.models.content import BlogCategory, BlogPost
 from app.models.services import ServiceItem, ServiceType
 from app.models.settings import SystemSetting
-from app.models.user import AccountStatus, User, UserRole
 
 logger = logging.getLogger("afagh.seed")
 
 DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
+    ("first_run_setup_complete", "false", "راه‌اندازی اولیه تکمیل شده است", False),
     ("operator_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون اپراتور آزاد", True),
     ("institute_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون موسسه", True),
     ("support_phone", "021-0000000", "تلفن پشتیبانی", True),
@@ -23,13 +23,13 @@ DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     # ملی پیامک — پیش‌فرض غیرفعال؛ فقط ادمین می‌بیند و از همین پنل تنظیم می‌شود
     # حالت آزمایشی ورود: تا وقتی پیامک راه‌اندازی نشده، کد ثابت پذیرفته می‌شود.
     # با فعال‌شدن ملی پیامک خودکار خاموش می‌شود (بدون نیاز به ری‌استارت).
-    ("sms_debug_mode", "true", "حالت آزمایشی ورود (کد ثابت، بدون پیامک)", False),
+    ("sms_debug_mode", "false", "حالت آزمایشی ورود (کد ثابت، بدون پیامک)", False),
     ("melipayamak_enabled", "false", "ارسال پیامک ملی فعال است؟", False),
     ("melipayamak_user", "", "نام کاربری ملی پیامک", False),
-    ("melipayamak_password", "", "رمز ملی پیامک", False),
     ("melipayamak_api_key", "", "کلید API ملی پیامک", False),
     ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
     ("melipayamak_otp_body_id", "378438", "کد الگوی OTP ملی پیامک", False),
+    ("sms_otp_resend_minutes", "3", "فاصله ارسال مجدد OTP (دقیقه)", False),
     ("melipayamak_job_body_id", "", "کد الگوی اعلان کار جدید", False),
     # تنظیمات قدیمی برای حفظ داده‌های نصب‌های قبلی؛ در رابط جدید نمایش داده نمی‌شوند
     ("melipayamak_body_id", "378438", "کد الگوی وبسرویس خدماتی", False),
@@ -187,81 +187,6 @@ SEED_POSTS: list[tuple[str, str, str, str, str]] = [
 ]
 
 
-async def _ensure_owner(db: AsyncSession) -> None:
-    """حساب مالک را روی شمارهٔ پیش‌فرضِ فعلی می‌نشاند.
-
-    شمارهٔ پیش‌فرض در طول زمان عوض شده (مثلاً از ۰۹۱۲۰۰۰۰۰۰۰ به شمارهٔ
-    واقعی مالک). این تابع هر بار اجرا می‌شود و:
-
-    - اگر مالکی با شمارهٔ پیش‌فرضِ فعلی وجود داشته باشد، کاری نمی‌کند
-    - اگر مالک دیگری با شمارهٔ قدیمی وجود داشته باشد، شماره‌اش را به شمارهٔ
-      جدید تغییر می‌دهد؛ حساب و تمام سابقهٔ مالی و داوری دست‌نخورده می‌ماند
-    - اگر شمارهٔ جدید به کاربر دیگری (غیرمالک) تعلق دارد، آن کاربر مالک
-      می‌شود و مالک قدیمی تعلیق می‌گردد تا سابقهٔ مالی‌اش محفوظ بماند
-    - اگر هیچ مالکی نبود، حساب تازه ساخته می‌شود
-
-    عمداً از «حذف» استفاده نشده: شمارهٔ قدیمی صرفاً از دسترس خارج می‌شود،
-    ولی رکوردهایی که به شناسهٔ کاربر ارجاع دارند سالم می‌مانند.
-    """
-    target = (settings.DEFAULT_ADMIN_PHONE or "").strip()
-    if not target:
-        return
-
-    owner = await db.scalar(
-        select(User).where(User.phone == target).limit(1)
-    )
-    admins = (
-        (await db.execute(select(User).where(User.role == UserRole.ADMIN)))
-        .scalars()
-        .all()
-    )
-
-    if owner is not None and owner in admins:
-        # همه‌چیز درست است — فقط نام را با پیش‌فرض هم‌تراز می‌کنیم
-        if not owner.full_name.strip():
-            owner.full_name = settings.DEFAULT_ADMIN_NAME
-        return
-
-    if owner is not None:
-        # کاربر دیگری با شمارهٔ پیش‌فرض وجود دارد: او مالک می‌شود
-        logger.warning(
-            "👤 شمارهٔ پیش‌فرض (%s) به حساب دیگری تعلق دارد؛ همان به مالک تبدیل شد",
-            target,
-        )
-        owner.role = UserRole.ADMIN
-        owner.status = AccountStatus.ACTIVE
-        for other in admins:
-            if other.id != owner.id:
-                other.status = AccountStatus.SUSPENDED
-                other.is_online = False
-        return
-
-    if admins:
-        # مالک با شمارهٔ قدیمی: شماره عوض می‌شود، نه خودِ حساب
-        old = admins[0]
-        logger.info(
-            "👤 شمارهٔ مالک از %s به %s تغییر کرد (سابقه حفظ شد)",
-            old.phone,
-            target,
-        )
-        old.phone = target
-        old.role = UserRole.ADMIN
-        old.status = AccountStatus.ACTIVE
-        if not old.full_name.strip():
-            old.full_name = settings.DEFAULT_ADMIN_NAME
-        return
-
-    db.add(
-        User(
-            phone=target,
-            full_name=settings.DEFAULT_ADMIN_NAME or "مدیر سیستم",
-            role=UserRole.ADMIN,
-            status=AccountStatus.ACTIVE,
-        )
-    )
-    logger.info("👤 حساب مالک روی شمارهٔ %s ساخته شد", target)
-
-
 async def seed_defaults(db: AsyncSession) -> None:
     # تنظیمات کارت بانکی قدیمی حذف می‌شوند (جایگزین: جدول کارت‌های واریز)
     stale = await db.scalars(
@@ -270,6 +195,12 @@ async def seed_defaults(db: AsyncSession) -> None:
     for row in stale:
         await db.delete(row)
         logger.info("🗑 تنظیم قدیمی حذف شد: %s", row.key)
+
+    # This installation uses API Key authentication only; remove legacy password storage.
+    old_sms_password = await db.get(SystemSetting, "melipayamak_password")
+    if old_sms_password is not None:
+        await db.delete(old_sms_password)
+        logger.info("Removed legacy SMS password setting")
 
     # تنظیمات
     for key, value, label, is_public in DEFAULT_SETTINGS:
@@ -305,8 +236,7 @@ async def seed_defaults(db: AsyncSession) -> None:
                 db.add(ServiceItem(service_type_id=t.id, name=iname, base_price=price, sort_order=isort))
         logger.info("نرخنامه نمونه ساخته شد")
 
-    # ادمین پیش‌فرض
-    await _ensure_owner(db)
+    # حساب مالک فقط از راه‌اندازی اولیهٔ محافظت‌شده ساخته می‌شود.
 
     # دسته‌بندی‌های وبلاگ (idempotent) — فقط اگر هنوز هیچ دسته‌ای ثبت نشده باشد
     from app.routers.content import category_slug  # lazy: جلوگیری از حلقه import
@@ -353,6 +283,14 @@ async def seed_defaults(db: AsyncSession) -> None:
                 )
             )
         logger.info("مقالات اولیه وبلاگ ساخته شد")
+
+    # Encrypt credentials created by older versions without logging their values.
+    from app.core.setting_secrets import SECRET_SETTING_KEYS, encrypt_setting
+    for key in SECRET_SETTING_KEYS:
+        row = await db.get(SystemSetting, key)
+        if row is not None and row.value and not row.value.startswith("enc:v1:"):
+            row.value = encrypt_setting(key, row.value)
+            logger.info("Protected stored SMS credential: %s", key)
 
     await db.commit()
     logger.info("✅ Seed انجام شد")

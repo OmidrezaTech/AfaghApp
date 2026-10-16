@@ -1,4 +1,7 @@
 from functools import lru_cache
+import os
+from pathlib import Path
+import secrets
 from pydantic_settings import BaseSettings
 
 
@@ -12,7 +15,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Security
-    JWT_SECRET: str = "dev-secret-change-me"
+    JWT_SECRET: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     RESET_TOKEN_EXPIRE_MINUTES: int = 15
@@ -25,8 +28,6 @@ class Settings(BaseSettings):
     # ملی پیامک — به‌صورت پیش‌فرض غیرفعال؛ از پنل مدیریت قابل فعال‌سازی است
     MELIPAYAMAK_ENABLED: bool = False
     MELIPAYAMAK_USER: str = ""
-    MELIPAYAMAK_PASSWORD: str = ""
-    # کلید API — جایگزین رمز عبور (پنل می‌تواند آن را الزامی کند)
     MELIPAYAMAK_API_KEY: str = ""
     MELIPAYAMAK_SENDER: str = ""
     WEBPUSH_SUBJECT: str = "mailto:admin@example.com"
@@ -34,11 +35,6 @@ class Settings(BaseSettings):
     # Debug / توسعه
     DEBUG: bool = True
     DEBUG_FIXED_OTP: str = "12345"  # در حالت DEBUG این کد همیشه پذیرفته می‌شود
-    # شمارهٔ پیش‌فرض مالک سیستم. با تغییر این مقدار، seed شمارهٔ قبلی را
-    # به این شماره منتقل می‌کند (حساب و سابقه حفظ می‌شود).
-    DEFAULT_ADMIN_PHONE: str = "09106105620"
-    DEFAULT_ADMIN_NAME: str = "مدیر سیستم"
-
     # Payments
     COMMISSION_PERCENT: int = 15
 
@@ -54,14 +50,32 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: str = "http://localhost:3000"
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    LOG_DIR: str = "./logs"
+
+
+def _runtime_jwt_secret() -> str:
+    """Use an injected secret, or create a persistent local key outside source control."""
+    configured = os.environ.get("JWT_SECRET", "").strip()
+    if configured:
+        if len(configured) < 32:
+            raise RuntimeError("JWT_SECRET must contain at least 32 characters")
+        return configured
+    secret_dir = Path(__file__).resolve().parents[1] / "secrets"
+    secret_path = secret_dir / "jwt-secret"
+    secret_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as secret_file:
+            secret_file.write(secrets.token_urlsafe(48))
+    except FileExistsError:
+        pass
+    os.chmod(secret_path, 0o600)
+    return secret_path.read_text(encoding="ascii").strip()
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(JWT_SECRET=_runtime_jwt_secret())
 
 
 settings = get_settings()

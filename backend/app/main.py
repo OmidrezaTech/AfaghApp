@@ -42,6 +42,7 @@ from app.routers import (
     settings as settings_router,
     services as services_router,
     notifications,
+    setup,
 )
 from app.services.seed import seed_defaults
 from app.services.jobs_worker import worker_loop
@@ -132,6 +133,7 @@ core_app.include_router(deposit_cards.router)
 core_app.include_router(services_router.router)
 core_app.include_router(settings_router.router)
 core_app.include_router(notifications.router)
+core_app.include_router(setup.router)
 
 
 @core_app.get("/api/health")

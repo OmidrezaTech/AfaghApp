@@ -8,7 +8,7 @@ echo   🚀 آفاق‌اپ — Backend Dev Server (SQLite - بدون نیاز �
 echo   ───────────────────────────────────────────────────────────────
 echo   docs   : http://localhost:8000/docs
 echo   health : http://localhost:8000/api/health
-echo   OTP    : 12345 (حالت DEBUG از .env)
+echo   OTP    : 12345 (فقط برای اجرای توسعه)
 echo.
 
 set DATABASE_URL=sqlite+aiosqlite:///./dev.db

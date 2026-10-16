@@ -3,10 +3,10 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: afaq
-      POSTGRES_PASSWORD: afaq123
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your shell or deployment secret}
       POSTGRES_DB: afaq_db
     ports:
-      - "5433:5432"  # 5432 میزبان اشغال است؛ از بیرون با 5433 وصل شوید
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +18,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -30,23 +30,21 @@ services:
   backend:
     build: ./backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      DATABASE_URL: postgresql+asyncpg://afaq:afaq123@postgres:5432/afaq_db
+      DATABASE_URL: postgresql+asyncpg://afaq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your shell or deployment secret}@postgres:5432/afaq_db
       REDIS_URL: redis://redis:6379/0
-      JWT_SECRET: change-me-in-production-9f2c1b
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your shell or deployment secret}
       # حالت آزمایشی: ورود با کد ثابت ۱۲۳۴۵ و بدون ارسال پیامک، تا وقتی که
       # سرویس پیامک از پنل فعال شود. با فعال‌شدن پیامک خودکار خاموش می‌شود.
-      DEBUG: "true"
+      DEBUG: "false"
       DEBUG_FIXED_OTP: "12345"
-      DEFAULT_ADMIN_PHONE: "09106105620"
       SMS_API_KEY: ""
       SMS_SENDER: ""
       KAVENEGAR_API_KEY: ""
       # ملی پیامک — غیرفعال؛ از پنل مدیریت (تنظیمات ← سرویس پیامک) فعال می‌شود
       MELIPAYAMAK_ENABLED: "false"
       MELIPAYAMAK_USER: ""
-      MELIPAYAMAK_PASSWORD: ""
       MELIPAYAMAK_API_KEY: ""
       MELIPAYAMAK_SENDER: ""
       COMMISSION_PERCENT: "15"
@@ -54,7 +52,8 @@ services:
       DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
       DEFAULT_COMMISSION_PERCENT: "15"
       UPLOAD_DIR: /app/uploads
-      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:${FRONTEND_PORT:-3002},http://127.0.0.1:${FRONTEND_PORT:-3002}"
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000}"
+      LOG_DIR: /app/logs
     restart: unless-stopped
     depends_on:
       postgres:
@@ -70,6 +69,7 @@ services:
     volumes:
       - ./backend:/app
       - uploads_data:/app/uploads
+      - ./logs/backend:/app/logs
 
   # پیش‌فرض: بیلد production - لود صفحات سریع (بدون کامپایل on-demand)
   # برای اعمال تغییرات کد: docker compose build frontend && docker compose up -d frontend
@@ -80,7 +80,7 @@ services:
       args:
         NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
     ports:
-      - "${FRONTEND_PORT:-3002}:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     environment:
       # پروکسی /api و /uploads فرانت به بک‌اند داخل شبکه داکر
       API_PROXY_TARGET: http://backend:8000

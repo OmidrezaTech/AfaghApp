@@ -19,13 +19,12 @@ from app.database import get_db
 from app.models.documents import OperatorDocument
 from app.models.user import AccountStatus, User, UserRole
 from app.services.cache import cache
-from app.services.sms import debug_otp_mode, send_otp_sms
+from app.services.sms import debug_otp_mode, otp_resend_cooldown_seconds, send_otp_sms
 from app.services.uploads import save_upload
 
 logger = logging.getLogger("afagh.auth")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-OTP_RESEND_COOLDOWN_SECONDS = 180
 DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -68,16 +67,17 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     _validate_iranian_mobile(phone)
     logger.info("📥 درخواست OTP  phone=%s", phone)
     test_mode = await debug_otp_mode(db)
+    cooldown_seconds = await otp_resend_cooldown_seconds(db)
     cooldown_key = f"otp-resend:{phone}"
-    deadline = str(int(time.time()) + OTP_RESEND_COOLDOWN_SECONDS)
+    deadline = str(int(time.time()) + cooldown_seconds)
     reserved = await cache.set_if_absent(
-        cooldown_key, deadline, ttl=OTP_RESEND_COOLDOWN_SECONDS
+        cooldown_key, deadline, ttl=cooldown_seconds
     )
     if not reserved:
         try:
             retry_after = max(1, int(float(await cache.get(cooldown_key) or "0") - time.time()))
         except (TypeError, ValueError):
-            retry_after = OTP_RESEND_COOLDOWN_SECONDS
+            retry_after = cooldown_seconds
         logger.warning("⚠️ درخواست مجدد OTP زودتر از موعد برای %s", phone)
         raise HTTPException(
             status_code=429,
@@ -99,11 +99,11 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     # شروع بازه پس از پذیرش موفق پیامک باشد، نه از زمان شروع تماس سرویس.
     await cache.set(
         cooldown_key,
-        str(int(time.time()) + OTP_RESEND_COOLDOWN_SECONDS),
-        ttl=OTP_RESEND_COOLDOWN_SECONDS,
+        str(int(time.time()) + cooldown_seconds),
+        ttl=cooldown_seconds,
     )
 
-    resp = {"ok": True, "resendAfter": OTP_RESEND_COOLDOWN_SECONDS}
+    resp = {"ok": True, "resendAfter": cooldown_seconds}
     # کد فقط در حالت آزمایشی برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
     if test_mode:
         resp["devCode"] = code
