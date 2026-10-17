@@ -29,11 +29,13 @@ export default function SupportChat({
   conversationId,
   title = "پشتیبانی",
   headerExtra,
+  requestMode = false,
 }: {
   userSide: boolean;
   conversationId?: number | null;
   title?: string;
   headerExtra?: React.ReactNode;
+  requestMode?: boolean;
 }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<SupportMsg[] | null>(null);
@@ -43,7 +45,9 @@ export default function SupportChat({
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    const path = userSide
+    const path = requestMode
+      ? `/api/support/requests/${conversationId}/messages`
+      : userSide
       ? "/api/support/conversation/messages"
       : `/api/support/conversations/${conversationId}/messages`;
     api
@@ -53,7 +57,7 @@ export default function SupportChat({
         setError(e.message);
         setMessages([]);
       });
-  }, [userSide, conversationId]);
+  }, [userSide, conversationId, requestMode]);
 
   useEffect(() => {
     if (!userSide && !conversationId) return;
@@ -88,13 +92,16 @@ export default function SupportChat({
       const form = new FormData();
       if (text.trim()) form.append("body", text);
       if (file) form.append("file", file);
-      const path = userSide
+      const path = requestMode
+        ? `/api/support/requests/${conversationId}/messages`
+        : userSide
         ? "/api/support/conversation/messages"
         : `/api/support/conversations/${conversationId}/messages`;
       const msg = await api.postForm<SupportMsg>(path, form);
       setMessages((prev) =>
         prev?.some((m) => m.id === msg.id) ? prev : [...(prev ?? []), msg],
       );
+      window.dispatchEvent(new CustomEvent("afagh:support:new-message"));
       setText("");
     } catch (e: any) {
       setError(e.message);
@@ -167,7 +174,7 @@ export default function SupportChat({
         <div ref={bottomRef} />
       </div>
 
-      <div className="border-t border-line p-3">
+      <div className="shrink-0 border-t border-line p-3">
         {error && (
           <div className="mb-3">
             <Alert>{error}</Alert>

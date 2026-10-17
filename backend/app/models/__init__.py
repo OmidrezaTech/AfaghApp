@@ -32,6 +32,8 @@ from app.models.support import (  # noqa: F401
     Dispute,
     SupportConversation,
     SupportMessage,
+    SupportRequest,
+    SupportRequestMessage,
 )
 from app.models.settings import SystemSetting  # noqa: F401
 from app.models.deposit_cards import DepositCard  # noqa: F401

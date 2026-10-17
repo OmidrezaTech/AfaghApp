@@ -386,6 +386,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const formPage = ["/profile", "/app/new", "/admin/settings"].includes(
     pathname,
   );
+  const chatPage =
+    pathname.startsWith("/app/orders/") ||
+    ["/support-center", "/support", "/admin/chats"].includes(pathname);
   const activeHref = activeItem?.href;
   const mobileQuickNav: Item[] | null =
     user.role === "customer"
@@ -629,7 +632,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           className="min-w-0 flex-1 pb-24 focus:outline-none lg:pb-8"
         >
           <div
-            className={`mx-auto w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}
+            className={`mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
           >
             <AnnouncementBanner />
             {user.status === "pending" && user.role === "operator" && (

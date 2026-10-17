@@ -616,16 +616,24 @@
     box-shadow: var(--card-shadow);
   }
   .chat-panel {
-    @apply flex flex-col overflow-hidden border border-line bg-panel;
+    @apply flex min-w-0 flex-col overflow-hidden border border-line bg-panel;
     padding: 0;
     border-radius: var(--radius-surface);
     /* ارتفاع ثابت تا لیست پیام‌ها اسکرول داخلی داشته باشد و صفحه اسکرول نخورد */
-    height: min(640px, calc(100dvh - 200px));
-    min-height: 400px;
+    /* فضای هدر صفحه و خلاصه سفارش از ارتفاع قابل استفاده کم می‌شود تا
+       ورودی پیام همیشه داخل دید بماند. */
+    height: min(840px, calc(100dvh - 300px));
+    min-height: 360px;
   }
   .chat-messages {
     @apply min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-bg/50 p-4 sm:p-5;
     scrollbar-gutter: stable;
+  }
+  @media (max-width: 767px) {
+    .chat-panel {
+      height: min(900px, calc(100dvh - 390px));
+      min-height: 300px;
+    }
   }
   .chat-bubble {
     @apply max-w-[85%] break-words rounded-lg px-3.5 py-2.5 text-sm leading-7;

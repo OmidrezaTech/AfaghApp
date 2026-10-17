@@ -618,7 +618,7 @@ export default function ChatBox({
       )}
 
       {!isStaff && !readOnly && !lockedByComplaint && (
-        <div className="border-t border-line p-3">
+        <div className="shrink-0 border-t border-line p-3">
           {error && (
             <div className="mb-3">
               <Alert>{error}</Alert>

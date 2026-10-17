@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
@@ -14,6 +15,25 @@ import { Alert, Spinner, StatusBadge, ErrorState } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { usePresence, isOnline } from "@/lib/presence";
 import { ORDER_STATUS_FA, faDate, type Order } from "@/lib/types";
+
+function ConversationList({ activeId, isCustomer }: { activeId: string; isCustomer: boolean }) {
+  const [orders, setOrders] = useState<Order[]>([]);
+  useEffect(() => { api.get<Order[]>("/api/orders/mine").then(setOrders).catch(() => setOrders([])); }, []);
+  const visible = isCustomer ? orders : orders.filter((o) => !["delivered", "completed", "disputed"].includes(o.status));
+  return <aside className="hidden lg:block">
+    <div className="card sticky top-4 !p-0 overflow-hidden">
+      <div className="border-b border-line px-4 py-3"><b className="text-sm">گفتگوهای سفارش</b><p className="mt-1 text-xs text-muted">برای جابه‌جایی بین کارها</p></div>
+      <div className="max-h-[72vh] overflow-y-auto divide-y divide-line">
+        {visible.map((o) => <Link key={o.id} href={`/app/orders/${o.id}`} className={`block p-3 transition-colors hover:bg-ink/[.04] ${String(o.id) === activeId ? "bg-ink/[.07]" : ""}`}>
+          <span className="block truncate text-sm font-bold">{o.title || `سفارش #${o.id}`}</span>
+          <span className="mt-1 flex justify-between gap-2 text-xs text-muted"><span className="truncate">{isCustomer ? o.operatorName || "در انتظار اپراتور" : o.customerName || "مشتری"}</span><span className="shrink-0">{ORDER_STATUS_FA[o.status] ?? o.status}</span></span>
+          <span className="mt-1 block text-[10px] text-muted">{faDate(o.updatedAt ?? o.createdAt)}</span>
+        </Link>)}
+        {visible.length === 0 && <p className="p-4 text-sm text-muted">گفتگویی ندارید.</p>}
+      </div>
+    </div>
+  </aside>;
+}
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +151,12 @@ export default function OrderDetailPage() {
     act(() => api.post(`/api/orders/${order.id}/deliver`, {}));
 
   return (
-    <div className="space-y-4">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <ConversationList activeId={String(order.id)} isCustomer={isCustomer} />
+      <div className="min-w-0 space-y-4">
+      <Link href={isCustomer ? "/app" : "/operator/jobs"} className="btn-ghost w-full lg:hidden">
+        <Icon name="chat" size={16} /> بازگشت به فهرست گفتگوها
+      </Link>
       <div className="border-b border-line pb-5">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
@@ -179,24 +204,30 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-        {order.description && (
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7">
-            {order.description}
-          </p>
-        )}
-
-        {order.attachmentUrl && (
-          <a
-            href={fileUrl(order.attachmentUrl) ?? "#"}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 inline-flex text-sm text-accent underline"
-          >
-            فایل پیوست درخواست
-          </a>
-        )}
-        {order.location && (
-          <p className="mt-2 text-xs text-muted">{order.location}</p>
+        {(order.description || order.attachmentUrl || order.location) && (
+          <details className="mt-3 rounded-xl border border-line bg-panel2/40 px-3 py-2">
+            <summary className="cursor-pointer text-xs font-semibold text-muted">
+              جزئیات و فایل‌های سفارش
+            </summary>
+            {order.description && (
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-7">
+                {order.description}
+              </p>
+            )}
+            {order.attachmentUrl && (
+              <a
+                href={fileUrl(order.attachmentUrl) ?? "#"}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex text-sm text-accent underline"
+              >
+                فایل پیوست درخواست
+              </a>
+            )}
+            {order.location && (
+              <p className="mt-2 text-xs text-muted">{order.location}</p>
+            )}
+          </details>
         )}
       </div>
 
@@ -310,6 +341,7 @@ export default function OrderDetailPage() {
           load();
         }}
       />
+      </div>
     </div>
   );
 }

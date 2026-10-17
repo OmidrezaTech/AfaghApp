@@ -15,12 +15,128 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user, require_permission
 from app.database import get_db
 from app.models.order import Order, OrderStatus
-from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation, SupportMessage
+from app.models.support import Complaint, ComplaintStatus, Dispute, SupportConversation, SupportMessage, SupportRequest, SupportRequestMessage
 from app.models.user import User, UserRole
 from app.services import notify
 from app.services.uploads import save_upload
 
 router = APIRouter(prefix="/api/support", tags=["support"])
+
+
+def _request_message_dict(m: SupportRequestMessage) -> dict:
+    return {"id": m.id, "conversationId": m.request_id, "senderId": m.sender_id,
+            "senderRole": m.sender_role, "body": m.body, "fileUrl": m.file_url,
+            "fileName": m.file_name, "createdAt": m.created_at.isoformat() if m.created_at else None}
+
+
+async def _request_payload(db: AsyncSession, request: SupportRequest, viewer: User | None = None) -> dict:
+    person = await db.get(User, request.user_id)
+    last = await db.scalar(select(SupportRequestMessage).where(
+        SupportRequestMessage.request_id == request.id).order_by(SupportRequestMessage.id.desc()))
+    unread_sender = "staff" if viewer and viewer.role not in (UserRole.ADMIN, UserRole.SUPPORT) else "user"
+    unread = await db.scalar(select(SupportRequestMessage.id).where(
+        SupportRequestMessage.request_id == request.id,
+        SupportRequestMessage.sender_role == unread_sender,
+        SupportRequestMessage.read_by_staff == False).limit(1))  # noqa: E712
+    return {"id": request.id, "userId": request.user_id,
+            "userName": person.full_name if person else None,
+            "userPhone": person.phone if person else None,
+            "userRole": person.role.value if person else None,
+            "title": request.title, "status": request.status,
+            "lastMessage": last.body if last else None,
+            "lastMessageAt": last.created_at.isoformat() if last and last.created_at else None,
+            "hasUnread": unread is not None}
+
+
+@router.get("/requests")
+async def list_support_requests(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    query = select(SupportRequest).order_by(SupportRequest.updated_at.desc())
+    if user.role not in (UserRole.ADMIN, UserRole.SUPPORT):
+        query = query.where(SupportRequest.user_id == user.id)
+    else:
+        import json
+        perms = json.loads(user.permissions_json or "{}") if user.role == UserRole.SUPPORT else {"chats": True}
+        if not perms.get("chats"):
+            raise HTTPException(403, "دسترسی گفتگوها را ندارید")
+    rows = (await db.execute(query.limit(300))).scalars().all()
+    return [await _request_payload(db, row, user) for row in rows]
+
+
+class NewSupportRequest(BaseModel):
+    title: str
+    body: str
+
+
+@router.post("/requests", status_code=201)
+async def create_support_request(data: NewSupportRequest, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if user.role in (UserRole.ADMIN, UserRole.SUPPORT):
+        raise HTTPException(403, "کارکنان نمی‌توانند درخواست پشتیبانی ثبت کنند")
+    title, body = data.title.strip(), data.body.strip()
+    if not title or not body:
+        raise HTTPException(400, "عنوان و شرح درخواست الزامی است")
+    if len(title) > 160 or len(body) > 5000:
+        raise HTTPException(400, "عنوان یا شرح درخواست بیش از حد طولانی است")
+    req = SupportRequest(user_id=user.id, title=title, status="open")
+    db.add(req)
+    await db.flush()
+    db.add(SupportRequestMessage(request_id=req.id, sender_id=user.id, sender_role="user", body=body))
+    await db.commit()
+    await db.refresh(req)
+    await notify.emit_to_staff("support:new-message", {"conversationId": req.id, "userId": user.id, "userName": user.full_name})
+    return await _request_payload(db, req, user)
+
+
+@router.get("/requests/{request_id}/messages")
+async def support_request_messages(request_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    req = await db.get(SupportRequest, request_id)
+    if req is None:
+        raise HTTPException(404, "گفتگو پیدا نشد")
+    is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
+    if not is_staff and req.user_id != user.id:
+        raise HTTPException(404, "گفتگو پیدا نشد")
+    rows = (await db.execute(select(SupportRequestMessage).where(
+        SupportRequestMessage.request_id == req.id).order_by(SupportRequestMessage.id))).scalars().all()
+    if is_staff:
+        import json
+        perms = json.loads(user.permissions_json or "{}") if user.role == UserRole.SUPPORT else {"chats": True}
+        if not perms.get("chats"):
+            raise HTTPException(403, "دسترسی گفتگوها را ندارید")
+        for msg in rows:
+            if msg.sender_role == "user": msg.read_by_staff = True
+        await db.commit()
+    return [_request_message_dict(m) for m in rows]
+
+
+@router.post("/requests/{request_id}/messages")
+async def send_support_request_message(request_id: int, body: str = Form(""), file: UploadFile | None = File(None), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    req = await db.get(SupportRequest, request_id)
+    if req is None:
+        raise HTTPException(404, "گفتگو پیدا نشد")
+    is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
+    if not is_staff and req.user_id != user.id:
+        raise HTTPException(404, "گفتگو پیدا نشد")
+    if is_staff:
+        import json
+        perms = json.loads(user.permissions_json or "{}") if user.role == UserRole.SUPPORT else {"chats": True}
+        if not perms.get("chats"):
+            raise HTTPException(403, "دسترسی گفتگوها را ندارید")
+    if not body.strip() and file is None:
+        raise HTTPException(400, "پیام خالی است")
+    file_url = file_name = None
+    if file is not None:
+        file_url = await save_upload(file, subdir=f"support/{req.user_id}")
+        file_name = file.filename
+    role = "staff" if is_staff else "user"
+    msg = SupportRequestMessage(request_id=req.id, sender_id=user.id, sender_role=role,
+        body=body.strip(), file_url=file_url, file_name=file_name)
+    req.status = "answered" if is_staff else "open"
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+    event = {"conversationId": req.id, "messageId": msg.id, "userId": req.user_id}
+    if is_staff: await notify.emit_to_user(req.user_id, "support:new-message", event)
+    else: await notify.emit_to_staff("support:new-message", event)
+    return _request_message_dict(msg)
 
 
 async def _get_or_create_conversation(db: AsyncSession, user_id: int) -> SupportConversation:

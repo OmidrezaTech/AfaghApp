@@ -45,6 +45,32 @@ class SupportMessage(Base, TimestampMixin):
     read_by_staff: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class SupportRequest(Base, TimestampMixin):
+    """A separately titled support conversation opened by a user."""
+
+    __tablename__ = "support_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(15), default="open")
+
+
+class SupportRequestMessage(Base, TimestampMixin):
+    """Messages belonging to one titled support request."""
+
+    __tablename__ = "support_request_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("support_requests.id", ondelete="CASCADE"), index=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    sender_role: Mapped[str] = mapped_column(String(10), default="user")
+    body: Mapped[str] = mapped_column(Text, default="")
+    file_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    read_by_staff: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class ComplaintStatus(str, enum.Enum):
     OPEN = "open"
     UNDER_REVIEW = "under_review"
