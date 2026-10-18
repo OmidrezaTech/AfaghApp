@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
 import { usePresence } from "@/lib/presence";
@@ -26,6 +26,20 @@ const FA_STATUS: Record<string, string> = {
 
 function emitLocal(type: string, detail: unknown) {
   window.dispatchEvent(new CustomEvent(`afagh:${type}`, { detail }));
+}
+
+function orderUrl(role: string | undefined, orderId: number): string {
+  return role === "operator"
+    ? `/operator/jobs?order=${orderId}`
+    : `/app/orders/${orderId}`;
+}
+
+function isViewingOrder(role: string | undefined, orderId: number): boolean {
+  if (role === "operator") {
+    return window.location.pathname === "/operator/jobs" &&
+      new URLSearchParams(window.location.search).get("order") === String(orderId);
+  }
+  return window.location.pathname.startsWith(`/app/orders/${orderId}`);
 }
 
 function notifyBrowser(title: string, body: string, url: string) {
@@ -73,16 +87,10 @@ function beep() {
 
 export default function RealtimeLayer() {
   const router = useRouter();
-  const pathname = usePathname();
   const user = useAuth((s) => s.user);
 
   const role = user?.role;
   const userId = user?.id;
-
-  // مسیر فعلی در ref نگه‌داری می‌شود تا با هر ناوبری، افکت اصلی دوباره اجرا و
-  // همه‌ی listenerها حذف/اضافه نشوند (اتصال realtime پایدار می‌ماند).
-  const pathRef = useRef(pathname);
-  pathRef.current = pathname;
 
   useEffect(() => {
     const socket = getSocket();
@@ -121,16 +129,16 @@ export default function RealtimeLayer() {
       const st = FA_STATUS[d.status];
       if (!st) return;
       beep();
-      notify(`سفارش #${d.orderId}`, st, d.status === "completed" ? "success" : "info", `/app/orders/${d.orderId}`);
-      notifyBrowser(`سفارش #${d.orderId}`, st, `/app/orders/${d.orderId}`);
+      const target = orderUrl(role, d.orderId);
+      notify(`سفارش #${d.orderId}`, st, d.status === "completed" ? "success" : "info", target);
+      notifyBrowser(`سفارش #${d.orderId}`, st, target);
     };
 
     // اپراتور سفارش را قبول کرد → سوییچ خودکار طرفین به پیام‌رسان
     const onOrderAccepted = (d: { orderId: number }) => {
       emitLocal("order:accepted", d);
-      const target = `/app/orders/${d.orderId}`;
-      const here = pathRef.current;
-      if (here !== target && !here?.startsWith("/app/orders/")) {
+      const target = orderUrl(role, d.orderId);
+      if (!isViewingOrder(role, d.orderId)) {
         if (role === "operator" || role === "institute_manager") {
           notify("سفارش قبول شد", "به گفتگو با مشتری متصل شدید", "success");
           router.push(target);
@@ -143,14 +151,14 @@ export default function RealtimeLayer() {
 
     // ---------- کیف پول ----------
 
-    const onChargeApproved = (d: { chargeId?: number; txId?: number }) => {
+    const onChargeApproved = (d: { chargeId?: number; txId?: number; note?: string | null }) => {
       beep();
-      notify("کیف پول شارژ شد", "مبلغ درخواستی به موجودی شما اضافه شد", "success", "/app/wallet");
+      notify("کیف پول شارژ شد", d.note || "مبلغ درخواستی به موجودی شما اضافه شد", "success", "/app/wallet");
       emitLocal("wallet:changed", d);
     };
-    const onChargeRejected = (d: { chargeId?: number }) => {
+    const onChargeRejected = (d: { chargeId?: number; note?: string | null }) => {
       beep();
-      notify("درخواست شارژ رد شد", "برای بررسی بیشتر با پشتیبانی در تماس باشید", "danger", "/support-center");
+      notify("درخواست شارژ رد شد", d.note || "برای بررسی بیشتر با پشتیبانی در تماس باشید", "danger", "/app/wallet");
       emitLocal("wallet:changed", d);
     };
     const onSettlementPaid = (d: { settlementId?: number }) => {
@@ -168,10 +176,9 @@ export default function RealtimeLayer() {
 
     const onMessageNew = (d: { orderId: number; message: { id: number; senderId: number } }) => {
       emitLocal("message:new", d);
-      const here = pathRef.current;
-      if (d.message?.senderId !== userId && !here?.startsWith(`/app/orders/${d.orderId}`)) {
+      if (d.message?.senderId !== userId && !isViewingOrder(role, d.orderId)) {
         beep();
-        notify(`پیام جدید — سفارش #${d.orderId}`, undefined, "info", `/app/orders/${d.orderId}`);
+        notify(`پیام جدید — سفارش #${d.orderId}`, undefined, "info", orderUrl(role, d.orderId));
       }
     };
 
@@ -189,7 +196,7 @@ export default function RealtimeLayer() {
         ok ? "مدرک تایید شد" : "مدرک رد شد",
         `${m.title ?? "مدرک"} — سفارش #${d.orderId}`,
         ok ? "success" : "warn",
-        `/app/orders/${d.orderId}`,
+        orderUrl(role, d.orderId),
       );
     };
 

@@ -389,6 +389,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const chatPage =
     pathname.startsWith("/app/orders/") ||
     ["/support-center", "/support", "/admin/chats"].includes(pathname);
+  const orderChatPage = pathname.startsWith("/app/orders/");
   const activeHref = activeItem?.href;
   const mobileQuickNav: Item[] | null =
     user.role === "customer"
@@ -556,7 +557,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
   return (
-    <div className="flex min-h-screen">
+    <div className={`flex min-h-screen ${orderChatPage ? "order-chat-shell" : ""}`}>
       <a
         href="#main-content"
         className="sr-only fixed right-4 top-4 z-[100] rounded-lg bg-panel p-3 focus:not-sr-only"
@@ -587,7 +588,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="border-t border-line p-4">{userCard}</div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={`flex min-w-0 flex-1 flex-col ${orderChatPage ? "order-chat-workspace" : ""}`}>
         <header className="appbar sm:px-6 lg:px-8">
           {!mobileQuickNav && (
             <button
@@ -629,10 +630,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 pb-24 focus:outline-none lg:pb-8"
+          className={`min-w-0 flex-1 focus:outline-none ${orderChatPage ? "order-chat-main" : "pb-24 lg:pb-8"}`}
         >
           <div
-            className={`mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
+            className={orderChatPage
+              ? "order-chat-main-content flex min-h-0 w-full flex-1 flex-col overflow-hidden"
+              : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
           >
             <AnnouncementBanner />
             {user.status === "pending" && user.role === "operator" && (

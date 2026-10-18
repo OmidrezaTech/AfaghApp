@@ -16,7 +16,7 @@ from app.models.order import Order, OrderReject, OrderStatus
 from app.models.payment import Invoice, InvoiceItem
 from app.models.services import ServiceItem, ServiceType
 from app.models.support import Complaint, ComplaintStatus
-from app.models.user import AccountStatus, User, UserRole
+from app.models.user import AccountStatus, OperatorProfile, User, UserRole
 from app.services import notify, sms, wallet
 from app.services.uploads import save_upload
 
@@ -358,6 +358,57 @@ async def get_order(order_id: int, user: User = Depends(get_current_user), db: A
     if inv:
         data["invoice"] = _invoice_dict(inv, viewer=user)
     return data
+
+
+@router.get("/{order_id}/participants")
+async def get_order_participants(
+    order_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """جزئیات امن طرف مقابل برای پنجره اطلاعات گفتگو؛ اطلاعات تماس هرگز ارسال نمی‌شود."""
+    order = await _get_order_for_operator_or_customer(order_id, user, db)
+    if user.id == order.customer_id:
+        side = "customer"
+        counterpart_id = order.operator_id
+    elif user.id == order.operator_id:
+        side = "operator"
+        counterpart_id = order.customer_id
+    else:
+        raise HTTPException(403, "این اطلاعات فقط برای مشتری و اپراتور سفارش در دسترس است")
+
+    counterpart = await db.get(User, counterpart_id) if counterpart_id else None
+    counterpart_data = None
+    if counterpart:
+        counterpart_data = {
+            "name": counterpart.full_name or "کاربر آفاق",
+            "memberSince": counterpart.created_at.isoformat() if counterpart.created_at else None,
+            "rating": counterpart.avg_rating,
+            "ratingCount": counterpart.rating_count,
+        }
+        if side == "customer":
+            profile = await db.scalar(
+                select(OperatorProfile).where(OperatorProfile.user_id == counterpart.id)
+            )
+            counterpart_data.update({
+                "bio": profile.bio if profile else "",
+                "completedJobs": profile.total_jobs if profile else 0,
+            })
+
+    return {
+        "side": side,
+        "counterpart": counterpart_data,
+        "order": {
+            "title": order.title,
+            "serviceTypeName": order.service_type.name if order.service_type else None,
+            "description": order.description or "",
+            # نشانی اجرای کار فقط برای اپراتور همین سفارش لازم است.
+            "location": order.location if side == "operator" else None,
+            "status": order.status.value,
+            "requestedAt": order.created_at.isoformat() if order.created_at else None,
+            "updatedAt": order.updated_at.isoformat() if order.updated_at else None,
+        },
+    }
 
 
 class AcceptOrder(BaseModel):

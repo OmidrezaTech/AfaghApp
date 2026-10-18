@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
@@ -13,6 +14,10 @@ export default function ChatBox({
   orderId,
   name,
   online = false,
+  conversationTitle,
+  orderStatus,
+  onConversationInfoClick,
+  backHref,
   /** فقط اپراتورِ همین سفارش اجازه ریویو مدارک ضمیمه‌شده را دارد */
   canReview = false,
   /** دکمه‌های هدر چت */
@@ -39,6 +44,10 @@ export default function ChatBox({
   orderId: number;
   name?: string;
   online?: boolean;
+  conversationTitle?: string;
+  orderStatus?: string;
+  onConversationInfoClick?: () => void;
+  backHref?: string;
   canReview?: boolean;
   onComplaint?: () => void;
   onInvoice?: () => void;
@@ -354,89 +363,100 @@ export default function ChatBox({
   };
 
   return (
-    <div className="chat-panel">
-      {/* هدر همیشه یک‌خط: نام طرف مقابل سمت راست، دکمه‌های اقدام سمت چپ */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
-          {name ? (
-            <>
-              <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${online ? "bg-success" : "bg-muted/40"}`}
-              />
-              <span className="truncate">{name}</span>
-              {/* وضعیت آنلاین فقط در عرض کافی */}
-              <span className="hidden shrink-0 text-xs font-normal text-muted sm:inline">
-                {online ? "آنلاین" : "آفلاین"}
-              </span>
-            </>
-          ) : (
-            <>
-              <Icon name="chat" size={16} className="shrink-0" />
-              <span className="truncate">چت سفارش</span>
-            </>
+    <div className="chat-panel messenger-chat">
+      <div className="messenger-chat-header shrink-0 border-b border-line">
+        <div className="messenger-chat-topbar">
+          {backHref && (
+            <Link
+              href={backHref}
+              className="messenger-back-link"
+              aria-label="بازگشت به فهرست گفتگوها"
+              title="بازگشت به فهرست گفتگوها"
+            >
+              <Icon name="back" size={18} />
+            </Link>
           )}
-        </div>
-        {/* هدر: سمت چپ دکمه‌های اقدام — آیکون + عنوان.
-            لیست به‌صورت عمودی جمع می‌شود تا هدر هرگز اسکرول افقی نخورد. */}
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="flex flex-wrap justify-end gap-1">
-            {/* صدور/ویرایش فاکتور (اپراتور) */}
-            {onInvoice && (
-              <HeaderAction
-                icon="tag"
-                label={invoiceLabel}
-                short={invoiceEditing ? "ویرایش فاکتور" : "صدور فاکتور"}
-                onClick={onInvoice}
-                tone="accent"
-              />
-            )}
-
-            {/* تحویل کار به مشتری (اپراتور) */}
-            {onDeliver && (
-              <HeaderAction
-                icon="upload"
-                label="تحویل"
-                onClick={onDeliver}
-                tone="primary"
-              />
-            )}
-
-            {/* تایید کار و امتیاز (مشتری) */}
-            {onRate && (
-              <HeaderAction
-                icon="star"
-                label="تایید کار"
-                onClick={onRate}
-                tone="primary"
-              />
-            )}
-
-            {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
-            {onRateCustomer && (
-              <HeaderAction
-                icon="heart"
-                label="امتیاز به مشتری"
-                onClick={onRateCustomer}
-                tone="warn"
-              />
-            )}
-
-            {/* ثبت شکایت */}
-            {onComplaint && (
-              <HeaderAction
-                icon="gavel"
-                label="شکایت"
-                onClick={onComplaint}
-                tone="danger"
-              />
-            )}
-          </div>
-
-          {isStaff && (
-            <span className="badge shrink-0 bg-warn/10 text-warn">
-              فقط-خواندنی
+          <div className="messenger-contact">
+            <span className="messenger-contact-avatar" aria-hidden="true">
+              <Icon name="user" size={19} />
+              <span className="messenger-presence-dot" data-online={online || undefined} />
             </span>
-          )}
+            <div className="messenger-contact-copy">
+              <span className="messenger-contact-name">{name || "گفتگو"}</span>
+              <span className="messenger-contact-presence">{online ? "آنلاین" : "آفلاین"}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="messenger-more-info"
+            onClick={onConversationInfoClick}
+            aria-label="اطلاعات بیشتر درباره سفارش و مخاطب"
+          >
+            <Icon name="info" size={17} />
+            <span>اطلاعات بیشتر</span>
+          </button>
+        </div>
+
+        <div className="messenger-chat-subbar">
+          <div className="messenger-order-caption">
+            <span className="messenger-order-title">{conversationTitle || "گفتگو"}</span>
+            {orderStatus && <span className="messenger-status-chip">{orderStatus}</span>}
+          </div>
+          <div className="messenger-chat-actions">
+            <div className="messenger-chat-action-list">
+              {/* صدور/ویرایش فاکتور (اپراتور) */}
+              {onInvoice && (
+                <HeaderAction
+                  icon="tag"
+                  label={invoiceLabel}
+                  short={invoiceEditing ? "ویرایش فاکتور" : "صدور فاکتور"}
+                  onClick={onInvoice}
+                  tone="accent"
+                />
+              )}
+
+              {/* تحویل کار به مشتری (اپراتور) */}
+              {onDeliver && (
+                <HeaderAction
+                  icon="upload"
+                  label="تحویل"
+                  onClick={onDeliver}
+                  tone="primary"
+                />
+              )}
+
+              {/* تایید کار و امتیاز (مشتری) */}
+              {onRate && (
+                <HeaderAction
+                  icon="star"
+                  label="تایید کار"
+                  onClick={onRate}
+                  tone="primary"
+                />
+              )}
+
+              {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
+              {onRateCustomer && (
+                <HeaderAction
+                  icon="heart"
+                  label="امتیاز به مشتری"
+                  onClick={onRateCustomer}
+                  tone="warn"
+                />
+              )}
+
+              {/* ثبت شکایت */}
+              {onComplaint && (
+                <HeaderAction
+                  icon="gavel"
+                  label="شکایت"
+                  onClick={onComplaint}
+                  tone="danger"
+                />
+              )}
+            </div>
+            {isStaff && <span className="badge shrink-0 bg-warn/10 text-warn">فقط‌خواندنی</span>}
+          </div>
         </div>
       </div>
 
@@ -451,7 +471,15 @@ export default function ChatBox({
         {loading ? (
           <ChatSkeleton />
         ) : (
-          !messages.length && null
+          !messages.length && (
+            <div className="messenger-chat-empty">
+              <span className="messenger-chat-empty-icon">
+                <Icon name="chat" size={22} />
+              </span>
+              <strong>هنوز پیامی در این گفتگو نیست</strong>
+              <span>پیام‌ها و فایل‌های مربوط به این سفارش را همین‌جا ردوبدل کنید.</span>
+            </div>
+          )
         )}
         {messages.map((m) => {
           const mine = m.senderId === user?.id;
@@ -505,9 +533,7 @@ export default function ChatBox({
                 }
               >
                 {!mine && m.kind !== "system" && (
-                  <div className="mb-1 text-[11px] text-muted">
-                    کاربر #{m.senderId}
-                  </div>
+                  <div className="messenger-message-sender">{name || "طرف گفتگو"}</div>
                 )}
                 {m.title && (
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -583,8 +609,10 @@ export default function ChatBox({
                     )}
                   </div>
                 )}
-                <div className="mt-1 text-[10px] opacity-60">
-                  {faDate(m.createdAt)}
+                <div className="messenger-message-time">
+                  <time dateTime={m.createdAt ?? undefined} title={faDate(m.createdAt)}>
+                    {faTime(m.createdAt)}
+                  </time>
                 </div>
               </div>
             </div>
@@ -618,7 +646,7 @@ export default function ChatBox({
       )}
 
       {!isStaff && !readOnly && !lockedByComplaint && (
-        <div className="shrink-0 border-t border-line p-3">
+        <div className="messenger-composer shrink-0 border-t border-line p-3">
           {error && (
             <div className="mb-3">
               <Alert>{error}</Alert>
@@ -626,7 +654,7 @@ export default function ChatBox({
           )}
 
           {/* نوار سنجاق: فایل تازه، بانک مدارک و اقدامات سفارش */}
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <div className="messenger-composer-tools mb-2 flex flex-wrap items-center gap-1.5">
             <label
               className="btn-ghost cursor-pointer !px-2.5 !py-1.5"
               title="ارسال فایل تازه"
@@ -668,7 +696,7 @@ export default function ChatBox({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="messenger-composer-input flex items-center gap-2">
             <input
               className="input min-w-0 flex-1"
               aria-label="پیام سفارش"
@@ -678,13 +706,17 @@ export default function ChatBox({
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
             />
             <button
-              className="btn-primary"
+              type="button"
+              className="messenger-send-button btn-primary"
+              aria-label="ارسال پیام"
               onClick={send}
               disabled={sending || !text.trim()}
             >
-              ارسال
+              <Icon name="send" size={16} />
+              <span>ارسال</span>
             </button>
           </div>
+          <p className="messenger-composer-hint">برای ارسال سریع، Enter را بزنید.</p>
           {sending && (
             <div className="mt-2 text-xs text-muted">در حال ارسال...</div>
           )}
@@ -732,6 +764,18 @@ function ChatSkeleton() {
       </p>
     </div>
   );
+}
+
+function faTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("fa-IR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
 }
 
 /* ---------------- پیام‌های مالی و نظر داخل چت ---------------- */

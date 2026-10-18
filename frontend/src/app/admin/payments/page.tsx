@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Empty, Spinner, FilterTabs, PageHeader } from "@/components/ui";
 import Icon, { type IconName } from "@/components/Icon";
-import { faDate, money } from "@/lib/types";
+import Dialog from "@/components/Dialog";
+import { faDate, formatThousands, money, numericDigits } from "@/lib/types";
 
 interface Charge {
   id: number;
@@ -44,6 +45,9 @@ export default function AdminPayments() {
   // ویرایش مبلغ شارژ: مقدار پیشنهادی هر ردیف (۰ = ویرایش‌نشده)
   const [amountDraft, setAmountDraft] = useState<Record<number, number>>({});
   const [savingId, setSavingId] = useState(0);
+  const [reviewTarget, setReviewTarget] = useState<{ id: number; approve: boolean } | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [reviewingId, setReviewingId] = useState(0);
 
   const load = () => {
     api
@@ -89,7 +93,7 @@ export default function AdminPayments() {
     }
   };
 
-  const reviewCharge = async (id: number, approve: boolean) => {
+  const reviewCharge = async (id: number, approve: boolean, note: string) => {
     setError("");
     setOk("");
     // اگر مبلغ اصلاح‌نشده باقی مانده، همان لحظه در درخواست تایید اعمال می‌شود
@@ -101,7 +105,7 @@ export default function AdminPayments() {
     try {
       await api.post(`/api/wallet/charges/${id}/review`, {
         approve,
-        note: "",
+        note: note.trim(),
         ...(hasDraft ? { amount: draft } : {}),
       });
       setAmountDraft((d) => {
@@ -114,6 +118,8 @@ export default function AdminPayments() {
           ? "شارژ تایید و به کیف پول کاربر اضافه شد"
           : "درخواست شارژ رد شد",
       );
+      setReviewTarget(null);
+      setReviewNote("");
       load();
     } catch (e: any) {
       setError(e.message);
@@ -252,20 +258,17 @@ export default function AdminPayments() {
                     {/* ویرایش مبلغ */}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={1}
-                        step={1000}
                         aria-label={`مبلغ درست شارژ برای ${c.userName ?? c.userId}`}
-                        className="input w-40 !py-1.5 text-sm"
-                        placeholder={String(c.amount)}
-                        value={draft ?? ""}
-                        onChange={(e) =>
-                          setAmountDraft((d) => ({
-                            ...d,
-                            [c.id]: Number(e.target.value.replace(/[^\d]/g, "")),
-                          }))
-                        }
+                        className="input w-44 !py-1.5 text-sm"
+                        dir="ltr"
+                        placeholder={formatThousands(c.amount)}
+                        value={draft == null ? "" : formatThousands(draft)}
+                        onChange={(e) => {
+                          const digits = numericDigits(e.target.value);
+                          setAmountDraft((d) => ({ ...d, [c.id]: digits ? Number(digits) : 0 }));
+                        }}
                       />
                       {dirty && (
                         <>
@@ -295,13 +298,13 @@ export default function AdminPayments() {
                   <div className="flex flex-col gap-2">
                     <button
                       className="btn-success"
-                      onClick={() => reviewCharge(c.id, true)}
+                      onClick={() => { setReviewTarget({ id: c.id, approve: true }); setReviewNote(""); }}
                     >
                       <Icon name="check" size={15} /> تایید و شارژ
                     </button>
                     <button
                       className="btn-danger"
-                      onClick={() => reviewCharge(c.id, false)}
+                      onClick={() => { setReviewTarget({ id: c.id, approve: false }); setReviewNote(""); }}
                     >
                       <Icon name="x" size={15} /> رد
                     </button>
@@ -311,6 +314,54 @@ export default function AdminPayments() {
             })}
           </div>
         ))}
+
+      <Dialog
+        open={reviewTarget !== null}
+        onClose={() => { if (!reviewingId) setReviewTarget(null); }}
+        title={reviewTarget?.approve ? "تایید درخواست شارژ" : "رد درخواست شارژ"}
+      >
+        <form
+          className="space-y-4 p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!reviewTarget) return;
+            void (async () => {
+              setReviewingId(reviewTarget.id);
+              try {
+                await reviewCharge(reviewTarget.id, reviewTarget.approve, reviewNote);
+              } finally {
+                setReviewingId(0);
+              }
+            })();
+          }}
+        >
+          <p className="text-sm leading-6 text-muted">
+            {reviewTarget?.approve
+              ? "در صورت نیاز، پیامی برای مشتری ثبت کنید. خالی گذاشتن این بخش هم مجاز است."
+              : "برای رد درخواست، دلیل را بنویسید. این پیام در سوابق شارژ کیف پول مشتری نمایش داده می‌شود."}
+          </p>
+          <label className="block text-sm font-semibold">
+            پیام به مشتری {reviewTarget?.approve ? "(اختیاری)" : "(الزامی)"}
+            <textarea
+              autoFocus
+              required={!reviewTarget?.approve}
+              maxLength={500}
+              rows={4}
+              className="input mt-2 w-full resize-y"
+              value={reviewNote}
+              onChange={(e) => setReviewNote(e.target.value)}
+              placeholder={reviewTarget?.approve ? "مثلاً رسید بررسی شد و مبلغ به کیف پول اضافه شد" : "دلیل رد درخواست را توضیح دهید..."}
+            />
+          </label>
+          {error && <Alert>{error}</Alert>}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" disabled={!!reviewingId} onClick={() => setReviewTarget(null)}>انصراف</button>
+            <button type="submit" className={reviewTarget?.approve ? "btn-success" : "btn-danger"} disabled={!!reviewingId || (!reviewTarget?.approve && !reviewNote.trim())}>
+              {reviewingId ? "در حال ثبت..." : reviewTarget?.approve ? "ثبت تایید" : "ثبت رد درخواست"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* ===== تب تسویه‌ها ===== */}
       {tab === "settlements" &&

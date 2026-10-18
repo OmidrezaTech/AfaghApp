@@ -220,6 +220,19 @@ export function money(n: number | null | undefined): string {
   return new Intl.NumberFormat("fa-IR").format(n) + " تومان";
 }
 
+/** عددهای ورودی مالی را با جداکنندهٔ سه‌رقمی و رقم‌های لاتین نمایش می‌دهد. */
+export function numericDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/\D/g, "");
+}
+
+export function formatThousands(value: string | number): string {
+  const digits = numericDigits(String(value));
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 export function faDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   try {

@@ -16,7 +16,7 @@ import {
   type Order,
 } from "@/lib/types";
 
-/** نقطه سبز آنلاین / خاکستری آفلاین */
+/** نشانگر وضعیت آنلاین مخاطب */
 function OnlineDot({
   id,
   fallback,
@@ -91,7 +91,7 @@ export default function CustomerHome() {
     );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="messenger-list-page mx-auto max-w-4xl space-y-6">
       <PageHeader
         title="گفتگوها و سفارش‌ها"
         description={
@@ -125,15 +125,15 @@ export default function CustomerHome() {
             }
           />
         ) : (
-          <div className="card !p-0 divide-y divide-line overflow-hidden">
+          <div className="messenger-list-card card !p-0 divide-y divide-line overflow-hidden">
             {active.map((o) => (
               <Link
                 key={o.id}
                 href={`/app/orders/${o.id}`}
-                className="flex items-center gap-3 p-4 transition-colors hover:bg-ink/[0.04]"
+                className="messenger-list-row flex items-center gap-3 p-4 transition-colors hover:bg-ink/[0.04]"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
-                  <Icon name="box" size={20} />
+                <div className="messenger-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                  <span>{(o.operatorName ?? "آ").trim().slice(0, 1)}</span>
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
@@ -154,8 +154,8 @@ export default function CustomerHome() {
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs text-muted">
-                      {ORDER_STATUS_FA[o.status] ?? o.status}
+                    <span className="messenger-preview min-w-0 truncate text-xs text-muted">
+                      {o.title || ORDER_STATUS_FA[o.status] || o.status}
                     </span>
                     {o.amount > 0 && (
                       <span className="shrink-0 text-xs font-bold text-warn">
@@ -191,24 +191,21 @@ export default function CustomerHome() {
           (archive.length === 0 ? (
             <Empty text="آرشیو خالی است" />
           ) : (
-            <div className="card mt-3 !p-0 divide-y divide-line overflow-hidden">
+            <div className="messenger-list-card card mt-3 !p-0 divide-y divide-line overflow-hidden">
               {archive.map((o) => (
                 <Link
                   key={o.id}
                   href={`/app/orders/${o.id}`}
-                  className="flex items-center gap-3 p-3.5 opacity-80 transition-colors hover:bg-ink/[0.04] hover:opacity-100"
+                  className="messenger-list-row flex items-center gap-3 p-3.5 opacity-80 transition-colors hover:bg-ink/[0.04] hover:opacity-100"
                 >
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                    className={`messenger-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                       o.status === "completed"
                         ? "bg-success/10 text-success"
                         : "bg-danger/10 text-danger"
                     }`}
                   >
-                    <Icon
-                      name={o.status === "completed" ? "check" : "x"}
-                      size={16}
-                    />
+                    <span>{(o.operatorName ?? "آ").trim().slice(0, 1)}</span>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">

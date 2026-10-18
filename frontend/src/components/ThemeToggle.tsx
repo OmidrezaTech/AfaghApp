@@ -35,19 +35,29 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
     );
   }
 
+  const options: { mode: ThemeMode; label: string; icon: string }[] = [
+    { mode: "dark", label: "شب", icon: "moon" },
+    { mode: "light", label: "روز", icon: "sun" },
+    { mode: "system", label: "سیستم", icon: "monitor" },
+  ];
+
   return (
-    <label className="flex flex-wrap items-center justify-between gap-3">
+    <div className="theme-mode-picker">
       <span className="text-sm font-medium">حالت نمایش</span>
-      <select
-        aria-label="حالت نمایش"
-        value={mode}
-        onChange={(event) => setMode(event.target.value as ThemeMode)}
-        className="input min-w-[140px] max-w-full"
-      >
-        <option value="system">سیستم دستگاه</option>
-        <option value="light">روز روشن</option>
-        <option value="dark">شب تاریک</option>
-      </select>
-    </label>
+      <div className="theme-mode-options" role="group" aria-label="حالت نمایش">
+        {options.map((option) => (
+          <button
+            key={option.mode}
+            type="button"
+            aria-pressed={mode === option.mode}
+            onClick={() => setMode(option.mode)}
+            className={"theme-mode-option " + (mode === option.mode ? "is-active" : "")}
+          >
+            <Icon name={option.icon} size={17} />
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

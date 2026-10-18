@@ -258,14 +258,19 @@ export default function ProfilePage() {
 
   return (
     <Shell>
-      <div className="space-y-4">
-        <h1 className="page-title ">پروفایل من</h1>
+      <div className={"profile-page " + (isOperator ? "profile-page-operator" : "")}>
+        <div className="profile-page-heading">
+          <div>
+            <h1 className="page-title">پروفایل من</h1>
+            <p className="mt-1 text-sm text-muted">اطلاعات حساب و تنظیمات فضای کارتان را مدیریت کنید.</p>
+          </div>
+        </div>
 
         {ok && <Alert tone="success">{ok}</Alert>}
         {error && <Alert>{error}</Alert>}
 
         {/* کارت هویت */}
-        <div className="card flex items-center gap-4 p-5">
+        <div className="profile-hero card flex items-center gap-4 p-5">
           <label
             className="relative shrink-0 cursor-pointer"
             title="تغییر عکس پروفایل"
@@ -279,7 +284,7 @@ export default function ProfilePage() {
                 className="h-16 w-16 rounded-xl border border-line object-cover"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-line bg-panel2 text-muted">
+              <div className="profile-avatar-fallback flex h-16 w-16 items-center justify-center rounded-2xl border border-line bg-panel2 text-muted">
                 <span className="text-xl font-medium">
                   {user.fullName?.trim().charAt(0) || "آ"}
                 </span>
@@ -345,15 +350,15 @@ export default function ProfilePage() {
           </button>
         </section>
 
-        <section id="profile-settings" className="mobile-profile-tools card scroll-mt-24 space-y-4 p-5 lg:hidden">
+        <section id="profile-settings" className="profile-settings-card card scroll-mt-24 space-y-4 p-5">
           <div>
             <h2 className="text-sm font-bold">تنظیمات و دسترسی‌ها</h2>
             <p className="mt-1 text-xs leading-6 text-muted">ظاهر برنامه و اعلان‌های این مرورگر را مدیریت کنید.</p>
           </div>
-          <div className="rounded-xl border border-line px-3 py-2">
+          <div className="rounded-2xl border border-line bg-panel2/40 p-4">
             <ThemeToggle />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel2/40 p-4">
             <span className="text-sm font-medium">نصب و اعلان‌های برنامه</span>
             <BrowserAppControls showLabels />
           </div>
@@ -364,7 +369,7 @@ export default function ProfilePage() {
         </section>
 
         {/* اطلاعات جزئی */}
-        <div id="profile-info" className="card scroll-mt-24 p-5">
+        <div id="profile-info" className="profile-section-card card scroll-mt-24 p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold">مشخصات شخصی</h2>
             <button
@@ -510,7 +515,7 @@ export default function ProfilePage() {
 
         {/* بخش موسسه - فقط برای اپراتور/مدیر موسسه */}
         {isOperator && (
-          <div className="card space-y-4 p-5">
+          <div className="profile-institute-card card space-y-4 p-5">
             <h2 className="text-sm font-bold">موسسه</h2>
 
             {institute === undefined ? (
@@ -866,7 +871,7 @@ export default function ProfilePage() {
 
         {/* نمودار عملکرد من (اپراتور/مدیر موسسه) */}
         {isOperator && (
-          <div className="card space-y-4 p-5">
+          <div className="profile-stats-card card space-y-4 p-5">
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <Icon name="dashboard" size={16} className="text-accent" />
               نمودار عملکرد من
@@ -915,7 +920,7 @@ function MyDocuments() {
   };
 
   return (
-    <div className="card p-5">
+    <div className="profile-documents-card card p-5">
       <h2 className="mb-3 text-sm font-bold">مدارک ثبت‌نام من</h2>
       <div className="space-y-2">
         {docs.map((d) => (

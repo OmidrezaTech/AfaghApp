@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -225,7 +225,7 @@ async def edit_charge_amount(
 
 class ReviewCharge(BaseModel):
     approve: bool
-    note: str = ""
+    note: str = Field(default="", max_length=500)
     # مبلغ نهایی (اختیاری) — اگر ارسال شود همان لحظه جای مبلغ قبلی می‌نشیند
     amount: int | None = None
 
@@ -252,8 +252,12 @@ async def review_charge(
         ch.amount = body.amount
         ch.amount_edited_by = admin.id
 
+    note = body.note.strip()
+    if not body.approve and not note:
+        raise HTTPException(400, "برای رد درخواست، نوشتن دلیل الزامی است")
+
     ch.reviewed_by = admin.id
-    ch.review_note = body.note or None
+    ch.review_note = note or None
 
     if body.approve:
         ch.status = "approved"
@@ -270,7 +274,7 @@ async def review_charge(
         await notify.emit_to_user(
             ch.user_id,
             "wallet:charge-approved",
-            {"chargeId": ch.id, "amount": ch.amount},
+            {"chargeId": ch.id, "amount": ch.amount, "note": ch.review_note},
         )
     else:
         ch.status = "rejected"
@@ -278,7 +282,7 @@ async def review_charge(
         await notify.emit_to_user(
             ch.user_id,
             "wallet:charge-rejected",
-            {"chargeId": ch.id, "amount": ch.amount},
+            {"chargeId": ch.id, "amount": ch.amount, "note": ch.review_note},
         )
     return {"ok": True, "status": ch.status, "amount": ch.amount}
 

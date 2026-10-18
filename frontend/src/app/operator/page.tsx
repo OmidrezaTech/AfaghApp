@@ -86,7 +86,7 @@ export default function OperatorHome() {
       await api.post(`/api/orders/${id}/accept`, { accept });
       if (accept) {
         // سوییچ مستقیم به پیام‌رسان سفارش
-        router.push(`/app/orders/${id}`);
+        router.push(`/operator/jobs?order=${id}`);
       } else {
         load();
       }
