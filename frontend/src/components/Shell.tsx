@@ -45,7 +45,7 @@ const isGroup = (
 /** منوی پنل: گروه‌بندی شده تا زیرمنو جای تب را بگیرد و اسکرول‌بار کوتاه بماند */
 const NAV: Record<Role, Entry[]> = {
   customer: [
-    { href: "/app", label: "گفتگوها", icon: "chat" },
+    { href: "/app", label: "کارهای من", icon: "chat" },
     { href: "/app/vault", label: "بانک مدارک", icon: "archive" },
     { href: "/app/complaints", label: "شکایات من", icon: "gavel" },
     { href: "/app/wallet", label: "کیف پول", icon: "wallet" },
@@ -390,11 +390,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/app/orders/") ||
     ["/support-center", "/support", "/admin/chats"].includes(pathname);
   const orderChatPage = pathname.startsWith("/app/orders/");
+  const customerPage = user.role === "customer";
   const compactWorkspacePage = [
     "/operator",
     "/operator/jobs",
     "/operator/wallet",
     "/operator/complaints",
+    "/app",
+    "/app/vault",
+    "/app/complaints",
+    "/app/wallet",
     "/support-center",
     "/profile",
   ].includes(pathname);
@@ -645,7 +650,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               ? "order-chat-main-content flex min-h-0 w-full flex-1 flex-col overflow-hidden"
               : compactWorkspacePage
                 ? "compact-page-content mx-auto flex w-full min-w-0 flex-col gap-4 px-2 py-2"
-                : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
+                : customerPage
+                  ? `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-2 py-2" : `px-2 py-2 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`
+                  : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
           >
             <AnnouncementBanner />
             {user.status === "pending" && user.role === "operator" && (

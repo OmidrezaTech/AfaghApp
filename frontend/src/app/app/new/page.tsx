@@ -41,7 +41,7 @@ export default function NewOrderPage() {
         serviceTypeId: t.id,
         description: "",
       });
-      router.replace(`/app/orders/${order.id}`);
+      router.replace(`/app?order=${order.id}`);
     } catch (e: any) {
       setError(e.message);
       setBusyId(null);

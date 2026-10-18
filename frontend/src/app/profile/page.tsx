@@ -255,10 +255,11 @@ export default function ProfilePage() {
 
   const isOperator =
     user.role === "operator" || user.role === "institute_manager";
+  const useWorkspaceLayout = isOperator || user.role === "customer";
 
   return (
     <Shell>
-      <div className={"profile-page " + (isOperator ? "profile-page-operator" : "")}>
+      <div className={`profile-page ${useWorkspaceLayout ? "profile-page-workspace" : ""} ${isOperator ? "profile-page-operator" : ""} ${user.role === "customer" ? "profile-page-customer" : ""}`}>
         <div className="profile-page-heading">
           <div>
             <h1 className="page-title">پروفایل من</h1>
@@ -369,9 +370,9 @@ export default function ProfilePage() {
         </section>
 
         {/* اطلاعات جزئی */}
-        <div id="profile-info" className="profile-section-card card scroll-mt-24 p-5">
+        <div id="profile-info" className="profile-section-card profile-personal-card card scroll-mt-24 p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold">مشخصات شخصی</h2>
+            <h2 className="profile-personal-title text-sm font-bold">مشخصات شخصی</h2>
             <button
               className="text-sm text-accent"
               onClick={() => setEditing(!editing)}
@@ -381,7 +382,7 @@ export default function ProfilePage() {
           </div>
 
           {editing ? (
-            <div className="space-y-3">
+            <div className="profile-personal-fields space-y-3">
               <div>
                 <label className="field">
                   <span className="label">نام و نام خانوادگی</span>
@@ -488,7 +489,7 @@ export default function ProfilePage() {
               </button>
             </div>
           ) : (
-            <div className="space-y-2 text-sm">
+            <div className="profile-personal-fields space-y-2 text-sm">
               <Row label="شماره همراه (نام کاربری)" value={user.phone} ltr />
               <Row label="سطح دسترسی" value={<RoleBadge role={user.role} />} />
               <Row
