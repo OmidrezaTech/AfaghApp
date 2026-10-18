@@ -117,8 +117,8 @@ export default function ComplaintPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="complaint-page">
+      <div className="complaint-page-heading flex flex-wrap items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-xl font-semibold">
           <Icon name="badge" size={22} className="text-accent" />
           شکایات
@@ -152,7 +152,7 @@ export default function ComplaintPanel({
       ) : (
         <div className="space-y-3">
           {rows.map((c) => (
-            <div key={c.id} className="card space-y-3 p-5">
+            <div key={c.id} className="complaint-case-card card space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-semibold">
                   شکایت #{c.id}

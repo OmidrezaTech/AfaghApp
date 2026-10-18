@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -702,13 +703,12 @@ def _member_dict(u: User) -> dict:
 
 
 def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
-    """ساخت آمار از لیست سفارش‌ها: وضعیت‌ها، مهارت‌ها (دسته‌بندی) و روند ۶ ماه اخیر.
-
-    ماه‌ها به‌صورت میلادی YYYY-MM برمی‌گردند؛ فرانت با Intl تقویم شمسی نمایش می‌دهد.
-    """
+    """ساخت آمار سفارش‌ها با بازه‌های ساعتی، روزانه و ماهانه به وقت ایران."""
     by_status: dict[str, int] = {}
     by_category: dict[str, dict] = {}
-    monthly: dict[str, int] = {}
+    hourly: dict[str, dict] = {}
+    daily: dict[str, dict] = {}
+    monthly: dict[str, dict] = {}
     for o in orders:
         st = o.status.value
         by_status[st] = by_status.get(st, 0) + 1
@@ -719,23 +719,43 @@ def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
             cat["completed"] += 1
             cat["earned"] += o.operator_amount or 0
         if o.created_at:
-            key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m")
-            if key not in monthly:
-                monthly[key] = {"count": 0, "earned": 0}
-            monthly[key]["count"] += 1
-            if st == "completed":
-                monthly[key]["earned"] += o.operator_amount or 0
+            created = o.created_at.astimezone(ZoneInfo("Asia/Tehran"))
+            for target, key in (
+                (hourly, created.strftime("%Y-%m-%dT%H")),
+                (daily, created.strftime("%Y-%m-%d")),
+                (monthly, created.strftime("%Y-%m")),
+            ):
+                bucket = target.setdefault(key, {"count": 0, "earned": 0})
+                bucket["count"] += 1
+                if st == "completed":
+                    bucket["earned"] += o.operator_amount or 0
 
-    # ۶ ماه اخیر شامل ماه‌های خالی
-    now = datetime.now(timezone.utc)
+    now = datetime.now(ZoneInfo("Asia/Tehran"))
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+    hour_keys = [
+        (current_hour - timedelta(hours=offset)).strftime("%Y-%m-%dT%H")
+        for offset in range(23, -1, -1)
+    ]
+    current_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_keys = [
+        (current_day - timedelta(days=offset)).strftime("%Y-%m-%d")
+        for offset in range(29, -1, -1)
+    ]
     y, m = now.year, now.month
-    keys: list[str] = []
-    for _ in range(6):
-        keys.append(f"{y:04d}-{m:02d}")
+    month_keys: list[str] = []
+    for _ in range(12):
+        month_keys.append(f"{y:04d}-{m:02d}")
         m -= 1
         if m == 0:
             m, y = 12, y - 1
-    keys.reverse()
+    month_keys.reverse()
+
+    def filled_series(source: dict, keys: list[str], field: str) -> list[dict]:
+        return [
+            {field: key, "count": source.get(key, {}).get("count", 0),
+             "earned": source.get(key, {}).get("earned", 0)}
+            for key in keys
+        ]
 
     return {
         "total": len(orders),
@@ -744,10 +764,9 @@ def _orders_stats(orders: list, avg_rating: float, rating_count: int) -> dict:
             ({"name": k, **v} for k, v in by_category.items()),
             key=lambda x: -x["total"],
         ),
-        "monthly": [
-            {"month": k, "count": monthly.get(k, {}).get("count", 0), "earned": monthly.get(k, {}).get("earned", 0)}
-            for k in keys
-        ],
+        "hourly": filled_series(hourly, hour_keys, "hour"),
+        "daily": filled_series(daily, day_keys, "date"),
+        "monthly": filled_series(monthly, month_keys, "month"),
         "avgRating": round(avg_rating or 0, 2),
         "ratingCount": rating_count,
     }

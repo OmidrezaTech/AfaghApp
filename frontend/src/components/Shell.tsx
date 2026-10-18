@@ -390,6 +390,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/app/orders/") ||
     ["/support-center", "/support", "/admin/chats"].includes(pathname);
   const orderChatPage = pathname.startsWith("/app/orders/");
+  const compactWorkspacePage = [
+    "/operator",
+    "/operator/jobs",
+    "/operator/wallet",
+    "/operator/complaints",
+    "/support-center",
+    "/profile",
+  ].includes(pathname);
   const activeHref = activeItem?.href;
   const mobileQuickNav: Item[] | null =
     user.role === "customer"
@@ -630,12 +638,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className={`min-w-0 flex-1 focus:outline-none ${orderChatPage ? "order-chat-main" : "pb-24 lg:pb-8"}`}
+          className={`min-w-0 flex-1 focus:outline-none ${orderChatPage ? "order-chat-main" : compactWorkspacePage ? "compact-page-main pb-24 lg:pb-8" : "pb-24 lg:pb-8"}`}
         >
           <div
             className={orderChatPage
               ? "order-chat-main-content flex min-h-0 w-full flex-1 flex-col overflow-hidden"
-              : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
+              : compactWorkspacePage
+                ? "compact-page-content mx-auto flex w-full min-w-0 flex-col gap-4 px-2 py-2"
+                : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
           >
             <AnnouncementBanner />
             {user.status === "pending" && user.role === "operator" && (

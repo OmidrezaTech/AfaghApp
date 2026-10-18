@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Empty, Spinner, StatCard, ErrorState } from "@/components/ui";
-import { money } from "@/lib/types";
 import Icon, { type IconName } from "@/components/Icon";
 import TrendChart from "@/components/TrendChart";
 
@@ -16,6 +15,8 @@ export interface OperatorStatsData {
     completed: number;
     earned: number;
   }[];
+  hourly?: { hour: string; count: number; earned?: number }[];
+  daily?: { date: string; count: number; earned?: number }[];
   monthly: { month: string; count: number; earned?: number }[];
   avgRating: number;
   ratingCount: number;
@@ -42,6 +43,16 @@ const BAR_COLORS = [
   "bg-accent/60",
 ];
 
+type TrendRange = "day" | "week" | "month" | "threeMonths" | "sixMonths" | "year";
+const TREND_RANGES: { id: TrendRange; label: string; title: string }[] = [
+  { id: "day", label: "روز", title: "روند ۲۴ ساعت اخیر — ساعتی" },
+  { id: "week", label: "هفته", title: "روند هفته اخیر — روزانه" },
+  { id: "month", label: "۳۰ روز", title: "روند ۳۰ روز اخیر — روزانه" },
+  { id: "threeMonths", label: "۳ ماه", title: "روند سه‌ماهه — ماهانه" },
+  { id: "sixMonths", label: "۶ ماه", title: "روند شش‌ماهه — ماهانه" },
+  { id: "year", label: "یک سال", title: "روند یک‌سال اخیر — ماهانه" },
+];
+
 /** نام ماه شمسی از کلید میلادی YYYY-MM (با Intl) */
 function jalaliMonthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
@@ -51,6 +62,14 @@ function jalaliMonthLabel(key: string): string {
     timeZone: "UTC",
   }).format(d);
   return s;
+}
+
+function jalaliDateLabel(key: string, options: Intl.DateTimeFormatOptions): string {
+  const [datePart, hourPart] = key.split("T");
+  const [y, m, d] = datePart.split("-").map(Number);
+  const hour = hourPart === undefined ? 12 : Number(hourPart);
+  const date = new Date(Date.UTC(y, m - 1, d, hour));
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { ...options, timeZone: "UTC" }).format(date);
 }
 
 function SummaryCard({
@@ -77,9 +96,16 @@ function SummaryCard({
  * نمودار عملکرد اپراتور: خلاصه، مهارت‌ها (دسته‌بندی) و روند ۶ ماه اخیر.
  * برای خودِ اپراتور، ادمین و مدیر موسسه (اعضای تیم) استفاده می‌شود.
  */
-export default function OperatorStats({ endpoint }: { endpoint: string }) {
+export default function OperatorStats({
+  endpoint,
+  dashboardLayout = false,
+}: {
+  endpoint: string;
+  dashboardLayout?: boolean;
+}) {
   const [stats, setStats] = useState<OperatorStatsData | null>(null);
   const [error, setError] = useState("");
+  const [trendRange, setTrendRange] = useState<TrendRange>("sixMonths");
 
   useEffect(() => {
     api
@@ -92,7 +118,6 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
   if (!stats) return <Spinner />;
 
   const maxCat = Math.max(1, ...stats.byCategory.map((c) => c.total));
-  const maxMonth = Math.max(1, ...stats.monthly.map((m) => m.count));
   const completed = Number(stats.byStatus["completed"] ?? 0);
   const cancelled = Number(stats.byStatus["cancelled"] ?? 0);
   const disputed = Number(stats.byStatus["disputed"] ?? 0);
@@ -102,6 +127,68 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
   const disputeRate = stats.total
     ? Math.round((disputed / stats.total) * 100)
     : 0;
+  const trendPoints = (() => {
+    if (trendRange === "day") {
+      return (stats.hourly ?? []).slice(-24).map((point, index) => ({
+        label: jalaliDateLabel(point.hour, { weekday: "long", day: "numeric", month: "long", hour: "2-digit" }),
+        axisLabel: index % 3 === 0 || index === 23 ? jalaliDateLabel(point.hour, { hour: "2-digit" }) : "",
+        count: point.count,
+        earned: point.earned ?? 0,
+      }));
+    }
+    if (trendRange === "week" || trendRange === "month") {
+      const points = (stats.daily ?? []).slice(trendRange === "week" ? -7 : -30);
+      return points.map((point, index) => ({
+        label: jalaliDateLabel(point.date, { weekday: "long", day: "numeric", month: "long" }),
+        axisLabel: trendRange === "week"
+          ? jalaliDateLabel(point.date, { weekday: "short" })
+          : (index % 5 === 0 || index === points.length - 1 ? jalaliDateLabel(point.date, { day: "numeric" }) : ""),
+        count: point.count,
+        earned: point.earned ?? 0,
+      }));
+    }
+    const limit = trendRange === "threeMonths" ? 3 : trendRange === "sixMonths" ? 6 : 12;
+    return stats.monthly.slice(-limit).map((point) => ({
+      label: jalaliMonthLabel(point.month),
+      axisLabel: jalaliMonthLabel(point.month),
+      count: point.count,
+      earned: point.earned ?? 0,
+    }));
+  })();
+  const trendTitle = TREND_RANGES.find((range) => range.id === trendRange)?.title;
+  const categoryPanel = stats.byCategory.length > 0 ? (
+    <div className={`card ${dashboardLayout ? "operator-stats-category-card" : "p-5"}`}>
+      <h3 className="mb-4 flex items-center gap-2 text-xs font-bold text-muted">
+        <Icon name="badge" size={14} className="text-accent" />
+        مهارت‌ها — توزیع کارها بر اساس دسته‌بندی
+      </h3>
+      <div className={dashboardLayout ? "space-y-3" : "space-y-3.5"}>
+        {(dashboardLayout ? stats.byCategory.slice(0, 6) : stats.byCategory).map((c, i) => (
+          <div key={c.name}>
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-1.5 font-bold">
+                <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${i === 0 ? "bg-brand" : "bg-muted/50"}`} />
+                <span className="truncate">{c.name}</span>
+                {i === 0 && <span className="badge shrink-0 bg-accent/10 text-accent">تخصص اصلی</span>}
+              </span>
+              <span className="shrink-0 text-muted">
+                <b className="text-ink">{c.total.toLocaleString("fa-IR")}</b> کار
+                {c.completed > 0 && <span className="text-success"> · {c.completed.toLocaleString("fa-IR")} تکمیل</span>}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/40">
+              <div className={`h-full rounded-full ${BAR_COLORS[i % BAR_COLORS.length]}`} style={{ width: `${Math.max(5, (c.total / maxCat) * 100)}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {!dashboardLayout && (
+        <p className="mt-4 rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
+          بیشترین تجربه شما در «{stats.byCategory[0].name}» است. با بررسی دسته‌های دیگر می‌توانید حوزه‌های تازه‌ای برای فعالیت پیدا کنید.
+        </p>
+      )}
+    </div>
+  ) : null;
 
   return (
     <div className="space-y-4">
@@ -121,7 +208,7 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
         <SummaryCard
           icon="bell"
           value={`${disputeRate.toLocaleString("fa-IR")}٪`}
-          label="نرخ داوری (نقطه ضعف)"
+          label="نرخ ارجاع به داوری"
           tone={disputeRate > 0 ? "text-danger" : "text-muted"}
         />
         <StatCard
@@ -142,73 +229,31 @@ export default function OperatorStats({ endpoint }: { endpoint: string }) {
         <Empty text="هنوز کاری انجام نداده است" />
       ) : (
         <>
-          {/* دید کلی: میله (تعداد) + خط (درآمد) */}
-          <TrendChart
-            points={stats.monthly.map((m) => ({
-              label: jalaliMonthLabel(m.month),
-              count: m.count,
-              earned: m.earned ?? 0,
-            }))}
-          />
-
-          {/* مهارت‌ها: دسته‌بندی کارها */}
-          {stats.byCategory.length > 0 && (
-            <div className="card p-5">
-              <h3 className="mb-4 flex items-center gap-2 text-xs font-bold text-muted">
-                <Icon name="badge" size={14} className="text-accent" />
-                مهارت‌ها — توزیع کارها بر اساس دسته‌بندی
-              </h3>
-              <div className="space-y-3.5">
-                {stats.byCategory.map((c, i) => (
-                  <div key={c.name}>
-                    <div className="mb-1.5 flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 font-bold">
-                        <span
-                          className={`inline-block h-2 w-2 rounded-full ${i === 0 ? "bg-brand" : "bg-muted/50"}`}
-                        />
-                        {c.name}
-                        {i === 0 && (
-                          <span className="badge bg-accent/10 text-accent">
-                            تخصص اصلی
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-muted">
-                        <b className="text-ink">
-                          {c.total.toLocaleString("fa-IR")}
-                        </b>{" "}
-                        کار
-                        {c.completed > 0 && (
-                          <span className="text-success">
-                            {" "}
-                            · {c.completed.toLocaleString("fa-IR")} تکمیل
-                          </span>
-                        )}
-                        {c.earned > 0 && (
-                          <span className="text-success">
-                            {" "}
-                            · {money(c.earned)}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/40">
-                      <div
-                        className={`h-full rounded-full ${BAR_COLORS[i % BAR_COLORS.length]}`}
-                        style={{
-                          width: `${Math.max(5, (c.total / maxCat) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
+          {dashboardLayout ? (
+            <>
+              <div className="operator-chart-range" role="group" aria-label="بازه زمانی نمودار">
+                {TREND_RANGES.map((range) => (
+                  <button
+                    key={range.id}
+                    type="button"
+                    className={trendRange === range.id ? "operator-chart-range-active" : ""}
+                    aria-pressed={trendRange === range.id}
+                    onClick={() => setTrendRange(range.id)}
+                  >
+                    {range.label}
+                  </button>
                 ))}
               </div>
-              <p className="mt-4 rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
-                بیشترین تجربه در «{stats.byCategory[0].name}» است. دسته‌هایی که
-                کار کمتری دارند، نقطه ضعف مهارتی محسوب می‌شوند — برای مدیریت
-                بهتر روی آن‌ها تمرکز کنید.
-              </p>
-            </div>
+              <div className={`operator-stats-dashboard-grid ${categoryPanel ? "has-categories" : "chart-only"}`}>
+                <TrendChart points={trendPoints} height={240} moneyLabel="تومان" title={trendTitle} />
+                {categoryPanel}
+              </div>
+            </>
+          ) : (
+            <>
+              <TrendChart points={trendPoints} height={240} moneyLabel="تومان" title={trendTitle} />
+              {categoryPanel}
+            </>
           )}
 
           {/* وضعیت کارها */}
