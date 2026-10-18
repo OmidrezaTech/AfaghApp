@@ -65,12 +65,13 @@ interface ReportsData {
     cancelled: number;
     disputed: number;
   };
-  series?: { bucket: string; count: number; earned: number }[];
+  series?: { bucket: string; bucketEnd?: string; count: number; earned: number }[];
 }
 
 type TabKey = "reports" | "worklog" | "members" | "invite" | "calendar";
 
 const RANGE_FA: Record<string, string> = {
+  day: "روز",
   week: "هفته",
   month: "ماه",
   quarter: "سه ماه",
@@ -92,6 +93,17 @@ function jalaliMonthLabel(key: string): string {
     month: "long",
     timeZone: "UTC",
   }).format(d);
+}
+
+function reportDateLabel(key: string, options: Intl.DateTimeFormatOptions): string {
+  const [datePart, hourPart] = key.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  const hour = hourPart ? Number(hourPart) : 12;
+  const date = new Date(Date.UTC(year, month - 1, day, hour));
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+    ...options,
+    timeZone: "UTC",
+  }).format(date);
 }
 
 /* ---------- تب گزارش‌ها ---------- */
@@ -138,15 +150,28 @@ function ReportsTab() {
           {/* دید کلی: میله (تعداد) + خط (درآمد) */}
           {data.series && data.series.length > 0 && (
             <TrendChart
-              points={data.series.map((s) => ({
-                label:
-                  range === "week"
-                    ? faDate(s.bucket + "T00:00:00Z").split("،")[0]
-                    : jalaliMonthLabel(s.bucket),
+              points={data.series.map((s, index) => ({
+                label: range === "day"
+                  ? reportDateLabel(s.bucket, { hour: "2-digit" })
+                  : range === "week"
+                    ? reportDateLabel(s.bucket, { weekday: "long", day: "numeric", month: "short" })
+                    : range === "month"
+                      ? `هفته ${(index + 1).toLocaleString("fa-IR")} · ${reportDateLabel(s.bucket, { day: "numeric", month: "short" })} تا ${reportDateLabel(s.bucketEnd ?? s.bucket, { day: "numeric", month: "short" })}`
+                      : jalaliMonthLabel(s.bucket),
+                axisLabel: range === "day"
+                  ? (index % 3 === 0 || index === data.series!.length - 1
+                    ? reportDateLabel(s.bucket, { hour: "2-digit" })
+                    : "")
+                  : range === "week"
+                    ? reportDateLabel(s.bucket, { weekday: "short" })
+                    : range === "month"
+                      ? `هفته ${(index + 1).toLocaleString("fa-IR")}`
+                      : jalaliMonthLabel(s.bucket),
                 count: s.count,
                 earned: s.earned,
               }))}
-              moneyLabel="(تومان)"
+              moneyLabel="تومان"
+              title={range === "day" ? "روند امروز — ساعتی" : range === "week" ? "روند هفته — روزانه" : range === "month" ? "روند ماه — هفتگی" : "روند تعداد کار و درآمد تکمیل‌شده"}
             />
           )}
 
@@ -632,7 +657,7 @@ function MembersTab({
                   <h4 className="mb-2 text-xs font-bold text-muted">
                     عملکرد و مهارت‌ها
                   </h4>
-                  <OperatorStats endpoint={`/api/users/team/${m.id}/stats`} />
+                  <OperatorStats endpoint={`/api/users/team/${m.id}/stats`} teamMemberLayout />
                 </div>
               </div>
             )}

@@ -867,17 +867,16 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* مدارک من (اپراتورها) */}
-        {isOperator && <MyDocuments />}
-
-        {/* نمودار عملکرد من (اپراتور/مدیر موسسه) */}
         {isOperator && (
-          <div className="profile-stats-card card space-y-4 p-5">
-            <h2 className="flex items-center gap-2 text-sm font-bold">
-              <Icon name="dashboard" size={16} className="text-accent" />
-              نمودار عملکرد من
-            </h2>
-            <OperatorStats endpoint="/api/users/me/stats" />
+          <div className="profile-performance-stack">
+            <div className="profile-stats-card card space-y-4 p-5">
+              <h2 className="flex items-center gap-2 text-sm font-bold">
+                <Icon name="dashboard" size={16} className="text-accent" />
+                نمودار عملکرد من
+              </h2>
+              <OperatorStats endpoint="/api/users/me/stats" showRangeControls />
+            </div>
+            <MyDocuments />
           </div>
         )}
 

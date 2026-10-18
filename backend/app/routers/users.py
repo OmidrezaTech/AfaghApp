@@ -913,7 +913,7 @@ async def institute_worklog(user: User = Depends(get_current_user), db: AsyncSes
 
 # ---------------- گزارش‌های دوره‌ای موسسه ----------------
 
-RANGE_DAYS = {"week": 7, "month": 30, "quarter": 90, "halfyear": 182, "year": 365}
+RANGE_DAYS = {"day": 1, "week": 7, "month": 30, "quarter": 90, "halfyear": 182, "year": 365}
 
 
 @router.get("/institute/reports")
@@ -922,7 +922,7 @@ async def institute_reports(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """گزارش موسسه در بازه زمانی (week/month/quarter/halfyear/year):
+    """گزارش موسسه در بازه زمانی (day/week/month/quarter/halfyear/year):
 
     - employees: کارکرد هر کارمند (تعداد، تکمیل، درآمد، روز مرخصی)
     - services: خدمت‌ها بر اساس دسته‌بندی (تعداد، تکمیل، درآمد)
@@ -932,7 +932,17 @@ async def institute_reports(
     days = RANGE_DAYS.get(range)
     if days is None:
         raise HTTPException(400, "بازه نامعتبر است")
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    tehran = ZoneInfo("Asia/Tehran")
+    now_local = datetime.now(tehran)
+    today = now_local.date()
+    if range == "day":
+        since = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    elif range == "week":
+        since = datetime.combine(today - timedelta(days=6), datetime.min.time(), tzinfo=tehran)
+    elif range == "month":
+        since = datetime.combine(today - timedelta(days=29), datetime.min.time(), tzinfo=tehran)
+    else:
+        since = now_local - timedelta(days=days)
 
     members = (
         (
@@ -1006,23 +1016,21 @@ async def institute_reports(
         for i in ids:
             employees[i]["leaveDays"] = leave_map.get(i, 0)
 
-    # سری زمانی نمودار ترکیبی: هفته = روزانه، بقیه = ماهانه
+    # سری زمانی: روز = ساعتی، هفته = روزانه، ماه = بازه‌های هفتگی، بازه‌های بلندتر = ماهانه.
     from collections import defaultdict
-    from datetime import date as _date, timedelta as _td
 
     per_count: dict = defaultdict(int)
     per_earned: dict = defaultdict(float)
-    if range == "week":
-        today = datetime.now(timezone.utc).date()
-        # پارامتر range بیلت‌این range() را سایه زده — با حلقه while
+    if range == "day":
+        first_hour = since.replace(minute=0, second=0, microsecond=0)
         keys = []
-        _i = 0
-        while _i < 7:
-            keys.append((today - _td(days=6 - _i)).isoformat())
-            _i += 1
+        cursor = first_hour
+        while cursor <= now_local.replace(minute=0, second=0, microsecond=0):
+            keys.append(cursor.strftime("%Y-%m-%dT%H"))
+            cursor += timedelta(hours=1)
         for o in orders:
             if o.created_at:
-                key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
+                key = o.created_at.astimezone(tehran).strftime("%Y-%m-%dT%H")
                 per_count[key] += 1
                 if o.status.value == "completed":
                     per_earned[key] += o.operator_amount or 0
@@ -1030,8 +1038,50 @@ async def institute_reports(
             {"bucket": k, "count": per_count.get(k, 0), "earned": per_earned.get(k, 0)}
             for k in keys
         ]
+    elif range == "week":
+        keys = [(today - timedelta(days=6 - index)).isoformat() for index in (0, 1, 2, 3, 4, 5, 6)]
+        for o in orders:
+            if o.created_at:
+                key = o.created_at.astimezone(tehran).date().isoformat()
+                per_count[key] += 1
+                if o.status.value == "completed":
+                    per_earned[key] += o.operator_amount or 0
+        series = [
+            {"bucket": k, "count": per_count.get(k, 0), "earned": per_earned.get(k, 0)}
+            for k in keys
+        ]
+    elif range == "month":
+        first_day = today - timedelta(days=29)
+        daily_count: dict = defaultdict(int)
+        daily_earned: dict = defaultdict(float)
+        for o in orders:
+            if o.created_at:
+                key = o.created_at.astimezone(tehran).date().isoformat()
+                daily_count[key] += 1
+                if o.status.value == "completed":
+                    daily_earned[key] += o.operator_amount or 0
+        series = []
+        for week_index in (0, 1, 2, 3, 4):
+            start_day = first_day + timedelta(days=week_index * 7)
+            if start_day > today:
+                break
+            end_day = min(start_day + timedelta(days=6), today)
+            week_count = 0
+            week_earned = 0
+            offset = 0
+            while offset <= (end_day - start_day).days:
+                day_key = (start_day + timedelta(days=offset)).isoformat()
+                week_count += daily_count.get(day_key, 0)
+                week_earned += daily_earned.get(day_key, 0)
+                offset += 1
+            series.append({
+                "bucket": start_day.isoformat(),
+                "bucketEnd": end_day.isoformat(),
+                "count": week_count,
+                "earned": week_earned,
+            })
     else:
-        now = datetime.now(timezone.utc)
+        now = now_local
         keys = []
         n_buckets = {"month": 6, "quarter": 3, "halfyear": 6, "year": 12}.get(range, 6)
         # نکته: پارامتر range بیلت‌این range() را سایه زده — حلقه while
@@ -1046,7 +1096,7 @@ async def institute_reports(
         keys.reverse()
         for o in orders:
             if o.created_at:
-                key = o.created_at.astimezone(timezone.utc).strftime("%Y-%m")
+                key = o.created_at.astimezone(tehran).strftime("%Y-%m")
                 per_count[key] += 1
                 if o.status.value == "completed":
                     per_earned[key] += o.operator_amount or 0

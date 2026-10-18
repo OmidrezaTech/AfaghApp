@@ -1864,6 +1864,12 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 .wallet-transaction-amount { white-space: nowrap; }
 .wallet-transaction-amount.is-negative,
 .wallet-transaction-amount.is-positive { color: rgb(var(--ink-rgb)); }
+.profile-performance-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
 
 @media (min-width: 768px) {
   .profile-settings-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -1877,6 +1883,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 @media (min-width: 1024px) {
   .profile-page-workspace,
   .profile-page-operator { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-page-operator .profile-performance-stack { grid-column: 1 / -1; }
   .profile-page-workspace #profile-info,
   .profile-page-workspace .profile-institute-card,
   .profile-page-workspace .profile-documents-card,
@@ -1917,7 +1924,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   gap: 14px;
   padding: 8px;
 }
-.profile-page { max-width: 1120px; margin-inline: auto; }
+.profile-page { max-width: none; margin-inline: 0; }
 .profile-page-customer { max-width: none; margin-inline: 0; }
 .profile-page-customer #profile-info {
   grid-column: 1 / -1;

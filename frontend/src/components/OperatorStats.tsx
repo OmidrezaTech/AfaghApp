@@ -43,11 +43,12 @@ const BAR_COLORS = [
   "bg-accent/60",
 ];
 
-type TrendRange = "day" | "week" | "month" | "threeMonths" | "sixMonths" | "year";
+type TrendRange = "day" | "week" | "month" | "monthWeeks" | "threeMonths" | "sixMonths" | "year";
 const TREND_RANGES: { id: TrendRange; label: string; title: string }[] = [
   { id: "day", label: "روز", title: "روند ۲۴ ساعت اخیر — ساعتی" },
   { id: "week", label: "هفته", title: "روند هفته اخیر — روزانه" },
   { id: "month", label: "۳۰ روز", title: "روند ۳۰ روز اخیر — روزانه" },
+  { id: "monthWeeks", label: "ماه", title: "روند ماه اخیر — هفتگی" },
   { id: "threeMonths", label: "۳ ماه", title: "روند سه‌ماهه — ماهانه" },
   { id: "sixMonths", label: "۶ ماه", title: "روند شش‌ماهه — ماهانه" },
   { id: "year", label: "یک سال", title: "روند یک‌سال اخیر — ماهانه" },
@@ -99,13 +100,17 @@ function SummaryCard({
 export default function OperatorStats({
   endpoint,
   dashboardLayout = false,
+  teamMemberLayout = false,
+  showRangeControls = false,
 }: {
   endpoint: string;
   dashboardLayout?: boolean;
+  teamMemberLayout?: boolean;
+  showRangeControls?: boolean;
 }) {
   const [stats, setStats] = useState<OperatorStatsData | null>(null);
   const [error, setError] = useState("");
-  const [trendRange, setTrendRange] = useState<TrendRange>("sixMonths");
+  const [trendRange, setTrendRange] = useState<TrendRange>(teamMemberLayout ? "monthWeeks" : "sixMonths");
 
   useEffect(() => {
     api
@@ -136,10 +141,34 @@ export default function OperatorStats({
         earned: point.earned ?? 0,
       }));
     }
+    if (trendRange === "monthWeeks") {
+      const days = (stats.daily ?? []).slice(-30);
+      const weeks: { first: typeof days[number]; last: typeof days[number]; count: number; earned: number }[] = [];
+      for (let index = 0; index < days.length; index += 7) {
+        const slice = days.slice(index, index + 7);
+        if (!slice.length) continue;
+        weeks.push({
+          first: slice[0],
+          last: slice[slice.length - 1],
+          count: slice.reduce((sum, point) => sum + point.count, 0),
+          earned: slice.reduce((sum, point) => sum + (point.earned ?? 0), 0),
+        });
+      }
+      return weeks.map((week, index) => {
+        const weekLabel = `هفته ${ (index + 1).toLocaleString("fa-IR") }`;
+        return {
+          label: `${weekLabel} · ${jalaliDateLabel(week.first.date, { day: "numeric", month: "short" })} تا ${jalaliDateLabel(week.last.date, { day: "numeric", month: "short" })}`,
+          axisLabel: weekLabel,
+          count: week.count,
+          earned: week.earned,
+        };
+      });
+    }
     if (trendRange === "week" || trendRange === "month") {
       const points = (stats.daily ?? []).slice(trendRange === "week" ? -7 : -30);
       return points.map((point, index) => ({
-        label: jalaliDateLabel(point.date, { weekday: "long", day: "numeric", month: "long" }),
+        // تاریخ کامل بدون سال در راهنما می‌آید؛ روی محور فقط روز هفته نمایش داده می‌شود.
+        label: jalaliDateLabel(point.date, { weekday: "long", day: "numeric", month: "short" }),
         axisLabel: trendRange === "week"
           ? jalaliDateLabel(point.date, { weekday: "short" })
           : (index % 5 === 0 || index === points.length - 1 ? jalaliDateLabel(point.date, { day: "numeric" }) : ""),
@@ -156,6 +185,9 @@ export default function OperatorStats({
     }));
   })();
   const trendTitle = TREND_RANGES.find((range) => range.id === trendRange)?.title;
+  const visibleRanges = teamMemberLayout
+    ? TREND_RANGES.filter((range) => ["day", "week", "monthWeeks"].includes(range.id))
+    : TREND_RANGES.filter((range) => range.id !== "monthWeeks");
   const categoryPanel = stats.byCategory.length > 0 ? (
     <div className={`card ${dashboardLayout ? "operator-stats-category-card" : "p-5"}`}>
       <h3 className="mb-4 flex items-center gap-2 text-xs font-bold text-muted">
@@ -229,21 +261,23 @@ export default function OperatorStats({
         <Empty text="هنوز کاری انجام نداده است" />
       ) : (
         <>
-          {dashboardLayout ? (
+          {(dashboardLayout || teamMemberLayout || showRangeControls) && (
+            <div className="operator-chart-range" role="group" aria-label="بازه زمانی نمودار">
+              {visibleRanges.map((range) => (
+                <button
+                  key={range.id}
+                  type="button"
+                  className={trendRange === range.id ? "operator-chart-range-active" : ""}
+                  aria-pressed={trendRange === range.id}
+                  onClick={() => setTrendRange(range.id)}
+                >
+                  {range.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {dashboardLayout || teamMemberLayout ? (
             <>
-              <div className="operator-chart-range" role="group" aria-label="بازه زمانی نمودار">
-                {TREND_RANGES.map((range) => (
-                  <button
-                    key={range.id}
-                    type="button"
-                    className={trendRange === range.id ? "operator-chart-range-active" : ""}
-                    aria-pressed={trendRange === range.id}
-                    onClick={() => setTrendRange(range.id)}
-                  >
-                    {range.label}
-                  </button>
-                ))}
-              </div>
               <div className={`operator-stats-dashboard-grid ${categoryPanel ? "has-categories" : "chart-only"}`}>
                 <TrendChart points={trendPoints} height={240} moneyLabel="تومان" title={trendTitle} />
                 {categoryPanel}
