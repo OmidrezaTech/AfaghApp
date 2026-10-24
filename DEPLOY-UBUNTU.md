@@ -41,6 +41,31 @@ docker compose version
 
 عضویت در گروه `docker` دسترسی مدیریتی مؤثر روی سرور می‌دهد. اگر نمی‌خواهی این دسترسی را بدهی، باید فرمان‌های Docker را با `sudo` اجرا کنی و اسکریپت راه‌اندازی را متناسب با آن تغییر بدهی.
 
+### اگر دانلود کلید Docker خطای 403 داد
+
+خطای `curl: (22) ... 403` یعنی فایل کلید از میزبان `download.docker.com` به سرور نرسیده است؛ خطای بعدی `chmod: ... No such file` پیامد همین دانلود ناموفق است. روی سرور تازه، به‌جای تکرار همان دانلود، می‌توانی نسخه‌های بسته‌بندی‌شده‌ی Ubuntu را نصب کنی:
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo docker run --rm hello-world
+sudo docker compose version
+```
+
+این روش از مخزن Ubuntu استفاده می‌کند و به کلید `download.docker.com` نیاز ندارد. روی نصب تازه فقط یکی از دو روش نصب را انتخاب کن و بسته‌های Docker CE و Ubuntu را با هم مخلوط نکن؛ راهنمای رسمی Docker هم درباره‌ی احتمال تداخل این بسته‌ها هشدار می‌دهد. بسته‌ی `docker-compose-v2` در مخازن Ubuntu برای نسخه‌های LTS رایج موجود است. اگر `apt` گفت بسته پیدا نشد، خروجی `cat /etc/os-release` و `apt-cache policy docker.io docker-compose-v2` را برای عیب‌یابی نگه دار.
+
+### اگر Docker Hub خطای 403 می‌دهد
+
+در بعضی شبکه‌ها endpoint رجیستری Docker Hub با `403 Forbidden` پاسخ می‌دهد. در این پروژه، imageهای PostgreSQL، Redis، Python و Node از نسخه‌های رسمی Docker در Amazon ECR Public دریافت می‌شوند تا build اصلی به Docker Hub وابسته نباشد. روی همین سرور، pull این دو image هم با موفقیت بررسی شده است:
+
+```bash
+docker pull public.ecr.aws/docker/library/redis:7-alpine
+docker pull public.ecr.aws/docker/library/postgres:16-alpine
+```
+
+سرویس Caddy فقط وقتی دامنه را در `runtime.conf` تنظیم کنی فعال می‌شود؛ اگر Docker Hub همچنان مسدود باشد، پیش از فعال‌کردن HTTPS باید image آن را هم از رجیستری قابل‌دسترسی تهیه کنیم یا Caddy را روی خود Ubuntu نصب کنیم.
+
 ## ۲. آماده‌سازی سرور
 
 برای استفاده‌ی عمومی، یک دامنه یا زیردامنه به IP سرور وصل کنید. رکورد `A` دامنه باید به IPv4 سرور و در صورت استفاده، رکورد `AAAA` به IPv6 قابل‌دسترسی سرور اشاره کند. اگر DNS هنوز منتشر نشده باشد، گواهی HTTPS صادر نمی‌شود.
