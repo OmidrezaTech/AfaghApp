@@ -31,7 +31,7 @@ case "$(dpkg --print-architecture)" in
     ;;
 esac
 
-requirements_hash="$(sha256sum "$requirements" | cut -d ' ' -f 1)"
+requirements_hash="$(sha256sum "$requirements" "${BASH_SOURCE[0]}" | sha256sum | cut -d ' ' -f 1)"
 if [[ -f "$wheelhouse/.requirements.sha256" ]] && \
    [[ "$(cat "$wheelhouse/.requirements.sha256")" == "$requirements_hash" ]] && \
    find "$wheelhouse" -maxdepth 1 -name '*.whl' -print -quit | grep -q .; then
@@ -47,6 +47,13 @@ for platform in "${platforms[@]}"; do
 done
 
 echo "در حال دریافت wheelهای Python از شبکه‌ی میزبان..."
+# http-ece currently ships an sdist on PyPI, so build its universal wheel on the host first.
+python3 -m pip wheel \
+  --disable-pip-version-check \
+  --no-deps \
+  --wheel-dir "$tmp_wheelhouse" \
+  'http-ece>=1.1.0'
+
 python3 -m pip download \
   --disable-pip-version-check \
   --only-binary=:all: \
@@ -54,6 +61,7 @@ python3 -m pip download \
   --implementation cp \
   --abi cp312 \
   "${platform_args[@]}" \
+  --find-links "$tmp_wheelhouse" \
   --dest "$tmp_wheelhouse" \
   -r "$requirements"
 printf '%s\n' "$requirements_hash" > "$tmp_wheelhouse/.requirements.sha256"
