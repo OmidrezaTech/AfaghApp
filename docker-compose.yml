@@ -28,7 +28,10 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      # Use the host resolver for pip during image build. Runtime stays on Compose network.
+      network: host
     ports:
       - "127.0.0.1:8000:8000"
     environment:
@@ -72,6 +75,8 @@ services:
     build:
       context: ./frontend
       target: runner
+      # npm install during image build uses the host resolver.
+      network: host
       args:
         NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-}
         NEXT_PUBLIC_SITE_URL: ${SITE_URL:-http://localhost:3100}
@@ -89,6 +94,7 @@ services:
     build:
       context: ./frontend
       target: dev
+      network: host
     ports:
       - "3100:3000"
     environment:

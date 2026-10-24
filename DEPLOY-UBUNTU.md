@@ -147,6 +147,26 @@ curl -fsS http://127.0.0.1:8000/api/health
 docker compose -f docker-compose.yml -f docker-compose.production.yml build --progress=plain backend frontend
 ```
 
+اگر build بک‌اند با `Temporary failure in name resolution` برای `files.pythonhosted.org` متوقف شد، DNS عمومی `8.8.8.8` را کورکورانه تنظیم نکن؛ ممکن است شبکه‌ی VPS آن را مسدود کرده باشد. اول resolver واقعی میزبان را پیدا و دسترسی میزبان و کانتینر را جداگانه بررسی کن:
+
+```bash
+echo '--- DNS میزبان ---'
+getent ahostsv4 files.pythonhosted.org || true
+echo '--- resolverهای systemd ---'
+resolvectl dns 2>/dev/null || true
+echo '--- resolv.conf ---'
+cat /etc/resolv.conf
+```
+
+اگر میزبان IP می‌گیرد، از خروجی `resolvectl dns` آدرس DNS واقعی رابط شبکه را بردار (آدرس `127.0.0.53` در `resolv.conf` فقط stub محلی است و داخل کانتینر قابل استفاده نیست) و با همان آدرس آزمایش کن؛ در خط زیر `DNS_IP` را جایگزین کن:
+
+```bash
+docker run --rm --dns DNS_IP --entrypoint python public.ecr.aws/docker/library/python:3.12-slim \
+  -c "import socket; print(socket.getaddrinfo('files.pythonhosted.org', 443))"
+```
+
+اگر آزمایش کانتینر با resolver واقعی باز هم شکست خورد ولی میزبان دامنه را resolve می‌کند، نسخه‌ی فعلی Compose در این مخزن به build بک‌اند و فرانت `network: host` می‌دهد تا فرمان‌های `pip install` و `npm install` از شبکه و DNS میزبان استفاده کنند. به‌روزرسانی فایل‌ها روی VPS و اجرای `./start.sh` را امتحان کن. این گزینه فقط برای مرحله‌ی build است؛ سرویس‌های اجراشده همچنان از شبکه‌ی داخلی Compose استفاده می‌کنند. اگر میزبان هم نام دامنه را resolve نمی‌کند، مشکل در DNS/فایروال خروجی VPS است و باید resolver یا mirror مورد پشتیبانی شرکت میزبان را بگیری؛ تغییر Dockerfile یا تکرار build این مشکل شبکه را رفع نمی‌کند.
+
 ## ۷. به‌روزرسانی و پشتیبان‌گیری
 
 به‌روزرسانی کد:
