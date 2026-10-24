@@ -10,7 +10,7 @@ COPY . .
 # متغیرهای NEXT_PUBLIC_* باید موقع build داخل باندل کلاینت تزریق شوند
 ARG NEXT_PUBLIC_SOCKET_URL=
 ENV NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
-ARG NEXT_PUBLIC_SITE_URL=http://localhost:3100
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 RUN npm run build
 

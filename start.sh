@@ -8,7 +8,7 @@ mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 if [[ ! -f "$secret_file" ]]; then
   umask 077
-  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3100\n' \
+  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3000\n' \
     "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" > "$secret_file"
 fi
 chmod 600 "$secret_file"
@@ -16,7 +16,7 @@ set -a
 # Values are generated as hex and are safe to source.
 source "$secret_file"
 set +a
-export FRONTEND_PORT=3100
+export FRONTEND_PORT=3000
 if [[ -n "${DOMAIN:-}" ]]; then
   export SITE_URL="${SITE_URL:-https://${DOMAIN}}"
 fi
@@ -46,7 +46,7 @@ else
   compose_args=()
 fi
 if ! "${compose[@]}" "${compose_args[@]}" up -d --build; then
-  echo "اگر پورت 3100 اشغال است، docker ps --filter publish=3100 را برای پیدا کردن سرویس اشغال‌کننده اجرا کنید." >&2
+  echo "اگر پورت 3000 اشغال است، docker ps --filter publish=3000 را برای پیدا کردن سرویس اشغال‌کننده اجرا کنید." >&2
   exit 1
 fi
 if [[ -n "${DOMAIN:-}" ]]; then

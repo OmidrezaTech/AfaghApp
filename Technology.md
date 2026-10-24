@@ -9,7 +9,7 @@
 ```
 ┌─────────────────┐   HTTP (proxy /api)    ┌──────────────────┐
 │  Frontend       │ ─────────────────────▶ │  Backend (API)   │
-│  Next.js :3100  │   WebSocket (socket.io)│  FastAPI :8000   │
+│  Next.js :3000  │   WebSocket (socket.io)│  FastAPI :8000   │
 └─────────────────┘ ◀───────────────────── └────────┬─────────┘
                                                     │
                                     ┌───────────────┴───────────────┐
@@ -117,18 +117,18 @@ Socket.IO event → RealtimeLayer → CustomEvent("afagh:<event>")
 
 | سرویس | ایمیج | پورت میزبان | توضیح |
 |---|---|---|---|
-| `frontend` | node:22-alpine (multi-stage) | 3100 → 3000 داخل کانتینر | production build |
+| `frontend` | node:22-alpine (multi-stage) | 3000 → 3000 داخل کانتینر | production build |
 | `backend` | python:3.12-slim | 8000 | FastAPI + Socket.IO |
 | `postgres` | postgres:16-alpine | 5433 | دیتابیس اصلی (volume: `postgres_data`) |
 | `redis` | redis:7-alpine | 6379 | کش OTP/Rate-limit (volume: `redis_data`) |
-| `frontend-dev` | (profile: dev) | 3100 → 3000 داخل کانتینر | حالت توسعه با bind-mount و HMR |
+| `frontend-dev` | (profile: dev) | 3000 → 3000 داخل کانتینر | حالت توسعه با bind-mount و HMR |
 
 ### دستورهای پرکاربرد
 
 ```bash
 docker compose up -d                                  # اجرای کل پروژه (production)
 docker compose build frontend && docker compose up -d frontend   # اعمال تغییرات فرانت
-docker compose --profile dev up frontend-dev          # حالت توسعه با HMR (پورت 3100)
+docker compose --profile dev up frontend-dev          # حالت توسعه با HMR (پورت 3000)
 npm run dev                                           # توسعه فرانت مستقیم روی ویندوز (پیشنهادی - HMR درست کار می‌کند)
 docker compose logs -f backend                        # لاگ بک‌اند
 ```
