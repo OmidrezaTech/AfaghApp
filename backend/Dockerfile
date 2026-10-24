@@ -6,8 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 COPY requirements.txt .
-# Retry transient network failures while installing dependencies.
-RUN pip install --disable-pip-version-check --retries 10 --timeout 60 -r requirements.txt
+COPY wheelhouse/ /tmp/wheelhouse/
+# Install from wheels downloaded on the host; Docker build containers cannot resolve DNS on some VPS networks.
+RUN pip install --no-index --find-links=/tmp/wheelhouse --disable-pip-version-check -r requirements.txt \
+    && rm -rf /tmp/wheelhouse
 
 COPY . .
 

@@ -144,6 +144,7 @@ curl -fsS http://127.0.0.1:8000/api/health
 برای نمایش خطاهای build با جزئیات:
 
 ```bash
+./prepare-backend-wheels.sh
 docker compose -f docker-compose.yml -f docker-compose.production.yml build --progress=plain backend frontend
 ```
 
@@ -158,14 +159,16 @@ echo '--- resolv.conf ---'
 cat /etc/resolv.conf
 ```
 
-اگر میزبان IP می‌گیرد، از خروجی `resolvectl dns` آدرس DNS واقعی رابط شبکه را بردار (آدرس `127.0.0.53` در `resolv.conf` فقط stub محلی است و داخل کانتینر قابل استفاده نیست) و با همان آدرس آزمایش کن؛ در خط زیر `DNS_IP` را جایگزین کن:
+اگر میزبان IP می‌گیرد ولی کانتینر resolve نمی‌کند، دریافت wheelهای Python را روی خود میزبان انجام بده تا مرحله‌ی نصب داخل Docker به اینترنت نیاز نداشته باشد. روی Ubuntu اگر pip نصب نیست:
 
 ```bash
-docker run --rm --dns DNS_IP --entrypoint python public.ecr.aws/docker/library/python:3.12-slim \
-  -c "import socket; print(socket.getaddrinfo('files.pythonhosted.org', 443))"
+apt-get update
+apt-get install -y python3-pip
+./prepare-backend-wheels.sh
+./start.sh
 ```
 
-اگر آزمایش کانتینر با resolver واقعی باز هم شکست خورد ولی میزبان دامنه را resolve می‌کند، نسخه‌ی فعلی Compose در این مخزن به build بک‌اند و فرانت `network: host` می‌دهد تا فرمان‌های `pip install` و `npm install` از شبکه و DNS میزبان استفاده کنند. به‌روزرسانی فایل‌ها روی VPS و اجرای `./start.sh` را امتحان کن. این گزینه فقط برای مرحله‌ی build است؛ سرویس‌های اجراشده همچنان از شبکه‌ی داخلی Compose استفاده می‌کنند. اگر میزبان هم نام دامنه را resolve نمی‌کند، مشکل در DNS/فایروال خروجی VPS است و باید resolver یا mirror مورد پشتیبانی شرکت میزبان را بگیری؛ تغییر Dockerfile یا تکرار build این مشکل شبکه را رفع نمی‌کند.
+اسکریپت wheelها را برای Python 3.12 و معماری VPS می‌گیرد؛ `start.sh` نیز همین کار را خودکار پیش از build انجام می‌دهد. Dockerfile بک‌اند سپس فقط از wheelهای محلی نصب می‌کند. اگر دریافت wheelها روی میزبان هم شکست خورد، mirror/proxy Python مورد پشتیبانی شرکت میزبان را تنظیم کن. این راه مشکل نصب وابستگی‌های فرانت‌اند از npm را پوشش نمی‌دهد؛ اگر build فرانت‌اند هم خطای DNS داد، لاگ همان مرحله را جداگانه بررسی کن.
 
 ## ۷. به‌روزرسانی و پشتیبان‌گیری
 

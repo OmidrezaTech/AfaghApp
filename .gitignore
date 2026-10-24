@@ -12,6 +12,7 @@ backend/.env
 # uploads
 uploads/
 backend/uploads/
+backend/wheelhouse/
 
 # misc
 .DS_Store
