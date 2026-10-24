@@ -52,7 +52,7 @@ services:
       DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
       DEFAULT_COMMISSION_PERCENT: "15"
       UPLOAD_DIR: /app/uploads
-      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000}"
+      CORS_ORIGINS: "https://${DOMAIN:-afaghapp.ir},http://${DOMAIN:-afaghapp.ir},http://${SERVER_IP:-37.152.190.18},http://localhost:3000,http://127.0.0.1:3000"
       LOG_DIR: /app/logs
     restart: unless-stopped
     depends_on:
@@ -74,7 +74,7 @@ services:
       target: runner
       args:
         NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-}
-        NEXT_PUBLIC_SITE_URL: ${SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SITE_URL: ${SITE_URL:-https://afaghapp.ir}
     environment:
       # پروکسی /api و /uploads فرانت به بک‌اند داخل شبکه داکر
       API_PROXY_TARGET: http://backend:8000
@@ -102,12 +102,13 @@ services:
       - /app/.next
 
   # فعال‌سازی HTTPS خودکار با دامنه:
-  # DOMAIN=example.com docker compose --profile https up -d
+  # DOMAIN=afaghapp.ir docker compose --profile https up -d
   caddy:
-    image: caddy:2-alpine
+    image: public.ecr.aws/docker/library/caddy:2-alpine
     profiles: ["https"]
     environment:
-      DOMAIN: ${DOMAIN:-localhost}
+      DOMAIN: ${DOMAIN:-afaghapp.ir}
+      SERVER_IP: ${SERVER_IP:-37.152.190.18}
     ports:
       - "80:80"
       - "443:443"
