@@ -66,21 +66,15 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    volumes:
-      - ./backend:/app
-      - uploads_data:/app/uploads
-      - ./logs/backend:/app/logs
 
-  # پیش‌فرض: بیلد production - لود صفحات سریع (بدون کامپایل on-demand)
-  # برای اعمال تغییرات کد: docker compose build frontend && docker compose up -d frontend
+  # بیلد production؛ روی سرور با ./start.sh و فایل Compose production اجرا شود.
   frontend:
     build:
       context: ./frontend
       target: runner
       args:
-        NEXT_PUBLIC_SOCKET_URL: http://localhost:8000
-    ports:
-      - "${FRONTEND_PORT:-3100}:3000"
+        NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-}
+        NEXT_PUBLIC_SITE_URL: ${SITE_URL:-http://localhost:3100}
     environment:
       # پروکسی /api و /uploads فرانت به بک‌اند داخل شبکه داکر
       API_PROXY_TARGET: http://backend:8000
@@ -107,7 +101,29 @@ services:
       - /app/node_modules
       - /app/.next
 
+  # فعال‌سازی HTTPS خودکار با دامنه:
+  # DOMAIN=example.com docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   uploads_data:
+  caddy_data:
+  caddy_config:

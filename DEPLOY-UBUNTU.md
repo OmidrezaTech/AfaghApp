@@ -1,0 +1,146 @@
+# راه‌اندازی آفاق‌اپ روی سرور Ubuntu
+
+این راهنما برای همین مخزن و Docker Compose آن نوشته شده است. فرمان‌های زیر را با کاربر معمولی سرور اجرا کنید؛ فقط فرمان‌هایی که `sudo` دارند دسترسی مدیر می‌خواهند.
+
+## ۱. آماده‌سازی سرور
+
+برای استفاده‌ی عمومی، یک دامنه یا زیردامنه به IP سرور وصل کنید. رکورد `A` دامنه باید به IPv4 سرور و در صورت استفاده، رکورد `AAAA` به IPv6 قابل‌دسترسی سرور اشاره کند. اگر DNS هنوز منتشر نشده باشد، گواهی HTTPS صادر نمی‌شود.
+
+در فایروال پنل شرکت میزبان، دسترسی ورودی پورت‌های `80/tcp` و `443/tcp` را باز کنید. پورت‌های `3100`، `8000`، `5433` و `6379` برای اینترنت عمومی نیستند؛ در پیکربندی فعلی فقط روی loopback سرور منتشر می‌شوند. Docker ممکن است قواعد UFW را برای پورت‌های منتشرشده دور بزند؛ پس انتشار پورت‌ها را در Compose هم محدود نگه دارید.
+
+## ۲. نصب Docker Engine و Compose
+
+دستورهای زیر از مخزن رسمی Docker برای Ubuntu استفاده می‌کنند:
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git openssl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker run --rm hello-world
+sudo docker compose version
+```
+
+برای جلوگیری از استفاده‌ی مداوم از `sudo` می‌توانید کاربر خود را به گروه Docker اضافه کنید؛ عضویت در این گروه عملاً دسترسی مدیریتی سرور می‌دهد. اگر این دسترسی را نمی‌خواهید، فرمان‌های Docker را با `sudo` اجرا کنید. اسکریپت `start.sh` فعلی فرمان `docker` را مستقیم اجرا می‌کند؛ بنابراین یا Docker را برای همین کاربر قابل‌دسترسی کنید یا فرمان‌ها را با کاربری اجرا کنید که دسترسی Docker دارد.
+
+## ۳. دریافت پروژه و اولین اجرا
+
+```bash
+mkdir -p ~/apps
+cd ~/apps
+git clone https://github.com/OmidrezaTech/AfaghApp.git
+cd AfaghApp
+chmod +x start.sh
+./start.sh
+```
+
+اجرای اول کلیدهای تصادفی `POSTGRES_PASSWORD` و `JWT_SECRET` را خارج از پوشه‌ی پروژه، در `~/.local/state/afaghapp/runtime.conf` می‌سازد و دسترسی فایل را محدود می‌کند. فایل را حذف نکنید؛ برای رمزگذاری توکن‌ها و اتصال دیتابیس لازم است. همین اجرا imageها را می‌سازد و سرویس‌های دیتابیس، Redis، بک‌اند و فرانت‌اند را بالا می‌آورد. اولین build بسته به سرعت اینترنت سرور چند دقیقه طول می‌کشد.
+
+## ۴. وصل کردن دامنه و HTTPS
+
+پس از اجرای اول، دامنه را در فایل امن تنظیمات وارد کنید:
+
+```bash
+nano ~/.local/state/afaghapp/runtime.conf
+```
+
+این دو خط را با دامنه‌ی خودتان اضافه کنید:
+
+```dotenv
+DOMAIN=app.example.com
+SITE_URL=https://app.example.com
+```
+
+فایل را ذخیره کنید و اجرا را دوباره انجام دهید:
+
+```bash
+cd ~/apps/AfaghApp
+./start.sh
+```
+
+اگر DNS به سرور رسیده باشد و پورت‌های ۸۰ و ۴۴۳ از اینترنت قابل‌دسترسی باشند، Caddy گواهی HTTPS را خودکار می‌گیرد و تمدید می‌کند. سایت را با `https://app.example.com` باز کنید. آدرس مستقیم `:3100` فقط از خود سرور در دسترس است؛ برای بررسی از کامپیوتر خودتان می‌توانید تونل SSH بسازید:
+
+```bash
+ssh -L 3100:127.0.0.1:3100 USER@SERVER_IP
+```
+
+سپس در کامپیوتر خودتان `http://localhost:3100` را باز کنید. برای استفاده‌ی واقعی، از دامنه و HTTPS استفاده کنید تا ورود، کوکی‌ها، اعلان‌ها و ارتباط زنده در مرورگر درست کار کنند.
+
+## ۵. نصب اولیه‌ی مالک و پیامک
+
+در مرورگر، `https://app.example.com` را باز کنید. صفحه‌ی راه‌اندازی اولیه، نام و نام خانوادگی و شماره‌ی همراه مالک و حالت آزمایشی یا اتصال ملی‌پیامک را می‌گیرد. تنظیمات SMS در همان مرحله وارد می‌شوند و رمز پیامکی فقط به‌صورت امن در پایگاه داده نگهداری می‌شود.
+
+اگر حالت آزمایشی را انتخاب کردید، کد OTP آزمایشی در پاسخ/محیط راه‌اندازی نمایش داده می‌شود؛ پس از تکمیل نصب و ورود مالک، سرویس واقعی را از پنل پیامک تنظیم و آزمایش کنید. قبل از استفاده‌ی عمومی، حالت آزمایشی را خاموش و ارسال OTP واقعی را بررسی کنید.
+
+## ۶. بررسی وضعیت و عیب‌یابی
+
+```bash
+cd ~/apps/AfaghApp
+docker compose -f docker-compose.yml -f docker-compose.production.yml ps
+docker compose -f docker-compose.yml -f docker-compose.production.yml logs --tail=150 backend frontend postgres redis
+docker compose -f docker-compose.yml -f docker-compose.production.yml logs --tail=100 caddy
+curl -fsS http://127.0.0.1:8000/api/health
+```
+
+لاگ فایل بک‌اند روی سرور در `~/apps/AfaghApp/logs/backend/backend.log` قرار می‌گیرد.
+
+| نشانه | بررسی |
+|---|---|
+| `POSTGRES_PASSWORD` یا `JWT_SECRET` تنظیم نشده | از `./start.sh` استفاده کنید؛ اجرای مستقیم `docker compose up` این متغیرها را بارگذاری نمی‌کند. |
+| پورت `80` یا `443` اشغال است | `sudo ss -ltnp | grep -E ':(80|443)\\b'` را اجرا و سرویس وب دیگری را بررسی کنید. |
+| Caddy گواهی نمی‌گیرد | رکورد DNS، باز بودن پورت‌های پنل میزبان، مقدار `DOMAIN` و لاگ Caddy را بررسی کنید. |
+| build فرانت/بک‌اند fail می‌شود | لاگ کامل build را نگه دارید؛ خطای DNS/دانلود dependency را از خطای کد جدا کنید. در صورت خطای DNS سرور، resolver و دسترسی خروجی 443 را بررسی کنید. |
+| ظاهر سایت باز می‌شود ولی API یا گفتگو وصل نیست | از دامنه‌ی HTTPS استفاده کنید و لاگ‌های `frontend`, `backend`, `caddy` را ببینید؛ آدرس Socket.IO از همان دامنه عبور می‌کند. |
+
+برای نمایش خطاهای build با جزئیات:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.production.yml build --progress=plain backend frontend
+```
+
+## ۷. به‌روزرسانی و پشتیبان‌گیری
+
+به‌روزرسانی کد:
+
+```bash
+cd ~/apps/AfaghApp
+git pull --ff-only
+./start.sh
+```
+
+پشتیبان پایگاه داده:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.production.yml exec -T postgres \
+  pg_dump -U afaq afaq_db > "$HOME/afaghapp-db-$(date +%F).sql"
+```
+
+پوشه‌ی `backend/uploads` به volume پایدار Docker وصل است؛ فایل‌های آپلودی را هم جداگانه پشتیبان بگیرید. `docker compose down` سرویس‌ها را متوقف می‌کند ولی volumeها را نگه می‌دارد. از `docker compose down -v` استفاده نکنید؛ این دستور volumeهای حاوی دیتابیس و آپلودها را حذف می‌کند.
+
+## یادداشت‌های پیکربندی
+
+- حالت `DEBUG` در Compose خاموش است؛ OTP آزمایشی را فقط از صفحه نصب/تنظیمات آگاهانه فعال کنید.
+- برنامه هنگام شروع، جدول‌ها و migrationهای سبک خودش را اجرا می‌کند.
+- دیتابیس و Redis به اینترنت عمومی منتشر نشده‌اند.
+- Compose production سورس بک‌اند را داخل کانتینر mount نمی‌کند؛ کد از image اجرا می‌شود و آپلود و لاگ روی فضای پایدار می‌مانند.
+- این راهنما تضمین خودکار پشتیبان خارج از سرور یا پایش uptime فراهم نمی‌کند؛ نسخه‌ی پشتیبان را به فضای جدا از همین VPS منتقل کنید.
+
+## منابع رسمی
+
+- [نصب Docker Engine روی Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- [اجرای Docker Compose در production](https://docs.docker.com/compose/how-tos/production/)
+- [بهترین روش مدیریت متغیرهای Compose](https://docs.docker.com/compose/how-tos/environment-variables/best-practices/)

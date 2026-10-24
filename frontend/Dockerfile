@@ -9,8 +9,10 @@ RUN npm ci || npm install
 FROM deps AS builder
 COPY . .
 # متغیرهای NEXT_PUBLIC_* باید موقع build داخل باندل کلاینت تزریق شوند
-ARG NEXT_PUBLIC_SOCKET_URL=http://localhost:8000
+ARG NEXT_PUBLIC_SOCKET_URL=
 ENV NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3100
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 RUN npm run build
 
 # ---------- اجرای production (سریع - بدون کامپایل on-demand) ----------

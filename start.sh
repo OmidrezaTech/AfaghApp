@@ -17,24 +17,39 @@ set -a
 source "$secret_file"
 set +a
 export FRONTEND_PORT=3100
+if [[ -n "${DOMAIN:-}" ]]; then
+  export SITE_URL="${SITE_URL:-https://${DOMAIN}}"
+fi
+compose_files=(-f docker-compose.yml -f docker-compose.production.yml)
+compose=(docker compose "${compose_files[@]}")
 mkdir -p logs/backend
 chmod 700 logs logs/backend
 # Start the existing database volume, then rotate its local account password.
 # This keeps existing data while removing the checked-in/default credential.
-docker compose up -d postgres redis
+"${compose[@]}" up -d postgres redis
 db_ready=false
 for attempt in {1..60}; do
-  if docker compose exec -T postgres pg_isready -U afaq >/dev/null 2>&1; then db_ready=true; break; fi
+  if "${compose[@]}" exec -T postgres pg_isready -U afaq >/dev/null 2>&1; then db_ready=true; break; fi
   sleep 2
 done
 if [[ "$db_ready" != true ]]; then
   echo "پایگاه داده آماده نشد؛ وضعیت را با docker compose ps بررسی کنید." >&2
   exit 1
 fi
-docker compose exec -T postgres psql -U afaq -d afaq_db -v ON_ERROR_STOP=1 \
+"${compose[@]}" exec -T postgres psql -U afaq -d afaq_db -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE afaq WITH PASSWORD '$POSTGRES_PASSWORD';" >/dev/null
-if ! docker compose up -d --build; then
+if [[ -n "${DOMAIN:-}" ]]; then
+  compose_args=(--profile https)
+else
+  compose_args=()
+fi
+if ! "${compose[@]}" "${compose_args[@]}" up -d --build; then
   echo "اگر پورت 3100 اشغال است، docker ps --filter publish=3100 را برای پیدا کردن سرویس اشغال‌کننده اجرا کنید." >&2
   exit 1
 fi
-printf '\nآفاق‌اپ: http://localhost:%s\nلاگ بک‌اند: logs/backend/backend.log\n' "$FRONTEND_PORT"
+if [[ -n "${DOMAIN:-}" ]]; then
+  printf '\nآفاق‌اپ: https://%s\n' "$DOMAIN"
+else
+  printf '\nآفاق‌اپ: http://localhost:%s (فقط روی خود سرور)\n' "$FRONTEND_PORT"
+fi
+printf 'لاگ بک‌اند: logs/backend/backend.log\n'

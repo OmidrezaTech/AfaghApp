@@ -1,0 +1,9 @@
+services:
+  backend:
+    volumes:
+      - uploads_data:/app/uploads
+      - ./logs/backend:/app/logs
+
+  frontend:
+    ports:
+      - "127.0.0.1:3100:3000"

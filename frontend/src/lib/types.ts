@@ -1,7 +1,10 @@
 /** آدرس API — پیش‌فرض نسبی از طریق rewrite خود Next (بدون مشکل CORS) */
 export const CLIENT_API_URL = ""; // خالی = همان دامنه فرانت (proxy)
 export const SOCKET_URL =
-  process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)
+    ? window.location.origin
+    : "http://localhost:8000");
 
 export type Role =
   | "customer"

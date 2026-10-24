@@ -28,6 +28,8 @@ cd frontend && npm install && npm run dev
 
 ### داکر
 
+راهنمای نصب روی سرور Ubuntu، اتصال دامنه و HTTPS، عیب‌یابی و پشتیبان‌گیری در [راهنمای استقرار](DEPLOY-UBUNTU.md) است.
+
 ```bash
 chmod +x start.sh
 ./start.sh
