@@ -15,6 +15,11 @@
 	import app_routes
 }
 
+# Accept www as an alias and keep one canonical URL.
+www.{$DOMAIN:afaghapp.ir} {
+	redir https://{$DOMAIN:afaghapp.ir}{uri} permanent
+}
+
 # Keep the IP usable for first checks, then send visitors to the canonical HTTPS domain.
 http://{$SERVER_IP:37.152.190.18} {
 	redir https://{$DOMAIN:afaghapp.ir}{uri} permanent
