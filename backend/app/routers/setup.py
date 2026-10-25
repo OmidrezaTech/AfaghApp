@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
 from app.core.setting_secrets import encrypt_setting
 from app.models.settings import SystemSetting
@@ -62,9 +63,29 @@ async def _setting(db: AsyncSession, key: str, value: str) -> None:
 async def _authorize(db: AsyncSession, origin: str | None) -> None:
     if not await _setup_required(db):
         raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
-    host = urlparse(origin or "").hostname
-    if host not in {"localhost", "127.0.0.1", "::1"}:
-        raise HTTPException(403, "راه‌اندازی اولیه فقط از همین دستگاه و با localhost انجام می‌شود")
+
+    # Allow first-run setup from the configured HTTPS site as well as local
+    # development. Do not trust Host/X-Forwarded-Host: compare the browser's
+    # Origin against the explicit CORS allowlist instead.
+    parsed_origin = urlparse(origin or "")
+    origin_host = (parsed_origin.hostname or "").lower().rstrip(".")
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    is_local_origin = origin_host in local_hosts and parsed_origin.scheme in {"http", "https"}
+
+    allowed_https_origins = set()
+    for configured_origin in settings.CORS_ORIGINS.split(","):
+        parsed_allowed = urlparse(configured_origin.strip())
+        if parsed_allowed.scheme == "https" and parsed_allowed.hostname:
+            allowed_https_origins.add(
+                (parsed_allowed.scheme, parsed_allowed.hostname.lower().rstrip("."), parsed_allowed.port)
+            )
+
+    origin_key = (parsed_origin.scheme, origin_host, parsed_origin.port)
+    if not is_local_origin and origin_key not in allowed_https_origins:
+        raise HTTPException(
+            403,
+            "برای راه‌اندازی اولیه از نشانی امن و اصلی سامانه (https) استفاده کنید",
+        )
 
 
 def _normalize_phone(phone: str) -> str:

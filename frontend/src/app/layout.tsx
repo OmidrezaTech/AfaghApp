@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: "آفاق‌اپ | پلتفرم خدمات اداری",
   description:
     "ثبت درخواست خدمات اداری، دریافت فاکتور و پیگیری سفارش در یک پنل کاربری",
+  other: {
+    enamad: "52745224",
+  },
   icons: {
     icon: [
       { url: "/afagh-icon-192.png", sizes: "192x192", type: "image/png" },
