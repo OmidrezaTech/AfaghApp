@@ -52,7 +52,7 @@ services:
       DEFAULT_CATEGORIES: "امور مالیاتی,تعویض پلاک,ثبت شرکت,استعلام خلافی,انواع بیمه,محضر و اسناد رسمی,سایر"
       DEFAULT_COMMISSION_PERCENT: "15"
       UPLOAD_DIR: /app/uploads
-      CORS_ORIGINS: "https://${DOMAIN:-afaghapp.ir},http://${DOMAIN:-afaghapp.ir},http://${SERVER_IP:-37.152.190.18},http://localhost:3000,http://127.0.0.1:3000"
+      CORS_ORIGINS: "https://${DOMAIN:-afaghapp.ir},http://${DOMAIN:-afaghapp.ir},http://${SERVER_IP:-37.32.8.23},http://localhost:3000,http://127.0.0.1:3000"
       LOG_DIR: /app/logs
     restart: unless-stopped
     depends_on:
@@ -108,7 +108,7 @@ services:
     profiles: ["https"]
     environment:
       DOMAIN: ${DOMAIN:-afaghapp.ir}
-      SERVER_IP: ${SERVER_IP:-37.152.190.18}
+      SERVER_IP: ${SERVER_IP:-37.32.8.23}
     ports:
       - "80:80"
       - "443:443"

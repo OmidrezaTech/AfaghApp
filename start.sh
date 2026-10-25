@@ -8,7 +8,7 @@ mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 if [[ ! -f "$secret_file" ]]; then
   umask 077
-  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3000\nDOMAIN=afaghapp.ir\nSERVER_IP=37.152.190.18\nSITE_URL=https://afaghapp.ir\n' \
+  printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDEBUG=false\nFRONTEND_PORT=3000\nDOMAIN=afaghapp.ir\nSERVER_IP=37.32.8.23\nSITE_URL=https://afaghapp.ir\n' \
     "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" > "$secret_file"
 fi
 chmod 600 "$secret_file"
@@ -25,7 +25,7 @@ if [[ "${SITE_URL:-}" == "https://app.example.com" || "${SITE_URL:-}" == "https:
   SITE_URL=https://afaghapp.ir
 fi
 export DOMAIN="${DOMAIN:-afaghapp.ir}"
-export SERVER_IP="${SERVER_IP:-37.152.190.18}"
+export SERVER_IP="${SERVER_IP:-37.32.8.23}"
 export SITE_URL="${SITE_URL:-https://${DOMAIN}}"
 compose_files=(-f docker-compose.yml -f docker-compose.production.yml)
 compose=(docker compose "${compose_files[@]}")

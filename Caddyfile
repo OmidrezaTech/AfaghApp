@@ -21,6 +21,6 @@ www.{$DOMAIN:afaghapp.ir} {
 }
 
 # Keep the IP usable for first checks, then send visitors to the canonical HTTPS domain.
-http://{$SERVER_IP:37.152.190.18} {
+http://{$SERVER_IP:37.32.8.23} {
 	redir https://{$DOMAIN:afaghapp.ir}{uri} permanent
 }
