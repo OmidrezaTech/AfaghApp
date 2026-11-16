@@ -10,6 +10,11 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const checks = [];
   async function scenario(name, role, url, run, options = {}) {
+    if (
+      process.env.UI_INTERACTION_CASES &&
+      !process.env.UI_INTERACTION_CASES.split(",").includes(name)
+    )
+      return;
     const current = {
       ...user,
       role: role || "customer",
@@ -18,6 +23,10 @@ async function main() {
     const context = await browser.newContext({
       viewport: { width: options.width || 1440, height: 900 },
       reducedMotion: "reduce",
+    });
+    await context.addInitScript(() => {
+      if (!localStorage.getItem("afagh-theme"))
+        localStorage.setItem("afagh-theme", "light");
     });
     if (role)
       await context.addInitScript((current) => {
@@ -39,6 +48,42 @@ async function main() {
       const request = route.request();
       const p = new URL(request.url()).pathname;
       let data = fixture(request.url(), current);
+      if (options.invoice && p.endsWith("/chat"))
+        data = [
+          ...data,
+          {
+            id: 3,
+            orderId: 1,
+            kind: "system",
+            meta: "invoice",
+            senderId: 2,
+            body: "",
+            createdAt: "2026-10-05T08:30:00Z",
+            data: {
+              invoiceId: 1,
+              amount: 250000,
+              items: [
+                {
+                  title: "استعلام خلافی خودرو",
+                  quantity: 1,
+                  unitPrice: 250000,
+                  total: 250000,
+                },
+              ],
+            },
+          },
+          {
+            id: 4,
+            orderId: 1,
+            kind: "system",
+            meta: "payment_request",
+            senderId: 2,
+            body: "",
+            createdAt: "2026-10-05T08:30:00Z",
+            data: { invoiceId: 1, amount: 250000 },
+          },
+        ];
+      if (options.emptyOrders && p === "/api/orders/mine") data = [];
       if (p === "/api/orders/1" && orderStatus)
         data = {
           ...data,
@@ -88,9 +133,15 @@ async function main() {
     page.setDefaultTimeout(10000);
     page.on("pageerror", (e) => errors.push(e.message));
     try {
-      await page.goto("http://127.0.0.1:3000" + url, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(
+        (process.env.UI_REVIEW_BASE_URL || "http://127.0.0.1:3000") + url,
+        {
+          waitUntil: "domcontentloaded",
+        },
+      );
+      await page
+        .locator('[aria-label="در حال آماده‌سازی آفاق"]')
+        .waitFor({ state: "detached", timeout: 30000 });
       if (role) await page.locator("#main-content").waitFor({ timeout: 30000 });
       await run({
         page,
@@ -121,6 +172,190 @@ async function main() {
     }
   }
   try {
+    await scenario(
+      "service-discovery",
+      null,
+      "/",
+      async ({ page }) => {
+        await page.getByLabel("جستجوی خدمات", { exact: true }).fill("هويتي");
+        assert.equal(await page.locator(".discovery-card").count(), 1);
+        await page
+          .getByRole("button", { name: "جستجو در خدمات", exact: true })
+          .click();
+        await page
+          .getByLabel("جستجوی خدمات", { exact: true })
+          .fill("no-service-1234");
+        await page
+          .getByRole("heading", {
+            name: "خدمتی با این عبارت پیدا نشد",
+            exact: true,
+          })
+          .waitFor();
+        await page
+          .getByRole("button", { name: "پاک کردن جستجو", exact: true })
+          .click();
+        assert.equal(await page.locator(".discovery-card").count(), 4);
+      },
+      { width: 390 },
+    );
+    await scenario("service-directory", null, "/services", async ({ page }) => {
+      await page
+        .getByRole("button", { name: "امور مالیاتی", exact: true })
+        .click();
+      assert.equal(await page.locator(".directory-card").count(), 1);
+      await page
+        .getByLabel("جستجوی خدمات", { exact: true })
+        .fill("no-service-1234");
+      await page
+        .getByRole("button", { name: "نمایش همهٔ خدمات", exact: true })
+        .click();
+      assert.equal(await page.locator(".directory-card").count(), 4);
+    });
+    await scenario(
+      "customer-overview-search",
+      "customer",
+      "/app",
+      async ({ page }) => {
+        await page.getByRole("heading", { name: /سلام، سارا/ }).waitFor();
+        await page
+          .getByLabel("جستجو در درخواست‌ها", { exact: true })
+          .fill("۲۵");
+        assert.equal(await page.locator(".customer-order-row").count(), 1);
+        await page
+          .getByLabel("جستجو در درخواست‌ها", { exact: true })
+          .fill("no-order-1234");
+        await page
+          .getByRole("heading", { name: "درخواستی پیدا نشد", exact: true })
+          .waitFor();
+        await page
+          .getByRole("button", { name: "پاک کردن جستجو", exact: true })
+          .click();
+        await page.locator(".tab").filter({ hasText: "آرشیو" }).click();
+        assert.equal(await page.locator(".customer-order-row").count(), 5);
+        await page.locator(".tab").filter({ hasText: "در جریان" }).click();
+        await page.locator(".customer-order-row").first().click();
+        await page.getByLabel("پیام سفارش").waitFor();
+        await page
+          .getByRole("link", { name: "برگشت به درخواست‌ها", exact: true })
+          .click();
+        await page.getByRole("heading", { name: /سلام، سارا/ }).waitFor();
+      },
+      { width: 390 },
+    );
+    await scenario(
+      "customer-mobile-menu",
+      "customer",
+      "/app",
+      async ({ page }) => {
+        await page
+          .getByRole("button", { name: "باز کردن همه بخش‌ها", exact: true })
+          .click();
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByRole("link", { name: "پیگیری مشکلات", exact: true })
+          .click();
+        await page.waitForURL("**/app/complaints");
+        await dialog.waitFor({ state: "detached" });
+      },
+      { width: 360 },
+    );
+    await scenario(
+      "public-mobile-anchor-menu",
+      null,
+      "/",
+      async ({ page }) => {
+        await page
+          .getByRole("button", { name: "باز کردن منو", exact: true })
+          .click();
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByRole("link", { name: "نحوه کار", exact: true })
+          .click();
+        await page.waitForURL("**/#workflow");
+        await dialog.waitFor({ state: "detached" });
+      },
+      { width: 390 },
+    );
+    await scenario(
+      "customer-empty-orders",
+      "customer",
+      "/app",
+      async ({ page }) => {
+        await page
+          .getByRole("heading", {
+            name: "برای اولین کار آماده‌اید؟",
+            exact: true,
+          })
+          .waitFor();
+        await page
+          .getByRole("link", { name: "ثبت درخواست جدید", exact: true })
+          .click();
+        await page.waitForURL("**/app/new");
+      },
+      { width: 360, emptyOrders: true },
+    );
+    await scenario(
+      "customer-error-retry",
+      "customer",
+      "/app",
+      async ({ page, recover }) => {
+        await page
+          .getByRole("heading", {
+            name: "دریافت اطلاعات انجام نشد",
+            exact: true,
+          })
+          .waitFor();
+        recover();
+        await page
+          .getByRole("button", { name: "تلاش دوباره", exact: true })
+          .click();
+        await page.getByRole("heading", { name: /سلام، سارا/ }).waitFor();
+      },
+      { fail: "/api/orders/mine" },
+    );
+    await scenario(
+      "request-submit-retry",
+      "customer",
+      "/app/new",
+      async ({ page, writes, recover }) => {
+        await page
+          .getByLabel("جستجوی دستهٔ خدمت", { exact: true })
+          .fill("خلافی");
+        assert.equal(await page.getByRole("radio").count(), 1);
+        await page
+          .getByRole("radio", { name: "خدمات خودرو", exact: true })
+          .check();
+        await page
+          .getByRole("button", {
+            name: "ثبت درخواست و شروع گفتگو",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole("alert")
+          .filter({ hasText: "خطای آزمایشی اتصال" })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByRole("radio", { name: "خدمات خودرو", exact: true })
+            .isChecked(),
+          true,
+        );
+        recover();
+        await page
+          .getByRole("button", {
+            name: "ثبت درخواست و شروع گفتگو",
+            exact: true,
+          })
+          .click();
+        await page.waitForURL("**/app?order=1");
+        assert.equal(
+          writes.filter((write) => write.path === "/api/orders").length,
+          1,
+        );
+      },
+      { width: 390, fail: "/api/orders" },
+    );
     await scenario(
       "mobile-drawer",
       "admin",
@@ -163,7 +398,10 @@ async function main() {
     );
     await scenario("theme-persistence", "admin", "/admin", async ({ page }) => {
       await page
-        .getByRole("button", { name: "حالت تاریک", exact: true })
+        .getByRole("button", {
+          name: "حالت نمایش: روز؛ برای تغییر کلیک کنید",
+          exact: true,
+        })
         .click();
       assert.equal(
         await page.evaluate(() =>
@@ -225,8 +463,27 @@ async function main() {
       "customer",
       "/app/new",
       async ({ page, writes }) => {
-        await page.getByRole("button", { name: /خدمات خودرو/ }).click();
-        await page.waitForURL("**/app/orders/1");
+        const submit = page.getByRole("button", {
+          name: "ثبت درخواست و شروع گفتگو",
+          exact: true,
+        });
+        assert.equal(await submit.isDisabled(), true);
+        await page
+          .getByRole("radio", { name: "خدمات خودرو", exact: true })
+          .check();
+        assert.equal(
+          writes.filter((write) => write.path === "/api/orders").length,
+          0,
+          "Choosing a category does not create an order",
+        );
+        await page
+          .getByRole("radio", { name: "امور مالیاتی", exact: true })
+          .check();
+        await page
+          .getByRole("radio", { name: "خدمات خودرو", exact: true })
+          .check();
+        await submit.click();
+        await page.waitForURL("**/app?order=1");
         assert.deepEqual(
           JSON.parse(writes.find((w) => w.path === "/api/orders").body),
           { serviceTypeId: 1, description: "" },
@@ -238,6 +495,39 @@ async function main() {
           "Conversation loads without jumping the document",
         );
       },
+    );
+    await scenario(
+      "request-mobile-review",
+      "customer",
+      "/app/new",
+      async ({ page, writes }) => {
+        const category = page.getByRole("radio", {
+          name: "خدمات خودرو",
+          exact: true,
+        });
+        await category.check();
+        await category.press("ArrowDown");
+        assert.equal(
+          await page
+            .getByRole("radio", { name: "امور مالیاتی", exact: true })
+            .isChecked(),
+          true,
+        );
+        const action = page.getByRole("button", {
+          name: "ثبت درخواست و شروع گفتگو",
+          exact: true,
+        });
+        const bounds = await action.boundingBox();
+        assert.ok(
+          bounds && bounds.y >= 0 && bounds.y + bounds.height <= 838,
+          "Review action stays above mobile navigation without scrolling",
+        );
+        assert.equal(
+          writes.filter((write) => write.path === "/api/orders").length,
+          0,
+        );
+      },
+      { width: 360 },
     );
     await scenario(
       "order-chat-and-vault",
@@ -253,7 +543,7 @@ async function main() {
             .body.includes("پیام آزمایشی"),
         );
         await page
-          .getByRole("button", { name: "از بانک مدارک", exact: true })
+          .getByRole("button", { name: "بانک مدارک", exact: true })
           .click();
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("checkbox").check();
@@ -270,15 +560,18 @@ async function main() {
       "customer",
       "/app/orders/1",
       async ({ page, writes }) => {
+        const payment = page.waitForResponse((response) =>
+          response.url().endsWith("/pay-from-wallet"),
+        );
         await page
-          .getByRole("button", { name: "پرداخت فوری از کیف پول" })
+          .getByRole("button", { name: "پرداخت از کیف پول", exact: true })
           .click();
-        await page.getByText("پرداخت شما تایید شد", { exact: false }).waitFor();
+        await payment;
         assert.ok(
           writes.find((w) => w.path === "/api/orders/1/pay-from-wallet"),
         );
       },
-      { status: "invoiced", width: 390 },
+      { status: "invoiced", width: 390, invoice: true },
     );
     await scenario(
       "operator-availability-accept",
@@ -301,7 +594,7 @@ async function main() {
           .getByRole("button", { name: /^قبول سفارش/ })
           .first()
           .click();
-        await page.waitForURL("**/app/orders/2");
+        await page.waitForURL("**/operator/jobs?order=2");
         assert.deepEqual(
           JSON.parse(writes.find((w) => w.path.endsWith("/accept")).body),
           { accept: true },
@@ -314,22 +607,23 @@ async function main() {
       "/app/orders/1",
       async ({ page, writes }) => {
         await page
-          .getByRole("button", { name: /استعلام خلافی خودرو.*تومان/ })
-          .click();
-        await page.getByLabel("توضیحات ردیف صورتحساب").fill("بررسی خودرو");
-        await page
           .getByRole("button", { name: "صدور فاکتور", exact: true })
           .click();
         await page
-          .getByText("فاکتور صادر شده و منتظر پرداخت مشتری است.", {
-            exact: false,
-          })
-          .waitFor();
+          .getByRole("button", { name: /استعلام خلافی خودرو.*تومان/ })
+          .click();
+        await page
+          .getByLabel("توضیح استعلام خلافی خودرو", { exact: true })
+          .fill("بررسی خودرو");
+        await page
+          .getByRole("button", { name: "صدور فاکتور جدید", exact: true })
+          .click();
+        await page.getByRole("dialog").waitFor({ state: "detached" });
         assert.deepEqual(
           JSON.parse(
             writes.find((w) => w.path === "/api/orders/1/invoice").body,
           ).items,
-          [{ serviceItemId: 1, note: "بررسی خودرو" }],
+          [{ serviceItemId: 1, quantity: 1, note: "بررسی خودرو" }],
         );
       },
       { status: "accepted" },
@@ -393,13 +687,12 @@ async function main() {
       "/support",
       async ({ page, writes }) => {
         await page.getByRole("button", { name: /سارا احمدی/ }).click();
+        await page.getByRole("button", { name: /راهنمایی سفارش/ }).click();
         await page.getByLabel("پیام پشتیبانی").fill("پیام آزمایشی");
         await page.getByRole("button", { name: "ارسال", exact: true }).click();
         await page.getByText("پیام آزمایشی", { exact: true }).waitFor();
         assert.ok(
-          writes.find(
-            (w) => w.path === "/api/support/conversations/1/messages",
-          ),
+          writes.find((w) => w.path === "/api/support/requests/1/messages"),
         );
       },
       { width: 390 },
@@ -409,9 +702,17 @@ async function main() {
       null,
       "/login",
       async ({ page, writes }) => {
+        await page.getByLabel("شماره موبایل", { exact: true }).fill("۱۲۳۴۵");
+        assert.equal(
+          await page
+            .getByRole("button", { name: "دریافت کد تایید", exact: true })
+            .isDisabled(),
+          true,
+        );
+        assert.equal(writes.length, 0);
         await page
           .getByLabel("شماره موبایل", { exact: true })
-          .fill("09121112233");
+          .fill("+۹۸۹۱۲۱۱۱۲۲۳۳");
         await page.getByLabel("شماره موبایل", { exact: true }).press("Enter");
         const code = page.getByLabel(/کد ۵ رقمی پیامک‌شده/);
         await code.fill("12345");

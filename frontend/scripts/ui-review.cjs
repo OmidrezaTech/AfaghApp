@@ -20,6 +20,23 @@ const user = {
   avgRating: 4.8,
   ratingCount: 32,
   profileComplete: true,
+  permissions: Object.fromEntries(
+    [
+      "dashboard",
+      "chats",
+      "users",
+      "orders",
+      "finance",
+      "complaints",
+      "arbitration",
+      "services",
+      "institutes",
+      "staff",
+      "content",
+      "deposit_cards",
+      "settings",
+    ].map((key) => [key, true]),
+  ),
   nationalId: "0012345678",
   sheba: "IR000000000000000000000000",
   address: "تهران، خیابان ولیعصر",
@@ -255,12 +272,32 @@ const complaint = {
 const unknown = new Set();
 function fixture(url, current = user) {
   const p = new URL(url, "http://localhost").pathname;
+  if (p === "/api/setup/status") return { setupRequired: false };
+  if (p === "/api/admin/staff/permissions-catalog")
+    return {
+      groups: [
+        {
+          key: "work",
+          label: "مدیریت فضای کار",
+          hint: "دسترسی‌های فضای کار",
+          items: Object.keys(user.permissions).map((key) => ({
+            key,
+            label: key,
+            desc: "دسترسی آزمایشی",
+          })),
+        },
+      ],
+      allKeys: Object.keys(user.permissions),
+    };
   if (p === "/api/admin/staff")
     return [
       {
         ...user,
         id: 3,
         role: "support",
+        roleLabel: "کارمند",
+        effectivePermissions: user.permissions,
+        permissionCount: Object.keys(user.permissions).length,
         permissions: { support: true, complaints: true },
         status: "active",
       },
@@ -400,7 +437,14 @@ function fixture(url, current = user) {
     return post;
   if (p === "/api/admin/dashboard")
     return {
-      users: { total: 320, customers: 240, operators: 72, institutes: 8 },
+      users: {
+        total: 320,
+        customers: 240,
+        operators: 72,
+        institutes: 8,
+        onlineOperators: 12,
+        activeOperators: 60,
+      },
       orders: { active: 24, completed: 980 },
       money: {
         escrow: 4850000,
@@ -458,7 +502,7 @@ function fixture(url, current = user) {
       messageCount: 2,
       isClosed: false,
     }));
-  if (p === "/api/support/conversations")
+  if (p === "/api/support/conversations" || p === "/api/support/requests")
     return [
       {
         id: 1,
@@ -466,6 +510,7 @@ function fixture(url, current = user) {
         userName: user.fullName,
         userPhone: user.phone,
         userRole: "customer",
+        title: "راهنمایی سفارش",
         status: "open",
         lastMessage: messages[0].body,
         lastMessageAt: stamp,
@@ -505,7 +550,8 @@ function fixture(url, current = user) {
       pendingSettlementAmount: 0,
       transactions,
     };
-  if (p === "/api/settings") return settings;
+  if (p === "/api/settings" || p === "/api/settings/all") return settings;
+  if (p === "/api/settings/sms/melipayamak/status") return { debugMode: true };
   if (p === "/api/users/team") return users.slice(0, 3);
   if (p === "/api/users/my-institute") return null;
   if (p === "/api/users/me/online") return { ok: true, isOnline: true };
@@ -563,7 +609,11 @@ async function main() {
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(8000, "127.0.0.1", resolve);
+    server.listen(
+      Number(process.env.UI_REVIEW_FIXTURE_PORT || 8000),
+      "127.0.0.1",
+      resolve,
+    );
   });
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const results = [];
@@ -626,6 +676,10 @@ async function main() {
       "order",
       "wallet",
       "institute-team",
+      "customer",
+      "new-order",
+      "services",
+      "login",
     ]);
     for (const [width, mode] of [
       [1440, "light"],
@@ -689,11 +743,23 @@ async function main() {
         const page = await ctx.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        await page.goto(`http://127.0.0.1:3000${url}`, {
-          waitUntil: "domcontentloaded",
-          timeout: 60000,
-        });
+        await page.goto(
+          `${process.env.UI_REVIEW_BASE_URL || "http://127.0.0.1:3000"}${url}`,
+          {
+            waitUntil: "domcontentloaded",
+            timeout: 60000,
+          },
+        );
         await page.evaluate(() => document.fonts.ready);
+        await page
+          .locator('[aria-label="در حال آماده‌سازی آفاق"]')
+          .waitFor({ state: "detached", timeout: 30000 });
+        if (role && name !== "pending") {
+          await page.locator("#main-content").waitFor({ timeout: 30000 });
+          await page
+            .locator('#main-content [role="status"][aria-live="polite"]')
+            .waitFor({ state: "detached", timeout: 30000 });
+        }
         await page.waitForTimeout(1100);
         const state = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth > innerWidth + 1,

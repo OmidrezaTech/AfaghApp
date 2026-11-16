@@ -34,8 +34,7 @@ const ROLE_FA: Record<Role, string> = {
 
 type Item = { href: string; label: string; icon: string; perm?: string };
 type Entry =
-  | Item
-  | { label: string; icon: string; children: Item[]; perm?: string };
+  Item | { label: string; icon: string; children: Item[]; perm?: string };
 
 const isGroup = (
   e: Entry,
@@ -45,9 +44,9 @@ const isGroup = (
 /** منوی پنل: گروه‌بندی شده تا زیرمنو جای تب را بگیرد و اسکرول‌بار کوتاه بماند */
 const NAV: Record<Role, Entry[]> = {
   customer: [
-    { href: "/app", label: "کارهای من", icon: "chat" },
+    { href: "/app", label: "درخواست‌های من", icon: "dashboard" },
     { href: "/app/vault", label: "بانک مدارک", icon: "archive" },
-    { href: "/app/complaints", label: "شکایات من", icon: "gavel" },
+    { href: "/app/complaints", label: "پیگیری مشکلات", icon: "gavel" },
     { href: "/app/wallet", label: "کیف پول", icon: "wallet" },
     { href: "/support-center", label: "پشتیبانی", icon: "headset" },
   ],
@@ -117,7 +116,12 @@ const NAV: Record<Role, Entry[]> = {
       icon: "card",
       perm: "money",
       children: [
-        { href: "/admin/payments", label: "مالی", icon: "wallet", perm: "finance" },
+        {
+          href: "/admin/payments",
+          label: "مالی",
+          icon: "wallet",
+          perm: "finance",
+        },
         {
           href: "/admin/deposit-cards",
           label: "کارت‌های واریز",
@@ -162,7 +166,12 @@ const NAV: Record<Role, Entry[]> = {
         { href: "/admin/announcements", label: "اطلاعیه‌ها", icon: "bell" },
       ],
     },
-    { href: "/admin/settings", label: "تنظیمات", icon: "gear", perm: "settings" },
+    {
+      href: "/admin/settings",
+      label: "تنظیمات",
+      icon: "gear",
+      perm: "settings",
+    },
   ],
   admin: [
     { href: "/admin", label: "داشبورد", icon: "dashboard", perm: "dashboard" },
@@ -189,7 +198,12 @@ const NAV: Record<Role, Entry[]> = {
           icon: "building",
           perm: "institutes",
         },
-        { href: "/admin/orders", label: "سفارش‌ها", icon: "box", perm: "orders" },
+        {
+          href: "/admin/orders",
+          label: "سفارش‌ها",
+          icon: "box",
+          perm: "orders",
+        },
       ],
     },
     {
@@ -236,7 +250,12 @@ const NAV: Record<Role, Entry[]> = {
         { href: "/support", label: "پشتیبانی کاربران", icon: "headset" },
       ],
     },
-    { href: "/admin/settings", label: "تنظیمات", icon: "gear", perm: "settings" },
+    {
+      href: "/admin/settings",
+      label: "تنظیمات",
+      icon: "gear",
+      perm: "settings",
+    },
   ],
 };
 
@@ -347,8 +366,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (!user) return [] as Entry[];
     const all = NAV[user.role] ?? [];
     if (user.status === "pending" && user.role === "operator")
-      return all.filter((entry) =>
-        !isGroup(entry) && ["/operator", "/support-center"].includes(entry.href),
+      return all.filter(
+        (entry) =>
+          !isGroup(entry) &&
+          ["/operator", "/support-center"].includes(entry.href),
       );
     if (user.role !== "support") return all;
     const perms = (user.permissions ?? {}) as Record<string, boolean>;
@@ -364,7 +385,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const flat = nav.flatMap((entry) =>
     isGroup(entry)
       ? user.role === "support"
-        ? allowedKids(entry, (user.permissions ?? {}) as Record<string, boolean>)
+        ? allowedKids(
+            entry,
+            (user.permissions ?? {}) as Record<string, boolean>,
+          )
         : entry.children
       : [entry],
   );
@@ -379,7 +403,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname === "/profile"
       ? "پروفایل من"
       : pathname === "/app/new"
-        ? "سفارش جدید"
+        ? "درخواست جدید"
         : pathname.startsWith("/app/orders/")
           ? "جزئیات سفارش"
           : (activeItem?.label ?? "فضای کار");
@@ -407,11 +431,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const mobileQuickNav: Item[] | null =
     user.role === "customer"
       ? [
-          { href: "/app", label: "کارهای من", icon: "chat" },
+          { href: "/app", label: "درخواست‌ها", icon: "dashboard" },
           { href: "/app/vault", label: "بانک مدارک", icon: "archive" },
-          { href: "/app/complaints", label: "شکایات من", icon: "gavel" },
+          { href: "/app/new", label: "درخواست جدید", icon: "plus" },
           { href: "/app/wallet", label: "کیف پول", icon: "wallet" },
-          { href: "/profile", label: "پروفایل", icon: "user" },
         ]
       : user.role === "operator"
         ? user.status === "pending"
@@ -429,7 +452,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         : null;
   const quickNavItems =
     mobileQuickNav ??
-    nav.slice(0, 3).map((entry) => (isGroup(entry) ? entry.children[0] : entry));
+    nav
+      .slice(0, 3)
+      .map((entry) => (isGroup(entry) ? entry.children[0] : entry));
   const renderNav = (surface: string) => (
     <nav aria-label="منوی اصلی" className="space-y-0.5">
       {nav.map((entry, index) => {
@@ -450,7 +475,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         // زیرمجموعه‌های گروه هم باید با دسترسی کارمند فیلتر شوند
         const kids =
           user.role === "support"
-            ? allowedKids(entry, (user.permissions ?? {}) as Record<string, boolean>)
+            ? allowedKids(
+                entry,
+                (user.permissions ?? {}) as Record<string, boolean>,
+              )
             : entry.children;
         return (
           <div key={entry.label}>
@@ -570,7 +598,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
   return (
-    <div className={`flex min-h-screen ${orderChatPage ? "order-chat-shell" : ""}`}>
+    <div
+      className={`workspace-shell flex min-h-screen ${orderChatPage ? "order-chat-shell" : ""}`}
+    >
       <a
         href="#main-content"
         className="sr-only fixed right-4 top-4 z-[100] rounded-lg bg-panel p-3 focus:not-sr-only"
@@ -580,10 +610,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <RealtimeLayer />
       <ToastHost />
       <aside className="app-sidebar sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col border-l border-line lg:flex">
-        <Link
-          href={home}
-          className="flex h-[72px] shrink-0 items-center gap-3 px-5"
-        >
+        <Link href={home} className="workspace-brand shrink-0">
           <Image
             src="/afagh-logo.png"
             alt=""
@@ -591,17 +618,34 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             height={30}
             className="rounded-lg"
           />
-          <span className="text-base font-semibold">آفاق‌اپ</span>
-          <span className="mr-auto rounded border border-line bg-panel px-1.5 py-0.5 text-[10px] text-muted">
-            فضای کار
+          <span>
+            <strong>آفاق‌اپ</strong>
+            <small>همراه کارهای اداری شما</small>
           </span>
         </Link>
-        <div className="nav-scroll min-h-0 flex-1 px-3 pb-5">
-          {renderNav("desktop")}
+        <div className="workspace-role">
+          <span className="status-dot" />
+          {ROLE_FA[user.role]}
+          <Icon name="dashboard" size={15} />
         </div>
-        <div className="border-t border-line p-4">{userCard}</div>
+        <div className="nav-scroll min-h-0 flex-1 px-3 pb-5">
+          <span className="workspace-nav-label">فضای کار شما</span>
+          {renderNav("desktop")}
+          <div className="workspace-sidebar-help">
+            <Icon name="headset" size={23} />
+            <strong>جایی از مسیر نیاز به کمک دارید؟</strong>
+            <p>پیام بگذارید تا موضوع را با هم پیگیری کنیم.</p>
+            <Link href="/support-center">
+              گفتگو با پشتیبانی
+              <Icon name="arrow" size={15} />
+            </Link>
+          </div>
+        </div>
+        <div className="workspace-account">{userCard}</div>
       </aside>
-      <div className={`flex min-w-0 flex-1 flex-col ${orderChatPage ? "order-chat-workspace" : ""}`}>
+      <div
+        className={`flex min-w-0 flex-1 flex-col ${orderChatPage ? "order-chat-workspace" : ""}`}
+      >
         <header className="appbar sm:px-6 lg:px-8">
           {!mobileQuickNav && (
             <button
@@ -623,6 +667,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               {title}
             </span>
           </nav>
+          <span className="workspace-header-indicator hidden xl:flex">
+            <span className="status-dot" />
+            فضای کار آفاق
+          </span>
           <div className="mr-auto flex items-center gap-2">
             <BrowserAppControls />
             <Link href="/" className="btn-quiet btn-sm hidden sm:inline-flex">
@@ -632,7 +680,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             {user.role === "customer" && (
               <Link href="/app/new" className="btn-primary btn-sm">
                 <Icon name="plus" size={14} />
-                سفارش جدید
+                درخواست جدید
               </Link>
             )}
             <Link href="/profile" aria-label="پروفایل من" className="lg:hidden">
@@ -646,22 +694,28 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           className={`min-w-0 flex-1 focus:outline-none ${orderChatPage ? "order-chat-main" : compactWorkspacePage ? "compact-page-main pb-24 lg:pb-8" : "pb-24 lg:pb-8"}`}
         >
           <div
-            className={orderChatPage
-              ? "order-chat-main-content flex min-h-0 w-full flex-1 flex-col overflow-hidden"
-              : compactWorkspacePage
-                ? "compact-page-content mx-auto flex w-full min-w-0 flex-col gap-4 px-2 py-2"
-                : customerPage
-                  ? `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-2 py-2" : `px-2 py-2 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`
-                  : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`}
+            className={
+              orderChatPage
+                ? "order-chat-main-content flex min-h-0 w-full flex-1 flex-col overflow-hidden"
+                : compactWorkspacePage
+                  ? "compact-page-content mx-auto flex w-full min-w-0 flex-col gap-4 px-2 py-2"
+                  : customerPage
+                    ? `workspace-customer-content mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-2 py-2" : `px-2 py-2 ${formPage ? "max-w-6xl" : "max-w-shell"}`}`
+                    : `mx-auto w-full space-y-6 ${chatPage ? "max-w-none px-3 py-3 sm:px-4 lg:px-5 lg:py-4" : `px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${formPage ? "max-w-4xl" : "max-w-shell"}`}`
+            }
           >
             <AnnouncementBanner />
             {user.status === "pending" && user.role === "operator" && (
               <div className="flex items-start gap-3 rounded-xl border border-warn/30 bg-warn/5 p-4 text-warn">
                 <Icon name="clock" size={18} className="mt-0.5 shrink-0" />
                 <div className="space-y-1">
-                  <p className="text-sm font-bold">درخواست اپراتوری در انتظار بررسی مالک است</p>
+                  <p className="text-sm font-bold">
+                    درخواست اپراتوری در انتظار بررسی مالک است
+                  </p>
                   <p className="text-xs leading-6">
-                    تا تأیید مدارک نمی‌توانید آنلاین شوید یا کاری بگیرید. در این مدت می‌توانید پروفایل را تکمیل کنید و با پشتیبانی گفتگو کنید.
+                    تا تأیید مدارک نمی‌توانید آنلاین شوید یا کاری بگیرید. در این
+                    مدت می‌توانید پروفایل را تکمیل کنید و با پشتیبانی گفتگو
+                    کنید.
                   </p>
                 </div>
               </div>
@@ -689,7 +743,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
-      {!mobileQuickNav && (
+      {(!mobileQuickNav || customerPage) && (
         <Dialog
           open={drawer}
           onClose={() => setDrawer(false)}
@@ -706,6 +760,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {quickNavItems.map((item) => {
           const isCurrent =
             activeHref === item.href ||
+            (item.href === "/app/new" && pathname === "/app/new") ||
             (item.href === "/profile" && pathname === "/profile");
           return (
             <Link
@@ -719,7 +774,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
-        {!mobileQuickNav && (
+        {(!mobileQuickNav || customerPage) && (
           <button
             type="button"
             onClick={() => setDrawer(true)}

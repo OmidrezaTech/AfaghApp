@@ -16,6 +16,13 @@ import {
   useOtpResendCooldown,
 } from "@/lib/useOtpResendCooldown";
 
+function mobileInput(value: string) {
+  let digits = normalizeDigits(value).replace(/\D/g, "");
+  if (digits.startsWith("98") && digits.length >= 12)
+    digits = `0${digits.slice(2)}`;
+  return digits.slice(0, 11);
+}
+
 /**
  * ورود بدون انتخاب نقش — سیستم خودش تشخیص می‌دهد کاربر چه نقشی دارد.
  * شماره جدید = مشتری؛ بعد از تایید کد، نام و نام خانوادگی پرسیده می‌شود و مستقیم وارد پنل می‌شود.
@@ -27,6 +34,7 @@ export default function LoginPage() {
 
   const [step, setStep] = useState<"phone" | "otp" | "profile">("phone");
   const [phone, setPhone] = useState("");
+  const phoneValid = /^09\d{9}$/.test(phone);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
@@ -84,10 +92,7 @@ export default function LoginPage() {
         ok: boolean;
         devCode?: string;
         resendAfter?: number;
-      }>(
-        "/api/auth/request-otp",
-        { phone },
-      );
+      }>("/api/auth/request-otp", { phone });
       setDevCode(r.devCode ?? null);
       startCooldown(r.resendAfter ?? 180);
       setStep("otp");
@@ -157,7 +162,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth-layout">
+    <div className="auth-layout login-experience">
       <header className="auth-header">
         <Link href="/" className="flex items-center gap-2.5">
           <Image
@@ -177,49 +182,67 @@ export default function LoginPage() {
         </div>
       </header>
       <main className="auth-content">
-        <section className="hidden border-l border-line py-12 pl-14 lg:block">
-          <span className="eyebrow">فضای کار شما، ساده‌تر</span>
-          <h2 className="mt-5 text-3xl font-semibold leading-[1.7]">
-            درخواست خدمات اداری را
+        <section className="login-brand-panel hidden lg:flex">
+          <span className="eyebrow">همراه کارهای اداری شما</span>
+          <h2>
+            یک کار کمتر،
             <br />
-            آنلاین و مرحله‌به‌مرحله پیگیری کنید.
+            <span>یک خیال آسوده‌تر.</span>
           </h2>
-          <p className="mt-4 max-w-sm text-sm leading-8 text-muted">
-            خدمت را انتخاب کنید، فاکتور را پیش از شروع کار ببینید و پیام‌های
-            مربوط به سفارش را در حساب کاربری‌تان دنبال کنید.
+          <p>
+            از اولین درخواست تا دریافت نتیجه، همهٔ جزئیات را در فضای کار خودتان
+            ببینید. کافی است کار را شروع کنید.
           </p>
-          <div className="mt-10 space-y-5">
+          <div className="login-brand-journey" aria-hidden="true">
+            <span>
+              <Icon name="briefcase" size={23} />
+            </span>
+            <i />
+            <span>
+              <Icon name="chat" size={23} />
+            </span>
+            <i />
+            <span>
+              <Icon name="check" size={23} />
+            </span>
+          </div>
+          <div className="login-brand-checks">
             {[
-              {
-                icon: "chat",
-                title: "ارتباط مستقیم",
-                body: "گفتگوی اختصاصی برای هر سفارش",
-              },
-              {
-                icon: "lock",
-                title: "هزینه مشخص پیش از شروع",
-                body: "فاکتور را پیش از پرداخت بررسی کنید",
-              },
-              {
-                icon: "archive",
-                title: "مدارک در دسترس",
-                body: "ارسال دوباره بدون آپلود مجدد",
-              },
-            ].map((item) => (
-              <div key={item.title} className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted">
-                  <Icon name={item.icon} size={17} />
-                </span>
-                <div>
-                  <h3 className="text-xs font-medium">{item.title}</h3>
-                  <p className="mt-0.5 text-xs text-muted">{item.body}</p>
-                </div>
+              "هزینهٔ مشخص، پیش از شروع کار",
+              "گفتگوی اختصاصی برای هر درخواست",
+              "مدارک و نتیجه، در یک فضای مشخص",
+            ].map((text) => (
+              <div key={text}>
+                <Icon name="check" size={17} />
+                <span>{text}</span>
               </div>
             ))}
           </div>
         </section>
         <div className="auth-form">
           <div>
+            <span className="login-form-symbol">
+              <Icon
+                name={
+                  step === "phone" ? "user" : step === "otp" ? "lock" : "check"
+                }
+                size={24}
+              />
+            </span>
+            <div
+              className="login-step-dots"
+              aria-label={
+                step === "phone"
+                  ? "مرحلهٔ ورود شماره"
+                  : step === "otp"
+                    ? "مرحلهٔ تأیید شماره"
+                    : "مرحلهٔ تکمیل حساب"
+              }
+            >
+              <span className="is-current" />
+              <span className={step !== "phone" ? "is-current" : ""} />
+              <span className={step === "profile" ? "is-current" : ""} />
+            </div>
             <span className="badge border border-line bg-panel2 text-muted">
               {step === "phone"
                 ? "ورود و ثبت‌نام"
@@ -246,7 +269,7 @@ export default function LoginPage() {
             onSubmit={(event) => {
               event.preventDefault();
               if (loading) return;
-              if (step === "phone" && phone.length >= 10) sendOtp();
+              if (step === "phone" && phoneValid) sendOtp();
               else if (step === "otp" && code.length >= 5) verify();
               else if (step === "profile") finishSignup();
             }}
@@ -260,24 +283,30 @@ export default function LoginPage() {
                     <input
                       className="input text-center tracking-widest"
                       dir="ltr"
-                      placeholder="09xxxxxxxxx"
+                      placeholder="۰۹۱۲ ۳۴۵ ۶۷۸۹"
+                      maxLength={16}
+                      required
+                      pattern="09[0-9]{9}"
+                      aria-describedby="phone-help"
                       type="tel"
                       autoComplete="tel"
                       inputMode="numeric"
                       value={phone}
-                      onChange={(e) => setPhone(normalizeDigits(e.target.value))}
+                      onChange={(e) => setPhone(mobileInput(e.target.value))}
                     />
                   </label>
-                  <p className="mt-1.5 text-[11px] leading-6 text-muted">
-                    شماره جدید به‌عنوان <b className="text-ink">مشتری</b> ثبت
-                    می‌شود و بعد از تایید کد، نام و نام خانوادگی‌تان را
-                    می‌پرسیم.
+                  <p
+                    id="phone-help"
+                    className="mt-2 text-[11px] leading-6 text-muted"
+                  >
+                    کد تأیید به این شماره پیامک می‌شود. اگر حساب ندارید، بعد از
+                    تأیید شماره برایتان ساخته می‌شود.
                   </p>
                 </div>
                 {error && <Alert>{error}</Alert>}
                 <button
                   className="btn-primary w-full !py-3"
-                  disabled={loading || phone.length < 10}
+                  disabled={loading || !phoneValid}
                   type="submit"
                 >
                   {loading ? "در حال ارسال..." : "دریافت کد تایید"}
@@ -311,7 +340,11 @@ export default function LoginPage() {
                       autoComplete="one-time-code"
                       autoFocus
                       value={code}
-                      onChange={(e) => setCode(normalizeDigits(e.target.value).replace(/\D/g, ""))}
+                      onChange={(e) =>
+                        setCode(
+                          normalizeDigits(e.target.value).replace(/\D/g, ""),
+                        )
+                      }
                     />
                   </label>
                   {devCode && (
@@ -415,8 +448,9 @@ export default function LoginPage() {
 
           {step === "phone" && (
             <p className="mt-6 text-center text-xs leading-6 text-muted">
-              با ورود، <span className="text-accent">قوانین آفاق‌اپ</span> را
-              می‌پذیرید. پیام‌ها و فایل‌های هر سفارش را در صفحه همان سفارش ببینید.
+              <Icon name="lock" size={13} className="inline-block ml-1" />
+              برای ورود به رمز عبور نیاز ندارید. کد تأییدتان را در اختیار دیگران
+              نگذارید.
             </p>
           )}
         </div>

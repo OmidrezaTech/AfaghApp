@@ -1,45 +1,65 @@
-# Frontend audit and visual system
+# Afagh UI/UX redesign
 
-## Existing stack
+## Product direction
 
-- Next.js 14 App Router, React 18, TypeScript; server-rendered public pages and client-side authenticated panels.
-- Tailwind CSS 3 and semantic RGB CSS variables, local Vazirmatn fonts, custom stroke SVG icons.
-- Native inputs and tables; no form, table, or general UI component library.
-- react-multi-date-picker for Persian dates; CSS transitions for animation.
-- Zustand persisted authentication, Socket.IO updates, shared toast/presence stores.
+A Persian, RTL service workspace built around choosing a service, reviewing the next action, and following a request to completion. The public website and authenticated panels now share a forest green identity, mint surfaces, warm lime highlights, local Vazirmatn typography, and an intentional dark palette. The existing logo, role permissions, API routes, wallet rules, and order conversations remain integrated.
 
-## Scope reviewed before implementation
+## Before and after
 
-Public homepage, about/contact, service catalog/detail/pricing, blog/category/article; OTP login, operator registration and approval; customer conversations/order creation/order detail/vault/history/wallet; operator availability/jobs/wallet; institute dashboard/team/contracts/attendance; support conversations/complaints; admin dashboard/users/staff/institutes/orders/payments/rates/blog/announcements/settings/arbitration.
+| Previous friction | Implemented change | Purpose |
+| --- | --- | --- |
+| A long introduction placed service selection below several sections. | Search in the hero, category shortcuts, then the service catalog. | Start with the visitor's task. |
+| Every service category used the same icon. | Name-based service icons and consistent category cards. | Make categories easier to scan. |
+| The customer home showed an unused conversation pane before a selection. | Personal overview, request counts, next actions, searchable orders, and useful shortcuts. | Give the empty space a purpose and explain what needs attention. |
+| Clicking a category immediately created an order. | Native radio selection, a persistent summary, and an explicit submit button. | Let users review and change their choice without creating requests. |
+| Public service tables required horizontal scrolling on phones. | Searchable category cards with individual prices and category filters. | Make discovery practical on a narrow screen. |
+| Navigation and content had similar gray surfaces. | Distinct forest sidebar, lime active navigation, grouped sections, and contextual support. | Keep location and the next destination clear. |
+| Login explained several account details in a dense paragraph. | Focused phone form, separate brand panel, visible progress, and concise help text. | Reduce the effort of starting a session. |
+| The first-run loading check inserted a full-height block above the page. | A fixed, accessible loading overlay. | Prevent a full-screen layout jump while startup resolves. |
 
-## Audit findings
+## Foundations
 
-- Existing semantic tokens provided a useful base, but the presentation mixed very heavy headings, tiny metadata, oversized rounded cards, dark-only colors and floating actions.
-- Desktop lacked a persistent page context header. Sidebar groups and mobile drawers used different visual patterns; active descendants could overlap.
-- `.label` was used throughout forms without a corresponding CSS definition. Many visible labels were not associated with their controls.
-- Global focus resets removed keyboard outlines. Modal panels lacked consistent focus trapping, restoration and background isolation.
-- Tables mixed padding and hover states. Filters were sometimes styled as status badges. Financial and team tables needed local scrolling and consistent density.
-- API failures in several main views appeared as empty results or an indefinite spinner.
-- RTL was declared correctly, with useful direction-aware SVGs and Persian date formatting. Mixed-direction values, mobile grids, dialog heights, and control overflow needed attention.
-- Reusable opportunities: page headers, metric tiles, filter navigation, status pills, loading/error states, pagination and dialogs.
+- Light canvas: `#f6f8f7`; text: `#1a2f27`; brand: `#185b45`; interactive accent: `#147052`.
+- Sidebar: `#112f28`; active navigation: `#d8eda4`; mint: `#e8f3e9`.
+- Dark canvas: `#0e1916`; surface: `#16241e`; text: `#e9f2eb`; accent: `#8cdeae`.
+- Existing semantic RGB variables power both Tailwind utilities and custom components. No runtime UI library or remote fonts were added.
+- Regular controls are 44px high; mobile navigation uses safe-area padding. Keyboard focus and reduced-motion preferences are retained.
+- Layouts adapt at 1200, 1024, 768, and 380px. Forms and cards use intrinsic widths; tables retain local scrolling where a real table is needed.
 
-## Implemented direction
+## Main user flow
 
-Quiet slate canvas, white surfaces, restrained indigo for interaction, semantic status colors, a 4px spacing rhythm, 38px controls, compact border-separated tables, medium-weight Persian typography and an intentional dark palette. Extend existing Tailwind classes and SVG assets; add no runtime UI dependencies. Preserve API payloads, role navigation, authorization behavior and business rules.
+1. Discover a service on the homepage or service directory.
+2. Sign in with a normalized Iranian mobile number and OTP. Persian and Arabic digits and pasted `+98` numbers are accepted.
+3. Search categories, select one, review the summary, and explicitly create the request.
+4. Follow the existing operator acceptance, conversation, invoice, wallet payment, and delivery flow.
+5. Return to the overview to find active or archived requests and see which need a payment or delivery review.
 
-## Maintenance
+On phones, the selected category and submit action stay visible above the bottom navigation. On larger screens, the summary remains beside the category grid. A category selection sends no mutation. A failed submission retains the selected category and allows another attempt. The existing `serviceTypeId` and empty initial description are sent to the same create endpoint. Chats still open using `/app?order=<id>`.
 
-Tokens and primitive classes live in `src/app/globals.css`. Tailwind utilities consume the same tokens. Shared React primitives live in `src/components/ui.tsx`; `Dialog.tsx` owns modal keyboard and focus behavior. `RequestCard.tsx` shares the request presentation between operators and institute managers. Financial values continue to use existing formatting helpers. Page-specific data and actions remain in their existing routes.
+## Code map
 
-## Verification
+- `src/app/globals.css`: semantic theme and shared primitives.
+- `src/app/experience.css`: responsive public website, workspace frame, overview, selection flow, and login presentation.
+- `src/components/marketing/HomeExperience.tsx`: public homepage and explicitly labelled illustrative request preview.
+- `src/components/marketing/ServiceDirectory.tsx`: public service search, category filters, and prices.
+- `src/lib/servicePresentation.ts`: shared Persian search normalization and service icons.
+- `src/components/Shell.tsx`: role-based navigation and common workspace frame.
+- `src/app/app/page.tsx`: customer overview and existing embedded conversations.
+- `src/app/app/new/page.tsx`: category review and explicit request submission.
 
-- Reviewed 49 route variants, including public pages, authentication, all five role panels, and the missing-page state. Public content was reviewed with synthetic server data during the development preview.
-- Production build and TypeScript checks passed. No runtime UI dependencies were added.
-- Production browser review passed 103 layout checks: all 37 authenticated routes at 1440px and 390px; representative screens at 360px, 768px, and 1024px; desktop/mobile dark mode; and four final operator/institute request-layout checks.
-- Checks cover document overflow, RTL direction, browser runtime errors, and accessible names for visible controls. Screenshots were inspected for spacing, typography, table scrolling, mixed-direction values and surface consistency.
-- Fifteen synthetic browser interaction scenarios passed: mobile drawer focus trapping/restoration/Escape, saved theme, user filters/pagination/no results, dashboard error/retry, order creation, chat and vault sharing, wallet payment, operator availability/acceptance, invoice creation, admin chat modal, Persian calendar keyboard opening/date selection, institute tabs, mobile support chat, OTP keyboard submission, and wallet validation.
-- An AST-based comparison of all 148 existing client API calls found no changed paths or arguments. Existing role navigation, protected layouts, backend code, and authentication contracts were retained.
+## Browser verification
 
-Repeatable browser checks are in `scripts/ui-review.cjs` and `scripts/ui-interactions.cjs`. They require a local preview on port 3000, Chrome, and Playwright (resolvable normally or through `PLAYWRIGHT_PATH`). The route review starts a temporary synthetic server on port 8000; use `UI_REVIEW_AUTH_ONLY=1` when checking a production preview with its existing backend configuration. Use `UI_REVIEW_CASES` for a comma-separated subset of routes. Reports and screenshots are written to the ignored `.ui-review/` directory. All browser API requests are intercepted; the scripts never send mutations to a live backend.
+The broad review passed 148 layout checks across 49 route variants. The final production preview passed 37 focused layout checks and all 24 interaction scenarios. The preview was checked at 360, 390, 768, 1024, and 1440px with light and dark themes. `npm run build` and TypeScript validation passed. The final focused report contains no unhandled API fixtures.
 
-Validation used synthetic data. Live backend integration, uploaded-file persistence, financial execution, and the Socket.IO transport were not exercised against a real service. These require an integration environment; their existing frontend contracts and handlers were preserved.
+The repeatable checks use synthetic fixtures and intercept all browser API calls. They do not submit requests, send messages, pay invoices, or update users on a live backend. Browser dependencies can be resolved through `PLAYWRIGHT_PATH`; Chrome is required.
+
+Run a preview with `API_PROXY_TARGET=http://127.0.0.1:8011` on port 3001, then run:
+
+```bash
+UI_REVIEW_FIXTURE_PORT=8011 UI_REVIEW_BASE_URL=http://127.0.0.1:3001 node scripts/ui-review.cjs
+UI_REVIEW_BASE_URL=http://127.0.0.1:3001 node scripts/ui-interactions.cjs
+```
+
+The layout review owns the temporary fixture server. To run the interactions separately, start the same synthetic fixture handler on port 8011 first. `UI_REVIEW_CASES` and `UI_INTERACTION_CASES` accept comma-separated names for focused reruns. Reports and screenshots are ignored under `.ui-review/`.
+
+Checks cover document overflow, RTL, runtime errors, accessible control names, all existing role panels, desktop/mobile light and dark themes, navigation focus, search, no results, retry, explicit request submission, conversations, vault sharing, invoice/payment UI, operator acceptance, Persian calendar, support, and keyboard OTP entry. These checks do not verify production deployment, live SMS, file storage, financial execution, or Socket.IO transport.

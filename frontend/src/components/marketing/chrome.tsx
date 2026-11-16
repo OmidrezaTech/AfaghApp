@@ -39,7 +39,6 @@ function buildMenu(services: NavCat[], blogs: NavCat[]): Menu[] {
     },
     { key: "workflow", label: "نحوه کار", href: "/#workflow" },
     { key: "price", label: "قیمت خدمات", href: "/services/price" },
-    { key: "faq", label: "پرسش‌ها", href: "/#faq" },
     {
       key: "blog",
       label: "وبلاگ",
@@ -50,8 +49,7 @@ function buildMenu(services: NavCat[], blogs: NavCat[]): Menu[] {
         count: b.count,
       })),
     },
-    { key: "about", label: "درباره ما", href: "/about" },
-    { key: "contact", label: "تماس", href: "/contact" },
+    { key: "contact", label: "ارتباط با ما", href: "/contact" },
   ];
   return menu;
 }
@@ -112,11 +110,14 @@ export function SiteNav({
       {/* ================= هدر ================= */}
       <header
         ref={navigation}
-        className="sticky top-0 z-40 border-b border-line"
+        className="site-navigation sticky top-0 z-40 border-b border-line"
       >
         <div className="sticky-veil">
-          <div className="wrap flex h-[72px] items-center gap-2 sm:gap-3">
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <div className="site-nav-inner wrap flex h-[72px] items-center gap-2 sm:gap-3">
+            <Link
+              href="/"
+              className="site-brand flex shrink-0 items-center gap-2.5"
+            >
               <Image
                 src="/afagh-logo.png"
                 alt={siteName}
@@ -126,12 +127,13 @@ export function SiteNav({
               />
               <span className="text-[17px] font-semibold tracking-tight">
                 {siteName}
+                <small>همراه کارهای اداری شما</small>
               </span>
             </Link>
 
             {/* ناوبری دسکتاپ */}
             <nav
-                className="mr-5 hidden items-center gap-1.5 lg:flex"
+              className="site-nav-menu mr-5 hidden items-center gap-1.5 lg:flex"
               aria-label="منوی سایت"
             >
               {menu.map((m) =>
@@ -222,7 +224,7 @@ export function SiteNav({
               )}
             </nav>
 
-            <div className="mr-auto flex items-center gap-2">
+            <div className="site-nav-actions mr-auto flex items-center gap-2">
               <Link
                 href="/login"
                 className="btn-ghost btn-sm hidden sm:inline-flex"
@@ -230,8 +232,8 @@ export function SiteNav({
                 ورود به حساب
               </Link>
               <Link href="/login" className="btn-primary btn-sm">
-                <Icon name="bolt" size={14} />
-                شروع سفارش
+                ثبت درخواست
+                <Icon name="arrow" size={14} />
               </Link>
               <div className="hidden sm:block">
                 <ThemeToggle compact />
@@ -262,7 +264,12 @@ export function SiteNav({
           drawer
         >
           {/* لینک‌ها با اسکرول مستقل */}
-          <nav className="nav-scroll flex-1 px-3 py-3">
+          <nav
+            className="nav-scroll flex-1 px-3 py-3"
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a")) setOpen(false);
+            }}
+          >
             <ul className="space-y-1">
               {menu.map((m) => (
                 <li key={m.key}>
@@ -441,15 +448,22 @@ export function SiteFooter({
   ];
 
   return (
-    <footer className="mt-auto border-t border-line bg-brand text-bg">
+    <footer className="site-footer mt-auto border-t border-line bg-brand text-bg">
       <div className="wrap grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)] lg:py-16">
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
-            <Image src="/afagh-logo.png" alt="" width={34} height={34} className="rounded-xl" />
+            <Image
+              src="/afagh-logo.png"
+              alt=""
+              width={34}
+              height={34}
+              className="rounded-xl"
+            />
             <span className="text-base font-bold">{site.siteName}</span>
           </div>
           <p className="max-w-xs text-xs leading-7 text-bg/70">
-            درخواست خدمات اداری را آنلاین ثبت کنید، فاکتور را ببینید و مراحل انجام کار را از پنل خودتان پیگیری کنید.
+            درخواست خدمات اداری را آنلاین ثبت کنید، فاکتور را ببینید و مراحل
+            انجام کار را از پنل خودتان پیگیری کنید.
           </p>
           {site.phone && (
             <a
@@ -482,7 +496,8 @@ export function SiteFooter({
       <div className="border-t border-ink/10">
         <div className="wrap flex flex-wrap items-center justify-between gap-2 py-5 text-[11px] text-bg/60">
           <p>
-            © {new Date().getFullYear()} {site.siteName} — ثبت و پیگیری آنلاین خدمات اداری
+            © {new Date().getFullYear()} {site.siteName} — ثبت و پیگیری آنلاین
+            خدمات اداری
           </p>
           {site.address && <p>{site.address}</p>}
         </div>

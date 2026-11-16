@@ -2,6 +2,11 @@
 
 /** آیکون‌های فلت SVG - جایگزین ایموجی */
 const PATHS: Record<string, string> = {
+  car: "M5 17H3V11l2-6h14l2 6v6h-2M5 17h14M5 17v3m14-3v3M3 11h18M6 14h2m8 0h2",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 4h6m-6 4h6m-6 4h3",
+  graduation: "M2 9l10-5 10 5-10 5L2 9Zm4 2v6c4 3 8 3 12 0v-6m4-2v8",
+  sparkles: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4m-2-2h4",
+  play: "m9 5 11 7-11 7V5Z",
   home: "M3 10.5 12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5",
   chat: "M21 12a8 8 0 0 1-8 8H4l2.4-2.9A8 8 0 1 1 21 12Z",
   clock: "M12 7v5l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
