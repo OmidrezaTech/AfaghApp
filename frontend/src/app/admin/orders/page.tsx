@@ -266,7 +266,7 @@ function OrdersView() {
                   key={message.id}
                   className="rounded-lg border border-line bg-bg p-3.5 text-sm"
                 >
-                  <div className="mb-1.5 text-[11px] text-muted">
+                  <div className="mb-1.5 text-[13px] text-muted">
                     کاربر #{message.senderId} · {faDate(message.createdAt)}
                   </div>
                   <p className="whitespace-pre-wrap break-words">

@@ -1,0 +1,83 @@
+name: afaghapp-demo
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *runtime
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: afagh_demo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./start-demo.sh first}
+      POSTGRES_DB: afagh_demo
+    volumes:
+      - demo_database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afagh_demo -d afagh_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    <<: *runtime
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - demo_cache:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    <<: *runtime
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://afagh_demo:${POSTGRES_PASSWORD:?Run ./start-demo.sh first}@postgres:5432/afagh_demo
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?Run ./start-demo.sh first}
+      DEBUG: "false"
+      AFAGH_DEMO_MODE: "true"
+      DEBUG_FIXED_OTP: "12345"
+      MELIPAYAMAK_ENABLED: "false"
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-3001},http://127.0.0.1:${FRONTEND_PORT:-3001}
+      UPLOAD_DIR: /app/uploads
+      LOG_DIR: /app/logs
+    volumes:
+      - demo_uploads:/app/uploads
+      - demo_logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    <<: *runtime
+    build:
+      context: ./frontend
+      target: runner
+      args:
+        NEXT_PUBLIC_SITE_URL: http://localhost:${FRONTEND_PORT:-3001}
+        API_PROXY_TARGET: http://backend:8000
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  demo_database:
+  demo_cache:
+  demo_uploads:
+  demo_logs:

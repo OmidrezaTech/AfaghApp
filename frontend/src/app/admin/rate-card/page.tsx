@@ -213,7 +213,7 @@ export default function RateCardPage() {
                       {t.items.length} زیرخدمت
                     </span>
                     {t.items.length > 0 && (
-                      <span className="text-[11px] text-muted">
+                      <span className="text-[13px] text-muted">
                         از {money(Math.min(...t.items.map((i) => i.basePrice)))}
                       </span>
                     )}
@@ -233,7 +233,7 @@ export default function RateCardPage() {
                       </div>
                     ))}
                     {t.items.length > 3 && (
-                      <div className="text-[11px] text-muted">
+                      <div className="text-[13px] text-muted">
                         + {t.items.length - 3} مورد دیگر...
                       </div>
                     )}

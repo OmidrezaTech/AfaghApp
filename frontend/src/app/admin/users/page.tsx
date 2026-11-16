@@ -234,7 +234,7 @@ export default function AdminUsers() {
                             )}
                           </div>
                           <bdi
-                            className="block text-[11px] text-muted"
+                            className="block text-[13px] text-muted"
                             dir="ltr"
                           >
                             {user.phone}

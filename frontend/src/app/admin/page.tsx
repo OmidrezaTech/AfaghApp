@@ -87,7 +87,7 @@ export default function AdminDashboard() {
   ];
   const totalOrders = d.orders.active + d.orders.completed;
   return (
-    <div className="space-y-7">
+    <div className="admin-dashboard space-y-7">
       <PageHeader
         title="نمای کلی"
         description="وضعیت سفارش‌ها، گردش مالی و مواردی که به بررسی شما نیاز دارند."
@@ -98,7 +98,7 @@ export default function AdminDashboard() {
           </Link>
         }
       />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-5">
         <StatCard
           label="اپراتور آنلاین"
           value={d.users.onlineOperators.toLocaleString("fa-IR")}
@@ -173,36 +173,40 @@ export default function AdminDashboard() {
             <h2 className="section-title">وضعیت عملیات</h2>
             <Icon name="gauge" size={18} className="text-muted" />
           </div>
-          <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-3xl font-semibold">
-              {totalOrders.toLocaleString("fa-IR")}
-            </span>
-            <span className="text-xs text-muted">سفارش فعال و تکمیل‌شده</span>
-          </div>
-          <div
-            className="my-5 flex h-2 overflow-hidden rounded-full bg-panel2"
-            aria-hidden="true"
-          >
+          <div className="admin-operations-summary">
             <div
-              className="bg-accent"
+              className="admin-operations-donut"
+              role="img"
+              aria-label={`${d.orders.completed.toLocaleString("fa-IR")} سفارش تکمیل‌شده و ${d.orders.active.toLocaleString("fa-IR")} سفارش فعال`}
               style={{
-                width: `${totalOrders ? (d.orders.completed / totalOrders) * 100 : 0}%`,
+                background: `conic-gradient(rgb(var(--accent-rgb)) ${totalOrders ? (d.orders.completed / totalOrders) * 100 : 0}%, rgb(var(--mint-rgb)) 0)`,
               }}
-            />
-          </div>
-          <div className="flex justify-between gap-3 text-xs text-muted">
-            <span className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-accent" />
-              تکمیل‌شده
-            </span>
-            <span>
-              {totalOrders
-                ? Math.round(
-                    (d.orders.completed / totalOrders) * 100,
-                  ).toLocaleString("fa-IR")
-                : "۰"}
-              ٪
-            </span>
+            >
+              <span>
+                <strong>{totalOrders.toLocaleString("fa-IR")}</strong>
+                <small>سفارش</small>
+              </span>
+            </div>
+            <div className="admin-operations-key">
+              <span>
+                <i className="is-completed" />
+                تکمیل‌شده
+                <strong>{d.orders.completed.toLocaleString("fa-IR")}</strong>
+              </span>
+              <span>
+                <i />
+                در جریان
+                <strong>{d.orders.active.toLocaleString("fa-IR")}</strong>
+              </span>
+              <p>
+                {totalOrders
+                  ? Math.round(
+                      (d.orders.completed / totalOrders) * 100,
+                    ).toLocaleString("fa-IR")
+                  : "۰"}
+                ٪ از سفارش‌ها تکمیل شده‌اند
+              </p>
+            </div>
           </div>
           <div className="mt-8 border-t border-line pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

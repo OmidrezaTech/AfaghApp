@@ -2,8 +2,11 @@ services:
   backend:
     volumes:
       - uploads_data:/app/uploads
-      - ./logs/backend:/app/logs
+      - backend_logs:/app/logs
 
   frontend:
     ports:
       - "127.0.0.1:3000:3000"
+
+volumes:
+  backend_logs:

@@ -1,8 +1,10 @@
 # deps / build
 node_modules/
 .next/
+frontend/.next-review/
 __pycache__/
 *.pyc
+*.tsbuildinfo
 .venv/
 
 # env
@@ -22,3 +24,10 @@ backend/wheelhouse/
 
 # Local visual QA output
 frontend/.ui-review/
+/tmp/
+
+# Local IDE state and development databases (kept on the device)
+.idea/
+.freebuff/
+backend/*.db
+backend/*.db-*

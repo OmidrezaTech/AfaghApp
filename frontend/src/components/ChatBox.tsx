@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
@@ -8,7 +8,14 @@ import { useAuth } from "@/lib/store";
 import { faDate, money, REVIEW_FA, type ChatMessage } from "@/lib/types";
 import Icon, { type IconName } from "@/components/Icon";
 import VaultPicker from "@/components/VaultPicker";
-import { Alert, Spinner } from "@/components/ui";
+import { Alert, Empty } from "@/components/ui";
+import Dialog from "@/components/Dialog";
+import MessageComposer, {
+  type MessagePayload,
+} from "@/components/messenger/MessageComposer";
+import { chatDay, imageAttachment, initials } from "@/lib/chatPresentation";
+import { normalizeSearch } from "@/lib/servicePresentation";
+import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 
 export default function ChatBox({
   orderId,
@@ -62,15 +69,31 @@ export default function ChatBox({
   complaintId?: number | null;
   invoiceEditing?: boolean;
 }) {
+  const sharedHeader = useWorkspaceHeader(
+    {
+      title: conversationTitle || "گفتگوی درخواست",
+      backHref,
+      backLabel: "بازگشت به فهرست گفتگوها",
+    },
+    !!backHref,
+  );
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [vaultOpen, setVaultOpen] = useState(false);
   const [reviewing, setReviewing] = useState(0);
   const [paying, setPaying] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [matchIndex, setMatchIndex] = useState(0);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const [newMessageId, setNewMessageId] = useState<number | null>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
   /** سهم اپراتور پس از کمیسیون — مشتری هرگز این را دریافت نمی‌کند */
   const [share, setShare] = useState<number | null>(null);
   const [shareInvoiceId, setShareInvoiceId] = useState<number | null>(null);
@@ -85,7 +108,9 @@ export default function ChatBox({
     let alive = true;
     const refreshShare = () => {
       api
-        .get<{ id?: number; operatorAmount?: number }>(`/api/orders/${orderId}/invoice`)
+        .get<{ id?: number; operatorAmount?: number }>(
+          `/api/orders/${orderId}/invoice`,
+        )
         .then((inv) => {
           if (!alive) return;
           setShare(inv?.operatorAmount ?? null);
@@ -120,14 +145,21 @@ export default function ChatBox({
     setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
 
   useEffect(() => {
+    let alive = true;
     setLoading(true);
     const loadMessages = () => {
       setError("");
       api
         .get<ChatMessage[]>(`/api/orders/${orderId}/chat`)
-        .then(setMessages)
-        .catch((e) => setError(e.message))
-        .finally(() => setLoading(false));
+        .then((list) => {
+          if (alive) setMessages(list);
+        })
+        .catch((e) => {
+          if (alive) setError(e.message);
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
     };
     loadMessages();
 
@@ -139,6 +171,7 @@ export default function ChatBox({
     };
     const onNew = (data: { orderId: number; message: ChatMessage }) => {
       if (data.orderId === orderId) {
+        setNewMessageId(data.message.id);
         setMessages((prev) =>
           prev.some((m) => m.id === data.message.id)
             ? prev
@@ -150,119 +183,143 @@ export default function ChatBox({
     const onReview = (data: { orderId: number; message: ChatMessage }) => {
       if (data.orderId === orderId) replace(data.message);
     };
+    const onLocalNew = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ orderId: number; message: ChatMessage }>
+      ).detail;
+      if (detail?.message) onNew(detail);
+    };
+    const onLocalReview = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ orderId: number; message: ChatMessage }>
+      ).detail;
+      if (detail?.message) onReview(detail);
+    };
     socket?.on("message:new", onNew);
     socket?.on("message:review", onReview);
     window.addEventListener("afagh:order:accepted", onAccepted);
+    window.addEventListener("afagh:message:new", onLocalNew);
+    window.addEventListener("afagh:message:review", onLocalReview);
     return () => {
+      alive = false;
       socket?.off("message:new", onNew);
       socket?.off("message:review", onReview);
       window.removeEventListener("afagh:order:accepted", onAccepted);
+      window.removeEventListener("afagh:message:new", onLocalNew);
+      window.removeEventListener("afagh:message:review", onLocalReview);
     };
   }, [orderId]);
 
-  /**
-   * اسکرول به پایین چت.
-   * روی یک ref واقعی (نه parentElement حدس‌زده) و بعد از رندر شدن پیام‌ها؛
-   * تصاویر و کارت‌های مالی هم بعد از لود ارتفاع اضافه می‌کنند که با
-   * MutationObserver دیده می‌شود.
-   */
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
-
-  const scrollToBottom = (smooth = true) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({
-      top: el.scrollHeight,
+  const scrollToBottom = (smooth = false) => {
+    const area = scrollRef.current;
+    if (!area) return;
+    area.scrollTo({
+      top: area.scrollHeight,
       behavior:
         smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "smooth"
           : "auto",
     });
   };
-
-  /**
-   * بعد از رندر پیام‌ها اسکرول می‌کنیم.
-   * یک فریم صبر می‌کنیم تا مرورگر ارتفاع واقعی محتوا را حساب کند؛ وگرنه
-   * scrollHeight هنوز صفر است و اسکرول انجام نمی‌شود.
-   */
-  const scrollAfterRender = (smooth: boolean) => {
-    requestAnimationFrame(() => {
-      scrollToBottom(smooth);
-      // یک فریم دیگر برای محتوایی که در همان چرخه قد می‌کشد (تصویر، فونت)
-      requestAnimationFrame(() => scrollToBottom(smooth));
-    });
-  };
-
-  useEffect(() => {
-    if (loading) return;
-    // در شروع گفتگو بدون انیمیشن، بعداً نرم
-    scrollAfterRender(messages.length <= 3);
-  }, [messages.length, loading]);
-
-  // اگر کاربر خودش بالا رفته باشد، پیام جدید او را به پایین نکشد
   const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    stickToBottom.current =
-      el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    const area = scrollRef.current;
+    if (!area) return;
+    const nearBottom =
+      area.scrollHeight - area.scrollTop - area.clientHeight < 100;
+    stickToBottom.current = nearBottom;
+    setAwayFromBottom(!nearBottom);
   };
-
-  // تغییر ارتفاع محتوا (تصویر/کارت مالی که دیرتر رندر می‌شود)
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || typeof MutationObserver === "undefined") return;
-    const observer = new MutationObserver(() => {
-      if (stickToBottom.current) scrollToBottom(false);
+    if (!loading && stickToBottom.current && !searchOpen) {
+      const frame = requestAnimationFrame(() => scrollToBottom());
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [messages.length, loading, searchOpen]);
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) scrollToBottom();
     });
-    observer.observe(el, { childList: true, subtree: true });
+    observer.observe(content);
     return () => observer.disconnect();
   }, []);
-
-  // پس از پایان لود، دوباره مطمئن می‌شویم که آخرین پیام دیده می‌شود
   useEffect(() => {
-    if (loading) return;
-    const t = setTimeout(() => scrollToBottom(false), 120);
-    return () => clearTimeout(t);
-  }, [loading]);
-
-  /** ارسال پیام متنی */
-  const send = async () => {
-    if (sending || !text.trim()) return;
-    setSending(true);
-    setError("");
-    try {
-      const form = new FormData();
-      form.append("body", text);
-      const msg = await api.postForm<ChatMessage>(
-        `/api/orders/${orderId}/chat`,
-        form,
-      );
-      push([msg]);
-      setText("");
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSending(false);
-    }
+    if (!optionsOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!optionsRef.current?.contains(event.target as Node))
+        setOptionsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOptionsOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [optionsOpen]);
+  useEffect(() => {
+    if (!copiedId) return;
+    const timer = window.setTimeout(() => setCopiedId(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedId]);
+  const matchIds = useMemo(() => {
+    const term = normalizeSearch(search);
+    return term
+      ? messages
+          .filter((message) =>
+            normalizeSearch(
+              `${message.body || ""} ${message.title || ""} ${message.fileName || ""}`,
+            ).includes(term),
+          )
+          .map((message) => message.id)
+      : [];
+  }, [messages, search]);
+  useEffect(() => setMatchIndex(0), [search]);
+  useEffect(() => {
+    const area = scrollRef.current;
+    const target = area?.querySelector<HTMLElement>(
+      `[data-message-id="${matchIds[matchIndex]}"]`,
+    );
+    if (!searchOpen || !area || !target) return;
+    stickToBottom.current = false;
+    const top =
+      area.scrollTop +
+      target.getBoundingClientRect().top -
+      area.getBoundingClientRect().top -
+      area.clientHeight / 2 +
+      target.clientHeight / 2;
+    area.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  }, [searchOpen, search, matchIndex, matchIds]);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearch("");
+    searchButton.current?.focus();
   };
-
-  /** انتخاب فایل = ارسال فوری پیوست */
-  const sendFileImmediately = async (f: File) => {
-    setSending(true);
-    setError("");
+  const sendMessage = async ({ body, file }: MessagePayload) => {
+    const form = new FormData();
+    if (body.trim()) form.append("body", body);
+    if (file) form.append("file", file);
+    const message = await api.postForm<ChatMessage>(
+      `/api/orders/${orderId}/chat`,
+      form,
+    );
+    stickToBottom.current = true;
+    setNewMessageId(message.id);
+    push([message]);
+    window.dispatchEvent(new CustomEvent("afagh:inbox:refresh"));
+  };
+  const copyMessage = async (message: ChatMessage) => {
     try {
-      const form = new FormData();
-      form.append("file", f);
-      const msg = await api.postForm<ChatMessage>(
-        `/api/orders/${orderId}/chat`,
-        form,
-      );
-      push([msg]);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSending(false);
+      await navigator.clipboard.writeText(message.body);
+      setCopiedId(message.id);
+    } catch {
+      setError("کپی پیام انجام نشد. می‌توانید متن پیام را انتخاب و کپی کنید.");
     }
   };
 
@@ -278,7 +335,8 @@ export default function ChatBox({
     const invoiceId = (request?.data as Record<string, any> | null)?.invoiceId;
     return messages.some((m) => {
       if (m.id <= messageId || m.meta !== "payment") return false;
-      const paymentInvoiceId = (m.data as Record<string, any> | null)?.invoiceId;
+      const paymentInvoiceId = (m.data as Record<string, any> | null)
+        ?.invoiceId;
       return invoiceId == null || paymentInvoiceId === invoiceId;
     });
   };
@@ -288,7 +346,8 @@ export default function ChatBox({
     const invoiceId = (request?.data as Record<string, any> | null)?.invoiceId;
     return messages.some((m) => {
       if (m.id <= messageId || m.meta !== "invoice_cancelled") return false;
-      const cancelledInvoiceId = (m.data as Record<string, any> | null)?.invoiceId;
+      const cancelledInvoiceId = (m.data as Record<string, any> | null)
+        ?.invoiceId;
       return invoiceId == null || cancelledInvoiceId === invoiceId;
     });
   };
@@ -363,373 +422,522 @@ export default function ChatBox({
   };
 
   return (
-    <div className="chat-panel messenger-chat">
-      <div className="messenger-chat-header shrink-0 border-b border-line">
-        <div className="messenger-chat-topbar">
-          {backHref && (
-            <Link
-              href={backHref}
-              className="messenger-back-link"
-              aria-label="بازگشت به فهرست گفتگوها"
-              title="بازگشت به فهرست گفتگوها"
-            >
-              <Icon name="back" size={18} />
-            </Link>
-          )}
-          <div className="messenger-contact">
-            <span className="messenger-contact-avatar" aria-hidden="true">
-              <Icon name="user" size={19} />
-              <span className="messenger-presence-dot" data-online={online || undefined} />
-            </span>
-            <div className="messenger-contact-copy">
-              <span className="messenger-contact-name">{name || "گفتگو"}</span>
-              <span className="messenger-contact-presence">{online ? "آنلاین" : "آفلاین"}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="messenger-more-info"
-            onClick={onConversationInfoClick}
-            aria-label="اطلاعات بیشتر درباره سفارش و مخاطب"
+    <div className="instant-chat">
+      <header className="conversation-header">
+        {backHref && !sharedHeader && (
+          <Link
+            href={backHref}
+            scroll={false}
+            className="chat-icon-button conversation-back"
+            aria-label="بازگشت به فهرست گفتگوها"
           >
-            <Icon name="info" size={17} />
-            <span>اطلاعات بیشتر</span>
-          </button>
-        </div>
-
-        <div className="messenger-chat-subbar">
-          <div className="messenger-order-caption">
-            <span className="messenger-order-title">{conversationTitle || "گفتگو"}</span>
-            {orderStatus && <span className="messenger-status-chip">{orderStatus}</span>}
-          </div>
-          <div className="messenger-chat-actions">
-            <div className="messenger-chat-action-list">
-              {/* صدور/ویرایش فاکتور (اپراتور) */}
-              {onInvoice && (
-                <HeaderAction
-                  icon="tag"
-                  label={invoiceLabel}
-                  short={invoiceEditing ? "ویرایش فاکتور" : "صدور فاکتور"}
-                  onClick={onInvoice}
-                  tone="accent"
-                />
-              )}
-
-              {/* تحویل کار به مشتری (اپراتور) */}
-              {onDeliver && (
-                <HeaderAction
-                  icon="upload"
-                  label="تحویل"
-                  onClick={onDeliver}
-                  tone="primary"
-                />
-              )}
-
-              {/* تایید کار و امتیاز (مشتری) */}
-              {onRate && (
-                <HeaderAction
-                  icon="star"
-                  label="تایید کار"
-                  onClick={onRate}
-                  tone="primary"
-                />
-              )}
-
-              {/* امتیاز به مشتری (اپراتور، پس از پایان سفارش) */}
-              {onRateCustomer && (
-                <HeaderAction
-                  icon="heart"
-                  label="امتیاز به مشتری"
-                  onClick={onRateCustomer}
-                  tone="warn"
-                />
-              )}
-
-              {/* ثبت شکایت */}
-              {onComplaint && (
-                <HeaderAction
-                  icon="gavel"
-                  label="شکایت"
-                  onClick={onComplaint}
-                  tone="danger"
-                />
-              )}
-            </div>
-            {isStaff && <span className="badge shrink-0 bg-warn/10 text-warn">فقط‌خواندنی</span>}
-          </div>
-        </div>
-      </div>
-
-      <div
-        ref={scrollRef}
-        onScroll={onScroll}
-        className="chat-messages"
-        role="log"
-        aria-label="پیام‌های سفارش"
-        aria-live="polite"
-      >
-        {loading ? (
-          <ChatSkeleton />
-        ) : (
-          !messages.length && (
-            <div className="messenger-chat-empty">
-              <span className="messenger-chat-empty-icon">
-                <Icon name="chat" size={22} />
-              </span>
-              <strong>هنوز پیامی در این گفتگو نیست</strong>
-              <span>پیام‌ها و فایل‌های مربوط به این سفارش را همین‌جا ردوبدل کنید.</span>
-            </div>
-          )
+            <Icon name="back" size={23} />
+          </Link>
         )}
-        {messages.map((m) => {
-          const mine = m.senderId === user?.id;
-
-          // پیام‌های مالی (فاکتور/پرداخت/آزادسازی پول) به شکل کارت خوانا
-          // وسط چت نمایش داده می‌شوند، نه مثل متن ساده.
-          if (m.kind === "system" && m.meta) {
-            return (
-              <SystemCard
-                key={m.id}
-                message={m}
-                isOperator={canReview}
-                isCustomer={isCustomer}
-                paid={paidAfter(m.id)}
-                cancelled={cancelledAfter(m.id)}
-                superseded={supersededAfter(m.id)}
-                paying={paying}
-                onPay={() => payFromWallet()}
-                completed={completedAfter(m.id)}
-                share={
-                  (m.data as Record<string, any> | null)?.invoiceId === shareInvoiceId
-                    ? share
-                    : null
-                }
-              />
-            );
-          }
-
-          return (
-            <div
-              key={m.id}
-              className={`flex ${mine ? "justify-start" : "justify-end"}`}
-            >
-              <div
-                className={`chat-bubble ${
-                  m.kind === "system"
-                    ? "rounded-lg bg-panel2/70 text-muted text-xs"
-                    : mine
-                      ? "rounded-lg rounded-br-sm"
-                      : "rounded-lg rounded-bl-sm border border-line bg-panel2"
-                } ${m.kind === "system" ? "" : mine ? "border border-line/60" : ""}`}
-                style={
-                  m.kind === "system"
-                    ? undefined
-                    : mine
-                      ? {
-                          background: "var(--bubble-me)",
-                          color: "var(--bubble-me-ink)",
-                        }
-                      : undefined
-                }
-              >
-                {!mine && m.kind !== "system" && (
-                  <div className="messenger-message-sender">{name || "طرف گفتگو"}</div>
-                )}
-                {m.title && (
-                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13px] font-semibold">{m.title}</span>
-                    {m.meta && (
-                      <span className="badge bg-accent/10 text-accent">
-                        <Icon name="archive" size={11} />
-                        {m.meta}
-                      </span>
-                    )}
-                  </div>
-                )}
-                {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
-                {m.fileUrl && (
-                  <a
-                    href={fileUrl(m.fileUrl) ?? "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 flex items-center gap-1 text-xs underline"
-                  >
-                    <Icon name="clip" size={16} className="inline" />
-                    {m.fileName || "فایل"}
-                  </a>
-                )}
-
-                {/* ریویو مدرک ضمیمه‌شده از بانک مدارک */}
-                {m.reviewStatus && m.reviewStatus !== "none" && (
-                  <div className="mt-2 space-y-1.5 border-t border-current/15 pt-2 text-[11px]">
-                    <span
-                      className={`badge ${
-                        m.reviewStatus === "approved"
-                          ? "bg-success/15 text-success"
-                          : m.reviewStatus === "rejected"
-                            ? "bg-danger/15 text-danger"
-                            : "bg-warn/15 text-warn"
-                      }`}
-                    >
-                      <Icon
-                        name={
-                          m.reviewStatus === "approved"
-                            ? "check"
-                            : m.reviewStatus === "rejected"
-                              ? "x"
-                              : "clock"
-                        }
-                        size={11}
-                      />
-                      مدرک: {REVIEW_FA[m.reviewStatus]}
-                    </span>
-                    {m.reviewNote && (
-                      <p className="leading-5 opacity-80">
-                        توضیح اپراتور: {m.reviewNote}
-                      </p>
-                    )}
-                    {/* فقط اپراتور سفارش و فقط وقتی هنوز بررسی نشده */}
-                    {canReview && m.reviewStatus === "pending" && (
-                      <div className="flex gap-1.5 pt-0.5">
-                        <button
-                          className="btn-success !px-2.5 !py-1 text-[11px]"
-                          disabled={reviewing === m.id}
-                          onClick={() => reviewDoc(m.id, true)}
-                        >
-                          <Icon name="check" size={12} /> تایید مدرک
-                        </button>
-                        <button
-                          className="btn-danger !px-2.5 !py-1 text-[11px]"
-                          disabled={reviewing === m.id}
-                          onClick={() => reviewDoc(m.id, false)}
-                        >
-                          <Icon name="x" size={12} /> رد مدرک
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div className="messenger-message-time">
-                  <time dateTime={m.createdAt ?? undefined} title={faDate(m.createdAt)}>
-                    {faTime(m.createdAt)}
-                  </time>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {!isStaff && lockedByComplaint && (
-        <div className="space-y-2 border-t border-line bg-danger/5 p-3 text-center">
-          <p className="text-xs font-bold text-danger">
-            به دلیل ثبت شکایت، گفتگو بسته شده است
-          </p>
-          <p className="text-[11px] leading-5 text-muted">
-            ادامه گفتگو و دفاعیه در صفحه شکایت انجام می‌شود تا مدارک همان سکوت
-            ثبت‌شده در پرونده باقی بماند.
-          </p>
-          <a
-            className="btn-danger btn-sm inline-flex items-center gap-1.5"
-            href={complaintsHref(user?.role)}
+        <button
+          type="button"
+          className="conversation-person"
+          onClick={onConversationInfoClick}
+          disabled={!onConversationInfoClick}
+          aria-label="اطلاعات بیشتر درباره سفارش و مخاطب"
+        >
+          <span className="conversation-avatar">
+            {initials(name || "آفاق")}
+            {online && <i />}
+          </span>
+          <span>
+            <strong>{name || "گفتگو"}</strong>
+            <small data-online={online}>{online ? "آنلاین" : "آفلاین"}</small>
+          </span>
+        </button>
+        <div className="conversation-header-tools">
+          <button
+            ref={searchButton}
+            type="button"
+            className="chat-icon-button"
+            aria-label="جستجو در این گفتگو"
+            aria-expanded={searchOpen}
+            onClick={() => {
+              setSearchOpen(!searchOpen);
+              setOptionsOpen(false);
+            }}
           >
-            <Icon name="gavel" size={14} />
-            رفتن به صفحه شکایت
-          </a>
-        </div>
-      )}
-
-      {!isStaff && readOnly && !lockedByComplaint && (
-        <div className="border-t border-line bg-panel2/50 p-3 text-center text-xs text-muted">
-          {closedMessage}
-        </div>
-      )}
-
-      {!isStaff && !readOnly && !lockedByComplaint && (
-        <div className="messenger-composer shrink-0 border-t border-line p-3">
-          {error && (
-            <div className="mb-3">
-              <Alert>{error}</Alert>
-            </div>
-          )}
-
-          {/* نوار سنجاق: فایل تازه، بانک مدارک و اقدامات سفارش */}
-          <div className="messenger-composer-tools mb-2 flex flex-wrap items-center gap-1.5">
-            <label
-              className="btn-ghost cursor-pointer !px-2.5 !py-1.5"
-              title="ارسال فایل تازه"
-            >
-              <Icon name="clip" size={14} />
-              <span className="text-[11px]">فایل تازه</span>
-              <input
-                type="file"
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) sendFileImmediately(f);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <button
-              className="btn-accent !px-2.5 !py-1.5"
-              onClick={() => setVaultOpen(true)}
-              title="ارسال اطلاعات و مدارک ذخیره‌شده، بدون آپلود دوباره"
-            >
-              <Icon name="archive" size={14} />
-              <span className="text-[11px]">بانک مدارک</span>
-            </button>
-
-            {/* جداکننده — اقدامات مرحله‌ای سفارش */}
-            {onCancel && (
-              <>
-                <span className="mx-0.5 h-5 w-px shrink-0 bg-line" />
-                <button
-                  className="btn-ghost !px-2.5 !py-1.5 text-danger"
-                  onClick={onCancel}
-                  title="انصراف از این سفارش"
-                >
-                  <Icon name="x" size={14} />
-                  <span className="text-[11px]">انصراف</span>
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="messenger-composer-input flex items-center gap-2">
-            <input
-              className="input min-w-0 flex-1"
-              aria-label="پیام سفارش"
-              placeholder="پیام خود را بنویسید..."
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
-            />
+            <Icon name="search" size={22} />
+          </button>
+          <div className="conversation-options" ref={optionsRef}>
             <button
               type="button"
-              className="messenger-send-button btn-primary"
-              aria-label="ارسال پیام"
-              onClick={send}
-              disabled={sending || !text.trim()}
+              className="chat-icon-button"
+              aria-label="گزینه‌های گفتگو"
+              aria-expanded={optionsOpen}
+              onClick={() => setOptionsOpen(!optionsOpen)}
             >
-              <Icon name="send" size={16} />
-              <span>ارسال</span>
+              <Icon name="more" size={23} />
             </button>
+            {optionsOpen && (
+              <div
+                className="conversation-options-menu"
+                role="group"
+                aria-label="گزینه‌های گفتگو"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilesOpen(true);
+                    setOptionsOpen(false);
+                  }}
+                >
+                  <Icon name="clip" size={18} />
+                  فایل‌های گفتگو
+                </button>
+                {onConversationInfoClick && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      onConversationInfoClick();
+                    }}
+                  >
+                    <Icon name="info" size={18} />
+                    اطلاعات درخواست
+                  </button>
+                )}
+                {onCancel && (
+                  <button
+                    type="button"
+                    className="text-danger"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      onCancel();
+                    }}
+                  >
+                    <Icon name="x" size={18} />
+                    انصراف از درخواست
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-          <p className="messenger-composer-hint">برای ارسال سریع، Enter را بزنید.</p>
-          {sending && (
-            <div className="mt-2 text-xs text-muted">در حال ارسال...</div>
+        </div>
+      </header>
+      <div className="conversation-context">
+        <span className="conversation-context-icon">
+          <Icon name="briefcase" size={18} />
+        </span>
+        <span>
+          <strong>{conversationTitle || "گفتگوی درخواست"}</strong>
+          <small>
+            درخواست {orderId.toLocaleString("fa-IR")}
+            {orderStatus ? ` · ${orderStatus}` : ""}
+          </small>
+        </span>
+        <div className="conversation-task-actions">
+          {onInvoice && (
+            <HeaderAction
+              icon="receipt"
+              label={invoiceLabel}
+              onClick={onInvoice}
+              tone="accent"
+            />
+          )}
+          {onDeliver && (
+            <HeaderAction
+              icon="check"
+              label="تحویل"
+              onClick={onDeliver}
+              tone="primary"
+            />
+          )}
+          {onRate && (
+            <HeaderAction
+              icon="check"
+              label="تایید کار"
+              onClick={onRate}
+              tone="primary"
+            />
+          )}
+          {onRateCustomer && (
+            <HeaderAction
+              icon="star"
+              label="امتیاز به مشتری"
+              onClick={onRateCustomer}
+            />
+          )}
+          {onComplaint && (
+            <HeaderAction icon="gavel" label="شکایت" onClick={onComplaint} />
           )}
         </div>
+      </div>
+      {searchOpen && (
+        <div className="conversation-search">
+          <Icon name="search" size={18} />
+          <input
+            aria-label="جستجو در پیام‌ها"
+            placeholder="جستجو در پیام‌ها و فایل‌ها..."
+            value={search}
+            autoFocus
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeSearch();
+              if (event.key === "Enter" && matchIds.length)
+                setMatchIndex((index) => (index + 1) % matchIds.length);
+            }}
+          />
+          <span role="status">
+            {search
+              ? matchIds.length
+                ? `${Math.min(matchIndex + 1, matchIds.length).toLocaleString("fa-IR")} از ${matchIds.length.toLocaleString("fa-IR")}`
+                : "نتیجه‌ای نیست"
+              : ""}
+          </span>
+          <button
+            type="button"
+            className="chat-icon-button"
+            aria-label="نتیجه قبلی"
+            disabled={matchIds.length < 2}
+            onClick={() =>
+              setMatchIndex(
+                (index) => (index - 1 + matchIds.length) % matchIds.length,
+              )
+            }
+          >
+            <Icon name="up" size={17} />
+          </button>
+          <button
+            type="button"
+            className="chat-icon-button"
+            aria-label="نتیجه بعدی"
+            disabled={matchIds.length < 2}
+            onClick={() =>
+              setMatchIndex((index) => (index + 1) % matchIds.length)
+            }
+          >
+            <Icon name="down" size={17} />
+          </button>
+          <button
+            type="button"
+            className="chat-icon-button"
+            aria-label="بستن جستجوی پیام‌ها"
+            onClick={closeSearch}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
       )}
-
+      {error && (
+        <div className="conversation-error">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div className="message-scroll-area">
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="message-history"
+          role="log"
+          aria-label="پیام‌های سفارش"
+          aria-live="polite"
+          aria-busy={loading}
+        >
+          <div ref={contentRef} className="message-history-content">
+            {loading ? (
+              <ChatSkeleton />
+            ) : (
+              !messages.length && (
+                <div className="conversation-empty">
+                  <span>
+                    <Icon name="chat" size={30} />
+                  </span>
+                  <strong>گفتگو از اینجا شروع می‌شود</strong>
+                  <p>
+                    پیام یا مدارک درخواست را بفرستید تا هماهنگی را پیش ببریم.
+                  </p>
+                </div>
+              )
+            )}
+            {messages.map((message, index) => {
+              const mine = message.senderId === user?.id;
+              const day = chatDay(message.createdAt);
+              const separator =
+                index === 0 || day !== chatDay(messages[index - 1].createdAt);
+              const system = message.kind === "system";
+              return (
+                <Fragment key={message.id}>
+                  {separator && (
+                    <div className="message-day">
+                      <span>{day}</span>
+                    </div>
+                  )}
+                  <div
+                    data-message-id={message.id}
+                    data-new={newMessageId === message.id || undefined}
+                    className={`message-row ${mine ? "is-mine" : "is-incoming"} ${system ? "is-system" : ""} ${matchIds[matchIndex] === message.id && search ? "is-search-result" : ""}`}
+                  >
+                    {system && message.meta ? (
+                      <SystemCard
+                        message={message}
+                        isOperator={canReview}
+                        isCustomer={isCustomer}
+                        paid={paidAfter(message.id)}
+                        cancelled={cancelledAfter(message.id)}
+                        superseded={supersededAfter(message.id)}
+                        paying={paying}
+                        onPay={payFromWallet}
+                        completed={completedAfter(message.id)}
+                        share={
+                          (message.data as Record<string, any> | null)
+                            ?.invoiceId === shareInvoiceId
+                            ? share
+                            : null
+                        }
+                      />
+                    ) : (
+                      <>
+                        <div className="message-bubble">
+                          {message.title && (
+                            <strong className="message-title">
+                              {message.title}
+                            </strong>
+                          )}
+                          {message.body && (
+                            <p className="message-text" dir="auto">
+                              <MessageText
+                                value={message.body}
+                                query={search}
+                              />
+                            </p>
+                          )}
+                          {message.fileUrl && (
+                            <a
+                              href={fileUrl(message.fileUrl) || "#"}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`message-attachment ${imageAttachment(message.fileName || message.fileUrl) ? "has-image" : ""}`}
+                            >
+                              {imageAttachment(
+                                message.fileName || message.fileUrl,
+                              ) ? (
+                                <img
+                                  src={fileUrl(message.fileUrl) || ""}
+                                  alt={message.fileName || "تصویر پیوست"}
+                                  loading="lazy"
+                                  onLoad={() => {
+                                    if (stickToBottom.current) scrollToBottom();
+                                  }}
+                                />
+                              ) : (
+                                <span className="message-file-symbol">
+                                  <Icon name="doc" size={26} />
+                                </span>
+                              )}
+                              <span>
+                                <strong dir="auto">
+                                  {message.fileName || "فایل پیوست"}
+                                </strong>
+                                <small>باز کردن فایل</small>
+                              </span>
+                              <Icon name="download" size={18} />
+                            </a>
+                          )}
+                          {message.reviewStatus &&
+                            message.reviewStatus !== "none" && (
+                              <div className="message-document-review">
+                                <span
+                                  className={`badge ${message.reviewStatus === "approved" ? "bg-success/10 text-success" : message.reviewStatus === "rejected" ? "bg-danger/10 text-danger" : "bg-warn/10 text-warn"}`}
+                                >
+                                  مدرک: {REVIEW_FA[message.reviewStatus]}
+                                </span>
+                                {message.reviewNote && (
+                                  <p>{message.reviewNote}</p>
+                                )}
+                                {canReview &&
+                                  message.reviewStatus === "pending" && (
+                                    <div>
+                                      <button
+                                        type="button"
+                                        className="btn-success btn-sm"
+                                        disabled={reviewing === message.id}
+                                        onClick={() =>
+                                          reviewDoc(message.id, true)
+                                        }
+                                      >
+                                        تایید مدرک
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn-danger btn-sm"
+                                        disabled={reviewing === message.id}
+                                        onClick={() =>
+                                          reviewDoc(message.id, false)
+                                        }
+                                      >
+                                        رد مدرک
+                                      </button>
+                                    </div>
+                                  )}
+                              </div>
+                            )}
+                          <span className="message-time">
+                            <time
+                              dateTime={message.createdAt || undefined}
+                              title={faDate(message.createdAt)}
+                            >
+                              {faTime(message.createdAt)}
+                            </time>
+                            {mine && !system && (
+                              <Icon
+                                name="check"
+                                size={13}
+                                className="message-sent-check"
+                              />
+                            )}
+                          </span>
+                        </div>
+                        {message.body && !system && (
+                          <button
+                            type="button"
+                            className="message-copy chat-icon-button"
+                            aria-label={
+                              copiedId === message.id
+                                ? "پیام کپی شد"
+                                : "کپی متن پیام"
+                            }
+                            title={
+                              copiedId === message.id ? "کپی شد" : "کپی متن"
+                            }
+                            onClick={() => copyMessage(message)}
+                          >
+                            <Icon
+                              name={copiedId === message.id ? "check" : "copy"}
+                              size={16}
+                            />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </Fragment>
+              );
+            })}
+          </div>
+        </div>
+        {awayFromBottom && (
+          <button
+            type="button"
+            className="message-scroll-bottom chat-icon-button"
+            aria-label="رفتن به آخرین پیام"
+            onClick={() => {
+              stickToBottom.current = true;
+              scrollToBottom(true);
+            }}
+          >
+            <Icon name="down" size={21} />
+          </button>
+        )}
+      </div>
+      {!isStaff && lockedByComplaint && (
+        <div className="conversation-closed">
+          <Icon name="lock" size={17} />
+          <div>
+            <strong>گفتگو برای حفظ سوابق بسته است</strong>
+            <span>ادامهٔ پیگیری و ارسال دفاعیه در صفحهٔ شکایت انجام می‌شود.</span>
+          </div>
+          <Link href={complaintsHref(user?.role)} className="text-link">
+            پیگیری شکایت
+            <Icon name="forward" size={14} />
+          </Link>
+        </div>
+      )}
+      {!isStaff && readOnly && !lockedByComplaint && (
+        <div className="conversation-closed">
+          <Icon name="lock" size={17} />
+          <span>{closedMessage}</span>
+        </div>
+      )}
+      {isStaff && (
+        <div className="conversation-closed">
+          <Icon name="eye" size={17} />
+          <span>گفتگو برای شما فقط‌خواندنی است.</span>
+        </div>
+      )}
+      {!isStaff && !readOnly && !lockedByComplaint && (
+        <MessageComposer
+          draftKey={`afagh-draft:${user?.id}:order:${orderId}`}
+          label="پیام سفارش"
+          onSend={sendMessage}
+          onVault={() => setVaultOpen(true)}
+        />
+      )}
       <VaultPicker
         open={vaultOpen}
         orderId={orderId}
         onClose={() => setVaultOpen(false)}
-        onSent={(list) => push(list as ChatMessage[])}
+        onSent={(list) => {
+          push(list as ChatMessage[]);
+          window.dispatchEvent(new CustomEvent("afagh:inbox:refresh"));
+        }}
       />
+      <Dialog
+        open={filesOpen}
+        onClose={() => setFilesOpen(false)}
+        title="فایل‌های گفتگو"
+        drawer
+      >
+        <div className="conversation-shared-files nav-scroll">
+          {messages.filter((message) => message.fileUrl).length ? (
+            messages
+              .filter((message) => message.fileUrl)
+              .map((message) => (
+                <a
+                  key={message.id}
+                  href={fileUrl(message.fileUrl) || "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>
+                    {imageAttachment(message.fileName || message.fileUrl) ? (
+                      <img
+                        src={fileUrl(message.fileUrl) || ""}
+                        alt=""
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Icon name="doc" size={24} />
+                    )}
+                  </span>
+                  <div>
+                    <strong dir="auto">
+                      {message.fileName || "فایل پیوست"}
+                    </strong>
+                    <small>{faDate(message.createdAt)}</small>
+                  </div>
+                  <Icon name="download" size={17} />
+                </a>
+              ))
+          ) : (
+            <Empty
+              icon="clip"
+              title="هنوز فایلی ارسال نشده"
+              text="فایل‌های ارسالی این گفتگو در این بخش در دسترس خواهند بود."
+            />
+          )}
+        </div>
+      </Dialog>
     </div>
+  );
+}
+
+function MessageText({ value, query }: { value: string; query: string }) {
+  const term = normalizeSearch(query);
+  const index = term ? normalizeSearch(value).indexOf(term) : -1;
+  return index < 0 ? (
+    <>{value}</>
+  ) : (
+    <>
+      {value.slice(0, index)}
+      <mark>{value.slice(index, index + term.length)}</mark>
+      {value.slice(index + term.length)}
+    </>
   );
 }
 
@@ -747,7 +955,11 @@ function ChatSkeleton() {
     { w: "w-3/5", side: "end", h: "h-16" },
   ];
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="در حال بارگذاری گفتگو">
+    <div
+      className="space-y-4"
+      aria-busy="true"
+      aria-label="در حال بارگذاری گفتگو"
+    >
       {bubbles.map((b, i) => (
         <div
           key={i}
@@ -759,7 +971,7 @@ function ChatSkeleton() {
           />
         </div>
       ))}
-      <p className="pt-2 text-center text-[11px] text-muted">
+      <p className="pt-2 text-center text-[13px] text-muted">
         در حال دریافت گفتگو...
       </p>
     </div>
@@ -818,7 +1030,7 @@ function HeaderAction({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`${tones[tone]} btn-sm inline-flex shrink-0 items-center gap-1 !px-2.5 !py-1.5 text-[11px] font-bold whitespace-nowrap`}
+      className={`${tones[tone]} btn-sm inline-flex shrink-0 items-center gap-1 !px-2.5 !py-1.5 text-[13px] font-bold whitespace-nowrap`}
     >
       <Icon name={icon} size={14} className="shrink-0" />
       {short ?? label}
@@ -826,16 +1038,21 @@ function HeaderAction({
   );
 }
 
-const META_FA: Record<string, { label: string; icon: IconName; tone: string }> = {
-  invoice: { label: "فاکتور", icon: "clip", tone: "text-accent" },
-  invoice_cancelled: { label: "فاکتور مرجوع شد", icon: "clip", tone: "text-muted" },
-  payment_request: { label: "پرداخت", icon: "wallet", tone: "text-accent" },
-  payment: { label: "پرداخت شد", icon: "check", tone: "text-success" },
-  release: { label: "پایان کار", icon: "check", tone: "text-success" },
-  rating: { label: "نظر", icon: "star", tone: "text-warn" },
-  customer_rating: { label: "نظر", icon: "heart", tone: "text-warn" },
-  confirm_request: { label: "تایید کار", icon: "check", tone: "text-accent" },
-};
+const META_FA: Record<string, { label: string; icon: IconName; tone: string }> =
+  {
+    invoice: { label: "فاکتور", icon: "clip", tone: "text-accent" },
+    invoice_cancelled: {
+      label: "فاکتور مرجوع شد",
+      icon: "clip",
+      tone: "text-muted",
+    },
+    payment_request: { label: "پرداخت", icon: "wallet", tone: "text-accent" },
+    payment: { label: "پرداخت شد", icon: "check", tone: "text-success" },
+    release: { label: "پایان کار", icon: "check", tone: "text-success" },
+    rating: { label: "نظر", icon: "star", tone: "text-warn" },
+    customer_rating: { label: "نظر", icon: "heart", tone: "text-warn" },
+    confirm_request: { label: "تایید کار", icon: "check", tone: "text-accent" },
+  };
 
 /**
  * ستاره‌های امتیاز با انیمیشن ورود پلکانی و ظاهر طلایی.
@@ -887,7 +1104,6 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-
 /**
  * کارت رویداد داخل چت: فاکتور، درخواست پرداخت، پرداخت، آزادسازی پول و نظر.
  * دکمه پرداخت همین‌جاست تا کاربر برای پرداخت از چت بیرون نرود.
@@ -928,7 +1144,7 @@ function SystemCard({
   return (
     <div className="flex justify-center py-1">
       <div className="w-full max-w-[92%] rounded-2xl border border-line bg-panel2/60 p-3.5 shadow-sm sm:max-w-[80%]">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold">
+        <div className="mb-2 flex items-center gap-2 text-[13px] font-bold">
           <span className={meta.tone}>
             <Icon name={meta.icon} size={13} className="inline" /> {meta.label}
           </span>
@@ -940,7 +1156,7 @@ function SystemCard({
         {/* فاکتور: اقلام + جمع */}
         {message.meta === "invoice" && (
           <div className="space-y-2 text-sm">
-            <div className="text-[11px] font-bold text-muted">
+            <div className="text-[13px] font-bold text-muted">
               فاکتور #{Number(data.invoiceId).toLocaleString("fa-IR")}
               {data.edited ? " · ویرایش‌شده" : ""}
             </div>
@@ -955,13 +1171,13 @@ function SystemCard({
                       <div className="font-semibold">
                         {it.title}
                         {Number(it.quantity) > 1 && (
-                          <span className="mr-1 text-[11px] font-normal text-muted">
+                          <span className="mr-1 text-[13px] font-normal text-muted">
                             × {Number(it.quantity).toLocaleString("fa-IR")}
                           </span>
                         )}
                       </div>
                       {it.note && (
-                        <div className="text-[11px] leading-5 text-muted">
+                        <div className="text-[13px] leading-5 text-muted">
                           {it.note}
                         </div>
                       )}
@@ -982,7 +1198,7 @@ function SystemCard({
               <span className="text-accent">{money(data.amount)}</span>
             </div>
             {isOperator && (
-              <div className="flex items-center justify-between text-[11px] text-success">
+              <div className="flex items-center justify-between text-[13px] text-success">
                 <span>سهم شما پس از کمیسیون</span>
                 {share === null ? (
                   <span className="text-muted">در حال محاسبه...</span>
@@ -1059,7 +1275,7 @@ function SystemCard({
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <Stars value={Number(data.rating) || 0} />
-              <span className="text-[11px] font-bold text-muted">
+              <span className="text-[13px] font-bold text-muted">
                 {message.meta === "customer_rating"
                   ? "نظر اپراتور درباره همکاری شما"
                   : data.by === "operator"
@@ -1072,7 +1288,7 @@ function SystemCard({
                 {data.comment}
               </p>
             ) : (
-              <p className="text-[11px] text-muted">بدون توضیح</p>
+              <p className="text-[13px] text-muted">بدون توضیح</p>
             )}
           </div>
         )}
@@ -1086,7 +1302,9 @@ function SystemCard({
           ) : isCustomer ? (
             <button
               className="btn-primary w-full"
-              onClick={() => window.dispatchEvent(new CustomEvent("afagh:rate"))}
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("afagh:rate"))
+              }
             >
               <Icon name="star" size={15} />
               تایید کار و ثبت امتیاز
@@ -1098,7 +1316,9 @@ function SystemCard({
           ))}
 
         {message.body && (
-          <p className="mt-2 text-[11px] leading-5 text-muted">{message.body}</p>
+          <p className="mt-2 text-[13px] leading-5 text-muted">
+            {message.body}
+          </p>
         )}
       </div>
     </div>

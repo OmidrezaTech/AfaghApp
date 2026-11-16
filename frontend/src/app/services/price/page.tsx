@@ -124,7 +124,7 @@ export default async function PricePage() {
           <Link href="/contact" className="btn-ghost btn-lg">پرسشی دارید؟</Link>
         </div>
 
-        <p className="text-[11px] text-muted">
+        <p className="text-[13px] text-muted">
           واحد پول: تومان · {site.siteName}
         </p>
       </div>

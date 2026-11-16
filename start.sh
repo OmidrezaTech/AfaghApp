@@ -31,8 +31,6 @@ compose_files=(-f docker-compose.yml -f docker-compose.production.yml)
 compose=(docker compose "${compose_files[@]}")
 mkdir -p logs/backend
 chmod 700 logs logs/backend
-# Download Python wheels through the host network. This avoids DNS failures inside Docker builds.
-bash ./prepare-backend-wheels.sh
 # Start the existing database volume, then rotate its local account password.
 # This keeps existing data while removing the checked-in/default credential.
 "${compose[@]}" up -d postgres redis
@@ -61,4 +59,4 @@ if [[ -n "${DOMAIN:-}" ]]; then
 else
   printf '\nآفاق‌اپ: http://localhost:%s (فقط روی خود سرور)\n' "$FRONTEND_PORT"
 fi
-printf 'لاگ بک‌اند: logs/backend/backend.log\n'
+printf 'لاگ بک‌اند: docker compose logs backend\n'

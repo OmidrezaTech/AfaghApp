@@ -1,9 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import OrderConversation from "@/components/OrderConversation";
+import ConversationWorkspace from "@/components/messenger/ConversationWorkspace";
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
-  return <OrderConversation orderId={Number(id)} />;
+  return <ConversationWorkspace initialOrderId={Number(id)} />;
 }

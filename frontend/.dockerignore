@@ -1,8 +1,12 @@
 node_modules
-.next
+.next*
+.ui-review
 .git
 .gitignore
 Dockerfile
 .dockerignore
 tsconfig.tsbuildinfo
 *.log
+.env*
+scripts
+UI-REDESIGN.md

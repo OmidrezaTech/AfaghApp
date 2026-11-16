@@ -25,6 +25,11 @@ const config: Config = {
         // Vazirmatn فونت اصلی: هندسه فارسی بهینه، ارتفاع خط مناسب خواندن و سئو
         sans: ["Vazirmatn", "system-ui", "Tahoma", "sans-serif"],
       },
+      fontSize: {
+        xs: ["0.8125rem", { lineHeight: "1.7" }],
+        sm: ["0.9375rem", { lineHeight: "1.8" }],
+        base: ["1rem", { lineHeight: "1.85" }],
+      },
       // ارتفاع خط پایه برای خواندن راحت متن فارسی
       lineHeight: {
         snug: "1.4",

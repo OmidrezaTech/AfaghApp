@@ -90,7 +90,7 @@
   body {
     background: rgb(var(--bg-rgb));
     color: rgb(var(--ink-rgb));
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.75;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -952,8 +952,8 @@
   color: rgb(var(--muted-rgb));
   text-align: center;
 }
-.operator-jobs-chat-placeholder strong { color: rgb(var(--ink-rgb)); font-size: 14px; }
-.operator-jobs-chat-placeholder > span:last-child { max-width: 340px; font-size: 12px; line-height: 1.8; }
+.operator-jobs-chat-placeholder strong { color: rgb(var(--ink-rgb)); font-size: 16px; }
+.operator-jobs-chat-placeholder > span:last-child { max-width: 340px; font-size: 14px; line-height: 1.8; }
 .operator-jobs-chat-placeholder-icon {
   display: grid;
   width: 52px;
@@ -964,7 +964,7 @@
   border-radius: 17px;
   color: rgb(var(--ink-rgb));
   background: rgb(var(--panel2-rgb));
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .messenger-order-layout {
@@ -1054,8 +1054,8 @@
   color: rgb(var(--muted-rgb));
   text-align: center;
 }
-.messenger-chat-empty strong { color: rgb(var(--ink-rgb)); font-size: 14px; }
-.messenger-chat-empty > span:last-child { max-width: 310px; font-size: 12px; line-height: 1.8; }
+.messenger-chat-empty strong { color: rgb(var(--ink-rgb)); font-size: 16px; }
+.messenger-chat-empty > span:last-child { max-width: 310px; font-size: 14px; line-height: 1.8; }
 .messenger-chat-empty-icon {
   display: grid;
   width: 48px;
@@ -1070,13 +1070,13 @@
 .messenger-message-sender {
   margin-bottom: 3px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 .messenger-message-time {
   margin-top: 4px;
   color: rgb(var(--muted-rgb));
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.2;
   text-align: end;
 }
@@ -1088,7 +1088,7 @@
   box-shadow: 0 0 0 3px rgb(var(--ink-rgb) / .06);
 }
 .messenger-send-button { min-width: 84px; justify-content: center; }
-.messenger-composer-hint { margin-top: 6px; color: rgb(var(--muted-rgb)); font-size: 10px; }
+.messenger-composer-hint { margin-top: 6px; color: rgb(var(--muted-rgb)); font-size: 12px; }
 .messenger-chat-header button:focus-visible,
 .messenger-chat-header a:focus-visible,
 .messenger-composer button:focus-visible,
@@ -1215,7 +1215,7 @@
   padding: 0 11px;
   color: rgb(var(--ink-rgb));
   background: rgb(var(--panel-rgb));
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   transition: background-color .16s ease, border-color .16s ease;
   white-space: nowrap;
@@ -1265,13 +1265,13 @@
 .messenger-contact-name {
   overflow: hidden;
   color: rgb(var(--ink-rgb));
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.messenger-contact-presence { color: rgb(var(--muted-rgb)); font-size: 11px; }
+.messenger-contact-presence { color: rgb(var(--muted-rgb)); font-size: 13px; }
 .messenger-chat-subbar {
   display: flex;
   min-width: 0;
@@ -1289,7 +1289,7 @@
   align-items: center;
   gap: 8px;
   color: rgb(var(--muted-rgb));
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.4;
 }
 .messenger-order-title {
@@ -1322,7 +1322,7 @@
   border-radius: 999px;
   color: rgb(var(--ink-rgb));
   background: rgb(var(--panel2-rgb));
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   padding: 2px 9px;
@@ -1387,11 +1387,11 @@
 @media (max-width: 767px) {
   .messenger-chat-header { padding: 9px 10px; }
   .messenger-chat-topbar { gap: 7px; }
-  .messenger-more-info { min-height: 34px; gap: 4px; padding-inline: 8px; font-size: 11px; }
+  .messenger-more-info { min-height: 34px; gap: 4px; padding-inline: 8px; font-size: 13px; }
   .messenger-back-link { width: 32px; height: 32px; }
   .messenger-contact { gap: 7px; }
   .messenger-contact-avatar { width: 36px; height: 36px; }
-  .messenger-contact-name { font-size: 13px; }
+  .messenger-contact-name { font-size: 15px; }
   .messenger-chat-subbar { align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; overflow: hidden; }
   .messenger-order-caption { flex: 1 1 auto; }
   .messenger-chat-actions { max-width: 58%; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
@@ -1599,7 +1599,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border: 1px solid transparent;
   border-radius: 10px;
   color: rgb(var(--muted-rgb));
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
@@ -1666,7 +1666,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border: 1px solid rgb(var(--line-rgb));
   border-radius: 999px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
 }
 .wallet-balance-state > span {
   width: 7px;
@@ -1688,7 +1688,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 }
 .wallet-balance-amount > span {
   color: rgb(var(--muted-rgb));
-  font-size: 13px;
+  font-size: 15px;
 }
 .wallet-balance-footer {
   flex-wrap: wrap;
@@ -1698,7 +1698,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   padding-top: 14px;
   border-top: 1px solid rgb(var(--line-rgb));
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
 }
 .wallet-balance-footer > span { display: inline-flex; align-items: center; gap: 6px; }
 .wallet-charge-form,
@@ -1732,7 +1732,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 }
 .wallet-charge-notice {
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
 }
 .wallet-charge-requests { overflow: hidden; }
@@ -1753,7 +1753,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border: 1px solid rgb(var(--line-rgb));
   border-radius: 10px;
   color: rgb(var(--muted-rgb));
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 .wallet-empty-state {
@@ -1776,13 +1776,13 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   color: rgb(var(--muted-rgb));
   background: rgb(var(--panel2-rgb));
 }
-.wallet-empty-state strong { font-size: 13px; }
-.wallet-empty-state p { color: rgb(var(--muted-rgb)); font-size: 12px; }
+.wallet-empty-state strong { font-size: 15px; }
+.wallet-empty-state p { color: rgb(var(--muted-rgb)); font-size: 14px; }
 .wallet-charge-request { padding: 16px 20px; }
 .wallet-charge-adjustment {
   margin-top: 8px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
 }
 .wallet-charge-adjustment b { color: rgb(var(--ink-rgb)); }
 .wallet-charge-request-main,
@@ -1795,7 +1795,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   gap: 12px;
 }
 .wallet-charge-request-main > div:first-child { flex-wrap: wrap; gap: 8px 14px; }
-.wallet-charge-request-main strong { font-size: 14px; }
+.wallet-charge-request-main strong { font-size: 16px; }
 .wallet-review-note {
   display: flex;
   align-items: flex-start;
@@ -1806,7 +1806,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border-radius: 12px;
   color: rgb(var(--ink-rgb));
   background: rgb(var(--panel2-rgb));
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .wallet-review-note.is-rejected { border-inline-start: 3px solid rgb(var(--ink-rgb) / 0.5); }
@@ -1828,14 +1828,14 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border: 1px solid rgb(var(--line-rgb));
   border-radius: 9px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
-.wallet-subsection-heading strong { font-size: 13px; }
+.wallet-subsection-heading strong { font-size: 15px; }
 .wallet-subsection-heading p {
   margin-top: 3px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
 }
 .wallet-bank-form,
@@ -1853,7 +1853,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   border: 1px solid rgb(var(--line-rgb));
   border-radius: 11px;
   color: rgb(var(--muted-rgb));
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -1897,7 +1897,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   .profile-page { gap: 12px; }
   .theme-mode-picker { align-items: stretch; flex-direction: column; gap: 10px; }
   .theme-mode-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .theme-mode-option { min-width: 0; gap: 5px; padding-inline: 4px; font-size: 11px; }
+  .theme-mode-option { min-width: 0; gap: 5px; padding-inline: 4px; font-size: 13px; }
   .wallet-page { gap: 14px; }
   .wallet-balance-state { align-self: flex-start; }
   .wallet-balance-amount { margin-top: 20px; }
@@ -1946,13 +1946,13 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   align-items: center;
 }
 .profile-page-customer .profile-personal-fields > div.flex > span:first-child {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 .profile-page-customer .profile-personal-fields > div.flex > span:last-child {
   max-width: 68%;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 16px;
 }
 .operator-jobs-workspace { gap: 8px; }
 
@@ -1998,7 +1998,7 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   background: transparent;
   color: rgb(var(--muted-rgb));
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -2032,13 +2032,13 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
   background: rgb(var(--panel-rgb));
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
   color: rgb(var(--ink-rgb));
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.5;
   pointer-events: none;
   white-space: nowrap;
 }
 .trend-chart-tooltip span { color: rgb(var(--muted-rgb)); }
-.trend-chart-tooltip b { color: rgb(var(--warn-rgb)); font-size: 12px; }
+.trend-chart-tooltip b { color: rgb(var(--warn-rgb)); font-size: 14px; }
 .trend-chart-canvas > .trend-chart-svg {
   display: block;
   width: 100%;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Icon from "@/components/Icon";
 
@@ -11,6 +11,7 @@ export default function Dialog({
   children,
   className = "max-w-lg",
   drawer = false,
+  side = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,11 +19,22 @@ export default function Dialog({
   children: ReactNode;
   className?: string;
   drawer?: boolean;
+  side?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
   const titleId = useId();
+  const [present, setPresent] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setPresent(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setPresent(false), 170);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !panel.current) return;
@@ -79,10 +91,12 @@ export default function Dialog({
     };
   }, [open]);
 
-  if (!open || typeof document === "undefined") return null;
+  if ((!open && !present) || typeof document === "undefined") return null;
   return createPortal(
     <div
-      className={`dialog-backdrop ${drawer ? "!justify-start !p-0" : ""}`}
+      className={`dialog-backdrop ${side ? "is-side" : drawer ? "is-sheet" : ""}`}
+      data-state={open ? "open" : "closing"}
+      aria-hidden={!open || undefined}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -93,7 +107,7 @@ export default function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`dialog-panel ${drawer ? "!h-[100dvh] !max-h-none !w-[min(86vw,300px)] !rounded-none animate-drawer-in" : ""} ${className}`}
+        className={`dialog-panel ${side ? "is-side" : drawer ? "is-sheet" : ""} ${className}`}
       >
         <header className="dialog-header">
           <h2 id={titleId} className="text-sm font-semibold">

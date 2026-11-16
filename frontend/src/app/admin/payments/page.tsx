@@ -232,7 +232,7 @@ export default function AdminPayments() {
                       {c.userName ?? `کاربر #${c.userId}`} ·{" "}
                       <span dir="ltr">{c.userPhone}</span>
                     </div>
-                    <div className="text-[11px] text-muted">
+                    <div className="text-[13px] text-muted">
                       {faDate(c.createdAt)}
                     </div>
 
@@ -383,7 +383,7 @@ export default function AdminPayments() {
                   <div className="text-xs text-muted" dir="ltr">
                     {s.sheba}
                   </div>
-                  <div className="text-[11px] text-muted">
+                  <div className="text-[13px] text-muted">
                     {s.userName ?? `کاربر #${s.userId}`} · {faDate(s.createdAt)}
                   </div>
                 </div>

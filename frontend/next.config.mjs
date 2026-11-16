@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  output: "standalone",
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // عکس‌های پروفایل/آپلودی از پروکسی همان دامنه می‌آیند؛ بهینه‌ساز تصویر لازم نیست
   images: { unoptimized: true },
   async rewrites() {
@@ -8,6 +10,7 @@ const nextConfig = {
     return [
       { source: "/api/:path*", destination: `${api}/api/:path*` },
       { source: "/uploads/:path*", destination: `${api}/uploads/:path*` },
+      { source: "/socket.io/:path*", destination: `${api}/socket.io/:path*` },
     ];
   },
 };

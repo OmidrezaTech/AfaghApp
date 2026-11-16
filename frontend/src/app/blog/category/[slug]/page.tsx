@@ -76,7 +76,7 @@ export default async function BlogCategoryPage({
       <div className="space-y-8">
         {/* سربرگ دسته */}
         <header className="space-y-3">
-          <nav className="flex items-center gap-1.5 text-[11px] text-muted">
+          <nav className="flex items-center gap-1.5 text-[13px] text-muted">
             <Link href="/" className="hover:text-accent">
               خانه
             </Link>
@@ -151,7 +151,7 @@ export default async function BlogCategoryPage({
                 <p className="line-clamp-3 text-xs leading-6 text-muted">
                   {p.excerpt}
                 </p>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[13px] text-muted">
                   <span>{p.authorName}</span>
                   <span>{faDate(p.publishedAt)}</span>
                 </div>

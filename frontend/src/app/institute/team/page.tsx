@@ -229,7 +229,7 @@ function ReportsTab() {
               <div className="overflow-x-auto rounded-xl border border-line">
                 <table className="data-table min-w-[560px]">
                   <thead>
-                    <tr className="bg-panel2/60 text-[11px] text-muted">
+                    <tr className="bg-panel2/60 text-[13px] text-muted">
                       <th className="p-3 text-right first:rounded-tr-xl">
                         کارمند
                       </th>
@@ -334,7 +334,7 @@ function MiniStat({
   return (
     <div className="rounded-xl border border-line p-3 text-center">
       <div className={`text-sm font-semibold ${tone}`}>{value}</div>
-      <div className="mt-0.5 text-[11px] text-muted">{label}</div>
+      <div className="mt-0.5 text-[13px] text-muted">{label}</div>
     </div>
   );
 }
@@ -399,7 +399,7 @@ function WorkLogTab() {
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="data-table min-w-[720px]">
             <thead>
-              <tr className="bg-panel2/60 text-[11px] text-muted">
+              <tr className="bg-panel2/60 text-[13px] text-muted">
                 <th className="p-3 text-right first:rounded-tr-xl">سفارش</th>
                 <th className="p-3 text-right">اپراتور</th>
                 <th className="p-3 text-right">سهم اپراتور</th>
@@ -421,7 +421,7 @@ function WorkLogTab() {
                       {o.title || o.categoryName}{" "}
                       <span className="text-xs text-muted">#{o.id}</span>
                     </div>
-                    <div className="text-[11px] text-muted">
+                    <div className="text-[13px] text-muted">
                       {o.categoryName ?? "سفارشی"}
                     </div>
                   </td>
@@ -521,7 +521,7 @@ function ContractCard({ c }: { c: ContractData }) {
           <Icon name="badge" size={14} />
           شرایط قرارداد {statusFa[c.status] ? `(${statusFa[c.status]})` : ""}
         </h4>
-        <span className="text-[10px] text-muted">{faDate(c.createdAt)}</span>
+        <span className="text-[12px] text-muted">{faDate(c.createdAt)}</span>
       </div>
       <div className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
         {rows.map((r) => (
@@ -782,7 +782,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
               />
             </label>
-            <p className="mt-1 text-[11px] text-muted">
+            <p className="mt-1 text-[13px] text-muted">
               اگر ثبت‌نام نکرده باشد، کد دعوت صادر می‌شود.
             </p>
           </div>
@@ -859,7 +859,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
               />
             </label>
             {fixedSalary && (
-              <p className="mt-1 text-[11px] text-muted">
+              <p className="mt-1 text-[13px] text-muted">
                 {money(parseInt(fixedSalary, 10) || 0)}
               </p>
             )}
@@ -894,7 +894,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 }
               />
             </label>
-            <p className="mt-1 text-[10px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               حداکثر ۹۰ روز طبق قانون کار
             </p>
           </div>
@@ -953,7 +953,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
         </button>
         {showPreview && (
           <div className="rounded-xl border border-dashed border-brand/40 p-4">
-            <p className="mb-3 text-center text-[11px] text-muted">
+            <p className="mb-3 text-center text-[13px] text-muted">
               پیش‌نمایش قراردادی که اپراتور می‌بیند
             </p>
             <ContractCard c={preview} />
@@ -1154,7 +1154,7 @@ function DayPopup({
                 />
               </label>
             </div>
-            <p className="col-span-2 text-[11px] text-muted">
+            <p className="col-span-2 text-[13px] text-muted">
               مرخصی ساعتی: اپراتور فقط در این بازه غایب است و بقیه روز در موسسه
               کار می‌کند.
             </p>
@@ -1303,7 +1303,7 @@ function CalendarTab({ team }: { team: Member[] }) {
       </div>
 
       {/* راهنما */}
-      <div className="flex flex-wrap gap-3 text-[11px] text-muted">
+      <div className="flex flex-wrap gap-3 text-[13px] text-muted">
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded bg-success" /> حاضر
         </span>
@@ -1321,7 +1321,7 @@ function CalendarTab({ team }: { team: Member[] }) {
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="data-table min-w-[680px] text-xs">
           <thead>
-            <tr className="bg-panel2/60 text-[11px] text-muted">
+            <tr className="bg-panel2/60 text-[13px] text-muted">
               <th className="p-2.5 text-right first:rounded-tr-xl">اپراتور</th>
               {days.map((d, i) => (
                 <th
@@ -1329,7 +1329,7 @@ function CalendarTab({ team }: { team: Member[] }) {
                   className={`p-2.5 text-center ${isoDay(d) === todayIso ? "text-accent" : ""}`}
                 >
                   {WEEK_DAYS[i]}
-                  <div className="text-[9px] opacity-70">
+                  <div className="text-[11px] opacity-70">
                     {faDate(d.toISOString()).split("،")[0]}
                   </div>
                 </th>
@@ -1370,7 +1370,7 @@ function CalendarTab({ team }: { team: Member[] }) {
         </table>
       </div>
 
-      <p className="rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
+      <p className="rounded-xl bg-panel2 p-3 text-[13px] leading-5 text-muted">
         «مرخصی» یعنی اپراتور آن روز در موسسه نیست و آزاد است کار شخصی بگیرد؛ با
         «مرخصی ساعتی» فقط در بازه انتخابی غایب است.
       </p>

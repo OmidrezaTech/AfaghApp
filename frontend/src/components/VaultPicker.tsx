@@ -202,7 +202,7 @@ export default function VaultPicker({
           <div>
             <label className="label">سفارش مقصد</label>
             {orders.length === 0 ? (
-              <p className="text-[11px] text-muted">
+              <p className="text-[13px] text-muted">
                 سفارشی برای ارسال پیدا نشد.
               </p>
             ) : (
@@ -256,7 +256,7 @@ export default function VaultPicker({
 
         {tab === "new" ? (
           <div className="space-y-3 rounded-xl border border-line p-3">
-            <p className="text-[11px] leading-6 text-muted">
+            <p className="text-[13px] leading-6 text-muted">
               بدون آپلود فایل: عنوان و مقدار را بنویسید؛ در بانک مدارک ذخیره
               می‌شود و همان لحظه برای طرف سفارش فرستاده می‌شود.
             </p>
@@ -352,7 +352,7 @@ export default function VaultPicker({
             )}
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 {loading
                   ? "در حال بارگذاری…"
                   : `${shown.length.toLocaleString("fa-IR")} قلم در «${SECTION_LABEL[tab]}»`}
@@ -366,7 +366,7 @@ export default function VaultPicker({
 
             <div className="nav-scroll max-h-64 space-y-1 overflow-y-auto rounded-xl border border-line p-2">
               {!loading && shown.length === 0 && (
-                <p className="p-3 text-center text-[11px] text-muted">
+                <p className="p-3 text-center text-[13px] text-muted">
                   {tab === "texts"
                     ? "هنوز متن مهمی ثبت نشده است."
                     : "هنوز فایلی آپلود نشده است."}
@@ -375,7 +375,7 @@ export default function VaultPicker({
               {shown.map((it) => (
                 <label
                   key={it.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[12px] hover:bg-ink/[0.04]"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[14px] hover:bg-ink/[0.04]"
                 >
                   <input
                     type="checkbox"
@@ -389,22 +389,22 @@ export default function VaultPicker({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">{it.label}</span>
-                    <span className="block truncate text-[10px] text-muted">
+                    <span className="block truncate text-[12px] text-muted">
                       {it.kind === "file" ? (
                         <span
-                          className="block truncate text-[10px] text-accent"
+                          className="block truncate text-[12px] text-accent"
                           dir="ltr"
                         >
                           {it.fileName}
                         </span>
                       ) : (
-                        <span className="block truncate text-[10px] text-muted">
+                        <span className="block truncate text-[12px] text-muted">
                           {(it.value || "—").slice(0, 60)}
                         </span>
                       )}
                     </span>
                   </span>
-                  <span className="mr-auto shrink-0 text-[10px] text-muted">
+                  <span className="mr-auto shrink-0 text-[12px] text-muted">
                     {it.groupName}
                   </span>
                 </label>
@@ -422,7 +422,7 @@ export default function VaultPicker({
                 ? `(${picked.length.toLocaleString("fa-IR")} قلم)`
                 : ""}
             </button>
-            <p className="text-center text-[10px] text-muted">
+            <p className="text-center text-[12px] text-muted">
               عنوان و گروه هر قلم همراه پیام فرستاده می‌شود.
             </p>
           </>

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Empty, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
+import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 import { faDate } from "@/lib/types";
 
 interface VaultItem {
@@ -70,24 +71,22 @@ export default function AdminUserVaultPage({
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fa"));
   }, [data, section]);
 
+  useWorkspaceHeader(
+    { title: data ? `بانک مدارک ${data.user.fullName}` : undefined },
+    !!data,
+  );
+
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            href="/admin/users"
-            className="btn-ghost btn-icon"
-            aria-label="بازگشت به کاربران"
-          >
-            <Icon name="back" size={17} />
-          </Link>
           <div>
             <h1 className="page-title page-title flex items-center gap-2">
               <Icon name="archive" size={20} className="text-accent" />
               بانک مدارک {data?.user.fullName ?? ""}
             </h1>
             {data && (
-              <p className="mt-0.5 text-[11px] text-muted" dir="ltr">
+              <p className="mt-0.5 text-[13px] text-muted" dir="ltr">
                 {data.user.phone}
               </p>
             )}
@@ -170,7 +169,7 @@ export default function AdminUserVaultPage({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13px] font-bold">
+                        <span className="text-[15px] font-bold">
                           {it.label}
                         </span>
                         {it.isShared && (
@@ -184,14 +183,14 @@ export default function AdminUserVaultPage({
                           href={fileUrl(it.fileUrl!) || "#"}
                           target="_blank"
                           rel="noreferrer"
-                          className="block truncate text-[11px] text-accent hover:underline"
+                          className="block truncate text-[13px] text-accent hover:underline"
                           dir="ltr"
                         >
                           {it.fileName}
                         </a>
                       ) : (
                         <p
-                          className="truncate text-[11px] text-muted"
+                          className="truncate text-[13px] text-muted"
                           dir="auto"
                         >
                           {it.value || "—"}
@@ -199,7 +198,7 @@ export default function AdminUserVaultPage({
                       )}
                     </div>
                     {it.updatedAt && (
-                      <span className="shrink-0 text-[10px] text-muted">
+                      <span className="shrink-0 text-[12px] text-muted">
                         {faDate(it.updatedAt)}
                       </span>
                     )}

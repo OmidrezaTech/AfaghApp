@@ -6,20 +6,32 @@ export default function FirstRunGate() {
   const pathname = usePathname();
   const router = useRouter();
   const [checked, setChecked] = useState(false);
+  const publicPage =
+    pathname === "/" ||
+    ["/about", "/contact"].includes(pathname) ||
+    ["/services", "/blog"].some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    );
   useEffect(() => {
     if (pathname === "/setup") {
       setChecked(true);
       return;
     }
-    fetch("/api/setup/status", { cache: "no-store" })
+    const controller = new AbortController();
+    fetch("/api/setup/status", { cache: "no-store", signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((s) => {
         if (s?.setupRequired) router.replace("/setup");
         else setChecked(true);
       })
-      .catch(() => setChecked(true));
+      .catch(() => {
+        if (!controller.signal.aborted) setChecked(true);
+      });
+    return () => controller.abort();
   }, [pathname, router]);
-  if (pathname !== "/setup" && !checked)
+  // Public server-rendered content can paint while the setup check runs.
+  // Account/installation routes still wait, and an unfinished setup still redirects.
+  if (pathname !== "/setup" && !checked && !publicPage)
     return (
       <div
         className="fixed inset-0 z-[100] grid place-items-center bg-bg"

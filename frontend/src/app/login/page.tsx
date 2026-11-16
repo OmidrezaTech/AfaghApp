@@ -297,7 +297,7 @@ export default function LoginPage() {
                   </label>
                   <p
                     id="phone-help"
-                    className="mt-2 text-[11px] leading-6 text-muted"
+                    className="mt-2 text-[13px] leading-6 text-muted"
                   >
                     کد تأیید به این شماره پیامک می‌شود. اگر حساب ندارید، بعد از
                     تأیید شماره برایتان ساخته می‌شود.
@@ -317,7 +317,7 @@ export default function LoginPage() {
                   className="flex items-center justify-center gap-1.5 text-sm font-bold text-accent hover:underline"
                 >
                   می‌خواهم اپراتور شوم
-                  <span className="text-[11px] font-medium text-muted">
+                  <span className="text-[13px] font-medium text-muted">
                     (ثبت‌نام اپراتور)
                   </span>
                 </Link>
@@ -349,7 +349,7 @@ export default function LoginPage() {
                   </label>
                   {devCode && (
                     <p className="mt-2 text-center text-xs text-warn">
-                      کد تست (حالت نمایشی): {devCode}
+                      کد ورود شما: {devCode}
                     </p>
                   )}
                 </div>
@@ -391,7 +391,7 @@ export default function LoginPage() {
               <div className="space-y-4">
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold">ثبت‌نام انجام شد</h2>
-                  <p className="text-[12px] leading-6 text-muted">
+                  <p className="text-[14px] leading-6 text-muted">
                     برای تکمیل پروفایل، نام و نام خانوادگی خود را وارد کنید.
                     شماره <b dir="ltr">{phone}</b> به حساب شما وصل شد.
                   </p>
@@ -432,7 +432,7 @@ export default function LoginPage() {
                 >
                   {loading ? "در حال ثبت..." : "ثبت و ورود به پنل"}
                 </button>
-                <p className="text-center text-[11px] text-muted">
+                <p className="text-center text-[13px] text-muted">
                   اگر اپراتور هستید، بعداً می‌توانید از{" "}
                   <Link
                     href={`/register-operator?phone=${encodeURIComponent(phone)}`}

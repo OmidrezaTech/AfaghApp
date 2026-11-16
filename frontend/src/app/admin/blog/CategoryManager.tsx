@@ -139,20 +139,13 @@ export default function CategoryManagerPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            href="/admin/blog"
-            className="btn-ghost btn-icon"
-            aria-label="بازگشت به مدیریت مطالب"
-          >
-            <Icon name="back" size={17} />
-          </Link>
           <div>
             <h1 className="page-title flex items-center gap-2">
               <Icon name="tag" size={20} className="text-accent" />
               دسته‌بندی‌های وبلاگ
             </h1>
             {cats && (
-              <p className="mt-0.5 text-[11px] text-muted">
+              <p className="mt-0.5 text-[13px] text-muted">
                 {cats.length.toLocaleString("fa-IR")} دسته ·{" "}
                 {total.toLocaleString("fa-IR")} مقاله
               </p>
@@ -199,7 +192,7 @@ export default function CategoryManagerPage() {
             افزودن
           </button>
         </div>
-        <p className="text-[10px] leading-6 text-muted">
+        <p className="text-[12px] leading-6 text-muted">
           اگر slug را خالی بگذارید از روی نام ساخته می‌شود. دسته‌ی تازه در سایت
           عمومی وقتی دیده می‌شود که حداقل یک مقاله منتشرشده داشته باشد. ترتیب
           نمایش با دکمه‌های بالا/پایین تغییر می‌کند.
@@ -268,7 +261,7 @@ export default function CategoryManagerPage() {
                       انصراف
                     </button>
                   </div>
-                  <p className="text-[10px] text-muted">
+                  <p className="text-[12px] text-muted">
                     با تغییر نام یا slug، مقاله‌های این دسته و نشانی صفحه دسته
                     هم به‌روز می‌شوند.
                   </p>
@@ -278,7 +271,7 @@ export default function CategoryManagerPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-bold">{c.name}</span>
+                        <span className="text-[16px] font-bold">{c.name}</span>
                         <span
                           className="badge bg-ink/[0.06] text-muted"
                           dir="ltr"
@@ -297,11 +290,11 @@ export default function CategoryManagerPage() {
                         )}
                       </div>
                       {c.description && (
-                        <p className="line-clamp-2 text-[11px] leading-6 text-muted">
+                        <p className="line-clamp-2 text-[13px] leading-6 text-muted">
                           {c.description}
                         </p>
                       )}
-                      <span className="block text-[10px] text-muted">
+                      <span className="block text-[12px] text-muted">
                         {c.count.toLocaleString("fa-IR")} مقاله
                         {c.publishedCount !== c.count &&
                           ` · ${c.publishedCount.toLocaleString("fa-IR")} منتشرشده`}
@@ -331,7 +324,7 @@ export default function CategoryManagerPage() {
 
                   {delId === c.id && (
                     <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/[0.04] p-3">
-                      <span className="block text-[11px] font-bold text-danger">
+                      <span className="block text-[13px] font-bold text-danger">
                         {c.count.toLocaleString("fa-IR")} مقاله به کدام دسته
                         منتقل شود؟
                       </span>

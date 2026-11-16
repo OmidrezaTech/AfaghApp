@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import HomeExperience from "@/components/marketing/HomeExperience";
+import HomeSections from "@/components/marketing/HomeSections";
 import {
   AnnouncementBar,
   SiteFooter,
@@ -188,7 +189,9 @@ export default async function Home() {
       />
       <AnnouncementBar items={announcements} />
 
-      <HomeExperience services={services} stats={statCards} faq={FAQ} />
+      <HomeExperience services={services}>
+        <HomeSections stats={statCards} faq={FAQ} />
+      </HomeExperience>
 
       <SiteFooter site={site} />
     </div>

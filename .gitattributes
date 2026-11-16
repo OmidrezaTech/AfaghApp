@@ -1,0 +1,4 @@
+# Preserve document offsets and asset bytes on every checkout.
+*.pdf binary
+*.png binary
+*.woff2 binary

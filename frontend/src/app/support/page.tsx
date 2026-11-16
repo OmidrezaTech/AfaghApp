@@ -138,7 +138,7 @@ export default function SupportInbox() {
                   {g.unread > 0 && <span className="badge bg-accent/10 text-accent">{g.unread.toLocaleString("fa-IR")}</span>}
                 </span>
                 <span className="mt-1 block truncate text-xs text-muted" dir="ltr">{g.phone}</span>
-                <span className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted">
+                <span className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted">
                   <span>{ROLE_FA[g.role] ?? "کاربر"} · شناسه {g.id.toLocaleString("fa-IR")}</span>
                   <span>{g.requests.length.toLocaleString("fa-IR")} درخواست</span>
                 </span>
@@ -159,7 +159,7 @@ export default function SupportInbox() {
               {selectedUser.requests.map((r) => <button key={r.id} onClick={() => setActiveId(r.id)} className={`w-full p-3 text-right hover:bg-ink/[.04] ${activeId === r.id ? "bg-ink/[.07]" : ""}`}>
                 <span className="flex items-center justify-between gap-2"><b className="truncate text-sm">{r.title}</b>{r.hasUnread && <i className="h-2 w-2 shrink-0 rounded-full bg-accent" />}</span>
                 <span className="mt-1 block truncate text-xs text-muted">{r.lastMessage || "بدون پیام"}</span>
-                <span className="mt-1 block text-[10px] text-muted">{faDate(r.lastMessageAt)}</span>
+                <span className="mt-1 block text-[12px] text-muted">{faDate(r.lastMessageAt)}</span>
               </button>)}
             </div>
           )}
@@ -174,7 +174,7 @@ export default function SupportInbox() {
               userSide={false}
               conversationId={selectedRequest.id}
               title={selectedRequest.title}
-              headerExtra={<span className="max-w-[45vw] truncate text-[10px] text-muted sm:max-w-[36vw]" title={`${selectedUser.name} · ${selectedUser.phone} · شناسه ${selectedUser.id}`}>{selectedUser.name} · {selectedUser.phone} · #{selectedUser.id}</span>}
+              headerExtra={<span className="max-w-[45vw] truncate text-[12px] text-muted sm:max-w-[36vw]" title={`${selectedUser.name} · ${selectedUser.phone} · شناسه ${selectedUser.id}`}>{selectedUser.name} · {selectedUser.phone} · #{selectedUser.id}</span>}
               requestMode
             />
           </> : <div className="card hidden h-full min-h-[360px] items-center justify-center text-center text-muted xl:flex"><div><Icon name="chat" size={34} className="mx-auto mb-3 opacity-50" /><p>{selectedUser ? "یک درخواست را انتخاب کنید تا گفتگو باز شود" : "ابتدا کاربر را انتخاب کنید"}</p></div></div>}

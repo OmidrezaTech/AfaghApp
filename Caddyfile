@@ -1,7 +1,7 @@
 (app_routes) {
 	encode zstd gzip
 
-	@socket path /socket.io/*
+	@socket path /socket.io /socket.io/*
 	handle @socket {
 		reverse_proxy backend:8000
 	}

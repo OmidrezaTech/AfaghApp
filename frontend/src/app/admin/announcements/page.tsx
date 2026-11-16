@@ -171,7 +171,7 @@ export default function AdminAnnouncementsPage() {
         />
 
         <div>
-          <span className="mb-1.5 block text-[11px] font-bold text-muted">
+          <span className="mb-1.5 block text-[13px] font-bold text-muted">
             سطح اطلاعیه
           </span>
           <div className="grid gap-2 sm:grid-cols-4">
@@ -185,8 +185,8 @@ export default function AdminAnnouncementsPage() {
                     : "border-line hover:bg-ink/[0.02]"
                 }`}
               >
-                <div className="text-[11px] font-bold">{l.label}</div>
-                <div className="mt-0.5 text-[10px] leading-4 text-muted">
+                <div className="text-[13px] font-bold">{l.label}</div>
+                <div className="mt-0.5 text-[12px] leading-4 text-muted">
                   {l.hint}
                 </div>
               </button>
@@ -213,7 +213,7 @@ export default function AdminAnnouncementsPage() {
         </div>
 
         <div className="flex flex-wrap gap-4">
-          <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+          <label className="flex cursor-pointer items-center gap-2 text-[15px]">
             <input
               type="checkbox"
               checked={form.isPublished}
@@ -223,7 +223,7 @@ export default function AdminAnnouncementsPage() {
             />
             انتشار و اطلاع‌رسانی فوری
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+          <label className="flex cursor-pointer items-center gap-2 text-[15px]">
             <input
               type="checkbox"
               checked={form.isPublic}
@@ -286,7 +286,7 @@ export default function AdminAnnouncementsPage() {
                   {a.body}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
                 <span>{faDate(a.publishedAt ?? a.createdAt)}</span>
                 <span className="flex items-center gap-2">
                   {a.link && (

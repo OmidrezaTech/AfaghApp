@@ -103,6 +103,15 @@ const orders = Array.from({ length: 25 }, (_, i) => ({
   rating: 5,
   createdAt: stamp,
   updatedAt: stamp,
+  lastMessage: [
+    "مدارک دریافت شد. درخواست در حال بررسی است.",
+    "در انتظار پذیرش اپراتور",
+    "فاکتور درخواست برای بررسی شما آماده است.",
+    "نتیجهٔ کار در گفتگو در دسترس است.",
+    "لطفاً نتیجهٔ درخواست را بررسی کنید.",
+  ][i % 5],
+  lastMessageAt: stamp,
+  lastMessageSenderId: 2,
   customerName: user.fullName,
   operatorName: "علی رضایی",
   customerOnline: true,
@@ -535,6 +544,30 @@ function fixture(url, current = user) {
   if (p === "/api/orders/available")
     return orders.filter((order) => order.status === "created");
   if (p.endsWith("/chat") || p.endsWith("/messages")) return messages;
+  if (p.match(/^\/api\/orders\/\d+\/participants$/)) {
+    const order =
+      orders.find((item) => item.id === Number(p.split("/")[3])) || orders[0];
+    return {
+      side: current.role === "customer" ? "customer" : "operator",
+      counterpart: {
+        name: "علی رضایی",
+        memberSince: stamp,
+        rating: 4.8,
+        ratingCount: 12,
+        bio: "همراه شما در انجام خدمات اداری",
+        completedJobs: 42,
+      },
+      order: {
+        title: order.title,
+        serviceTypeName: order.serviceTypeName,
+        description: order.description,
+        location: order.location,
+        status: order.status,
+        requestedAt: stamp,
+        updatedAt: stamp,
+      },
+    };
+  }
   if (p.match(/^\/api\/orders\/\d+$/))
     return (
       orders.find((order) => order.id === Number(p.split("/").pop())) ||
@@ -656,6 +689,7 @@ async function main() {
       ["order", "/app/orders/1", "customer"],
       ["vault", "/app/vault", "customer"],
       ["wallet", "/app/wallet", "customer"],
+      ["wallet-charge", "/app/wallet/charge", "customer"],
       ["profile", "/profile", "customer"],
       ["support-center", "/support-center", "customer"],
       ["operator", "/operator", "operator"],

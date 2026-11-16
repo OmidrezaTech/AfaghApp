@@ -24,6 +24,9 @@ export function getSocket(): Socket | null {
     socket = io(SOCKET_URL, {
       auth: { token: getToken() },
       path: "/socket.io",
+      // Next redirects a trailing slash before proxying; avoid that round trip
+      // so WebSocket upgrades can use the same origin directly.
+      addTrailingSlash: false,
       autoConnect: true,
       // polling اول → اگر مسدود شود خودکار به websocket سوییچ می‌کند
       transports: ["polling", "websocket"],

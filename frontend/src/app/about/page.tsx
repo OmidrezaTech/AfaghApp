@@ -105,7 +105,7 @@ export default async function AboutPage() {
             <h1 className="text-3xl font-semibold leading-relaxed tracking-tight sm:text-4xl lg:text-[2.75rem]">
               خدمات اداری را آنلاین ثبت کنید و مرحله‌به‌مرحله پیگیری کنید
             </h1>
-            <p className="max-w-xl text-[15px] leading-9 text-muted sm:text-base">
+            <p className="max-w-xl text-[16px] leading-9 text-muted sm:text-base">
               {site.description}
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
@@ -136,7 +136,7 @@ export default async function AboutPage() {
                     <dd className="text-2xl font-semibold tracking-tight">
                       {s.v.toLocaleString("fa-IR")}
                     </dd>
-                    <dt className="text-[11px] text-muted">{s.l}</dt>
+                    <dt className="text-[13px] text-muted">{s.l}</dt>
                   </div>
                 ),
               )}
@@ -158,8 +158,8 @@ export default async function AboutPage() {
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
                   <Icon name={f.icon} size={19} />
                 </span>
-                <h3 className="text-[15px] font-bold leading-7">{f.title}</h3>
-                <p className="text-[13px] leading-7 text-muted">{f.body}</p>
+                <h3 className="text-[16px] font-bold leading-7">{f.title}</h3>
+                <p className="text-[15px] leading-7 text-muted">{f.body}</p>
               </div>
             ))}
           </div>
@@ -182,11 +182,11 @@ export default async function AboutPage() {
                 <span className="relative z-10 inline-flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-panel text-sm font-semibold text-accent">
                   {s.n}
                 </span>
-                <h3 className="flex items-center gap-2 text-[15px] font-bold">
+                <h3 className="flex items-center gap-2 text-[16px] font-bold">
                   <Icon name={s.icon} size={16} className="text-muted" />
                   {s.t}
                 </h3>
-                <p className="text-[13px] leading-7 text-muted">{s.d}</p>
+                <p className="text-[15px] leading-7 text-muted">{s.d}</p>
               </li>
             ))}
           </ol>
@@ -213,7 +213,7 @@ export default async function AboutPage() {
                   className="card-link group space-y-3 p-5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-bold">{s.name}</h3>
+                    <h3 className="text-[16px] font-bold">{s.name}</h3>
                     <Icon
                       name="forward"
                       size={15}
@@ -221,7 +221,7 @@ export default async function AboutPage() {
                     />
                   </div>
                   {s.description && (
-                    <p className="line-clamp-2 text-[13px] leading-7 text-muted">
+                    <p className="line-clamp-2 text-[15px] leading-7 text-muted">
                       {s.description}
                     </p>
                   )}
@@ -238,7 +238,7 @@ export default async function AboutPage() {
         <section className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
           <div className="card flex flex-col justify-center gap-4 p-6">
             <h2 className="page-title">راه‌های ارتباط</h2>
-            <p className="text-[13px] leading-7 text-muted">
+            <p className="text-[15px] leading-7 text-muted">
               برای هر سؤالی درباره خدمات، پرداخت یا پیگیری سفارش از هر کدام از
               راه‌های زیر با ما در تماس باشید.
             </p>
@@ -277,11 +277,11 @@ export default async function AboutPage() {
                       <Icon name={c.icon} size={17} />
                     </span>
                     <div className="min-w-0 space-y-1">
-                      <span className="block text-[11px] text-muted">
+                      <span className="block text-[13px] text-muted">
                         {c.label}
                       </span>
                       <span
-                        className="block truncate text-[13px] font-bold"
+                        className="block truncate text-[15px] font-bold"
                         dir={c.icon === "home" ? "rtl" : "ltr"}
                       >
                         {c.value}

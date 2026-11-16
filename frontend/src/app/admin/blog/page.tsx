@@ -76,7 +76,7 @@ export default function AdminBlogList() {
             مدیریت مطالب
           </h1>
           {rows && (
-            <p className="mt-0.5 text-[11px] text-muted">
+            <p className="mt-0.5 text-[13px] text-muted">
               {shown.length.toLocaleString("fa-IR")} از{" "}
               {rows.length.toLocaleString("fa-IR")} مطلب
             </p>
@@ -152,7 +152,7 @@ export default function AdminBlogList() {
               <div className="flex items-start justify-between gap-3">
                 <Link
                   href={`/admin/blog/${r.id}`}
-                  className="min-w-0 text-[15px] font-bold leading-7 transition-colors hover:text-accent"
+                  className="min-w-0 text-[16px] font-bold leading-7 transition-colors hover:text-accent"
                 >
                   {r.title}
                 </Link>
@@ -167,11 +167,11 @@ export default function AdminBlogList() {
                 </span>
               </div>
 
-              <p className="line-clamp-2 text-[12px] leading-7 text-muted">
+              <p className="line-clamp-2 text-[14px] leading-7 text-muted">
                 {r.excerpt}
               </p>
 
-              <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <span className="badge bg-accent/10 text-accent">
                   {r.category}
                 </span>

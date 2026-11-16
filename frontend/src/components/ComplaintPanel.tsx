@@ -119,7 +119,7 @@ export default function ComplaintPanel({
   return (
     <div className="complaint-page">
       <div className="complaint-page-heading flex flex-wrap items-center justify-between gap-2">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
+        <h1 className="page-title flex items-center gap-2 text-xl font-semibold">
           <Icon name="badge" size={22} className="text-accent" />
           شکایات
         </h1>
@@ -205,7 +205,7 @@ export default function ComplaintPanel({
 
               {c.defenseText && (
                 <div className="rounded-xl border border-brand/30 bg-accent/5 p-3">
-                  <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-accent">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-[13px] font-bold text-accent">
                     دفاعیه {c.defenseByName} · {faDate(c.defenseAt)}
                     <span className="badge bg-line/60 text-muted">
                       نهایی · قابل ویرایش نیست
@@ -220,7 +220,7 @@ export default function ComplaintPanel({
               {c.outcome && (
                 <div className="rounded-xl border border-line p-3">
                   <div className="mb-1 flex items-center gap-2">
-                    <span className="text-[11px] font-bold">رأی داوری</span>
+                    <span className="text-[13px] font-bold">رأی داوری</span>
                     <span
                       className={`badge ${OUTCOME_TONE[c.outcome] ?? "bg-line text-muted"}`}
                     >
@@ -239,7 +239,7 @@ export default function ComplaintPanel({
                       {(c.verdictItems ?? []).map((v, i) => (
                         <div
                           key={i}
-                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-[11px]"
+                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-[13px]"
                         >
                           <span className="font-bold">
                             {v.title}
@@ -268,7 +268,7 @@ export default function ComplaintPanel({
 
               {c.canDefend && !c.defenseText && !c.outcome && (
                 <div className="space-y-2 rounded-xl border border-line p-3">
-                  <div className="text-[11px] font-bold">
+                  <div className="text-[13px] font-bold">
                     ثبت دفاعیه (فقط یک‌بار)
                   </div>
                   <textarea

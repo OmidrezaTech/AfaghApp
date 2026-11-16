@@ -1,11 +1,12 @@
 """منطق کیف پول و صندوق امانی (escrow)."""
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payment import Transaction
 from app.models.settings import SystemSetting
+from app.models.user import Institute
 
 
 async def get_setting(db: AsyncSession, key: str, default: str | None = "") -> str | None:
@@ -55,36 +56,22 @@ async def commission_percent_for_role(db: AsyncSession, role: str | None) -> int
 
 async def customer_balance(db: AsyncSession, user_id: int) -> int:
     """موجودی کیف پول مشتری = شارژهای تاییدشده - پرداخت‌های سفارش + برگشت‌ها."""
-    credited = await db.scalar(
-        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
-            Transaction.kind.in_(["wallet_charge", "wallet_refund"]),
-        )
-    )
-    spent = await db.scalar(
-        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
-            Transaction.kind == "wallet_payment",
-        )
-    )
-    return int(credited or 0) - int(spent or 0)
+    balance = await db.scalar(select(func.coalesce(func.sum(case(
+        (Transaction.kind.in_(["wallet_charge", "wallet_refund"]), Transaction.amount),
+        (Transaction.kind == "wallet_payment", -Transaction.amount),
+        else_=0,
+    )), 0)).where(Transaction.user_id == user_id))
+    return int(balance or 0)
 
 
 async def wallet_balance(db: AsyncSession, user_id: int) -> int:
     """موجودی قابل تسویه اپراتور/موسسه = پول‌های آزادشده - تسویه‌شده‌ها."""
-    credit = await db.scalar(
-        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
-            Transaction.kind == "operator_credit",
-        )
-    )
-    settled = await db.scalar(
-        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
-            Transaction.kind == "settlement",
-        )
-    )
-    return int(credit or 0) - int(settled or 0)
+    balance = await db.scalar(select(func.coalesce(func.sum(case(
+        (Transaction.kind == "operator_credit", Transaction.amount),
+        (Transaction.kind == "settlement", -Transaction.amount),
+        else_=0,
+    )), 0)).where(Transaction.user_id == user_id))
+    return int(balance or 0)
 
 
 async def add_transaction(
@@ -111,11 +98,16 @@ async def release_escrow_to_operator(
     db: AsyncSession,
     order_id: int,
     operator_user_id: int,
-    institute_user_id: int | None,
+    institute_id: int | None,
     operator_amount: int,
 ) -> None:
     """آزادسازی پول صندوق به کیف پول اپراتور یا موسسه."""
-    target = institute_user_id or operator_user_id
+    target = operator_user_id
+    if institute_id is not None:
+        institute = await db.get(Institute, institute_id)
+        if institute is None:
+            raise ValueError("The order's institute no longer exists")
+        target = institute.manager_id
     await add_transaction(
         db,
         target,

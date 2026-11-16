@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
-import { Alert, Empty, Spinner } from "@/components/ui";
+import { Alert, Empty, FilterTabs, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
+import PageHeading from "@/components/PageHeading";
 import VaultPicker from "@/components/VaultPicker";
 import { faDate } from "@/lib/types";
 
@@ -167,47 +168,47 @@ export default function VaultPage() {
   const openShare = () => setShareOpen(true);
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title page-title flex items-center gap-2">
-            <Icon name="archive" size={20} className="text-accent" />
-            بانک مدارک
-          </h1>
-          <p className="mt-1 text-[11px] leading-6 text-muted">
-            اطلاعات و مدارک را یک‌بار وارد کنید؛ هر زمان خواستید بدون تایپ
-            دوباره برای اپراتور بفرستید.
-          </p>
-        </div>
-        <button className="btn-primary" onClick={openShare}>
+    <div className="vault-page has-floating-action space-y-5">
+      <div>
+        <PageHeading icon="archive">بانک مدارک</PageHeading>
+        <button
+          type="button"
+          className="workspace-floating-action"
+          onClick={openShare}
+        >
           <Icon name="send" size={15} />
           فرستادن به اپراتور
         </button>
-      </header>
+      </div>
 
       {/* دو بخش بانک مدارک */}
-      <div className="card flex flex-wrap gap-2 p-3">
-        <button
-          onClick={() => switchSection("texts")}
-          className={`chip ${section === "texts" ? "chip-active" : ""}`}
-        >
-          <Icon name="tag" size={13} />
-          متن‌های مهم
-          <span className="opacity-60">
-            {texts.length.toLocaleString("fa-IR")}
-          </span>
-        </button>
-        <button
-          onClick={() => switchSection("files")}
-          className={`chip ${section === "files" ? "chip-active" : ""}`}
-        >
-          <Icon name="doc" size={13} />
-          فایل‌های مهم
-          <span className="opacity-60">
-            {files.length.toLocaleString("fa-IR")}
-          </span>
-        </button>
-        <p className="ms-auto self-center text-[10px] leading-5 text-muted">
+      <div className="vault-section-switch">
+        <FilterTabs
+          value={section}
+          onChange={switchSection}
+          label="بخش‌های بانک مدارک"
+          items={[
+            {
+              value: "texts",
+              label: (
+                <>
+                  متن‌های مهم{" "}
+                  <span>({texts.length.toLocaleString("fa-IR")})</span>
+                </>
+              ),
+            },
+            {
+              value: "files",
+              label: (
+                <>
+                  فایل‌های مهم{" "}
+                  <span>({files.length.toLocaleString("fa-IR")})</span>
+                </>
+              ),
+            },
+          ]}
+        />
+        <p className="vault-section-hint">
           {section === "texts"
             ? "متن‌های ثابت شما (کد ملی، شماره‌حساب، ...) که با عنوان و مقدار نگه‌داری می‌شوند."
             : "فایل‌های آپلودشده (تصویر کارت ملی، ...) که بدون آپلود دوباره فرستاده می‌شوند."}
@@ -329,14 +330,14 @@ export default function VaultPage() {
                                   href={fileUrl(it.fileUrl!) || "#"}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="mt-0.5 block truncate text-[11px] text-accent hover:underline"
+                                  className="mt-0.5 block truncate text-[13px] text-accent hover:underline"
                                   dir="ltr"
                                 >
                                   {it.fileName}
                                 </a>
                               ) : (
                                 <p
-                                  className="mt-0.5 truncate text-[11px] text-muted"
+                                  className="mt-0.5 truncate text-[13px] text-muted"
                                   dir="auto"
                                 >
                                   {it.value || "—"}
@@ -432,7 +433,7 @@ export default function VaultPage() {
                   <input
                     ref={fileRef}
                     type="file"
-                    className="input py-2 text-[12px]"
+                    className="input py-2 text-[14px]"
                     onChange={(e) => {
                       setFile(e.target.files?.[0] ?? null);
                       if (e.target.files?.[0])
@@ -444,7 +445,7 @@ export default function VaultPage() {
                   />
                 </label>
                 {file && (
-                  <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
+                  <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">
                     <Icon name="doc" size={13} />
                     <span className="truncate">{file.name}</span>
                     <button
@@ -495,7 +496,7 @@ export default function VaultPage() {
                 </button>
               )}
             </div>
-            <p className="text-[10px] leading-6 text-muted">
+            <p className="text-[12px] leading-6 text-muted">
               اطلاعات این بانک فقط در اختیار شماست و اپراتور فقط وقتی می‌بیند که
               خودتان برایش بفرستید.
             </p>

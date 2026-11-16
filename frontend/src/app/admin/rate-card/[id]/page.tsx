@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Alert, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
+import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 import { money } from "@/lib/types";
 
 interface ServiceItem {
@@ -76,6 +77,8 @@ export default function ServiceItemsPage() {
     }
   };
 
+  useWorkspaceHeader({ title: t?.name }, !!t);
+
   if (!t) return error ? <Alert>{error}</Alert> : <Spinner />;
 
   return (
@@ -85,12 +88,6 @@ export default function ServiceItemsPage() {
           <Icon name="box" size={20} className="text-accent" />
           {t.name}
         </h1>
-        <button
-          className="btn-ghost text-sm"
-          onClick={() => router.push("/admin/rate-card")}
-        >
-          → بازگشت
-        </button>
       </div>
 
       {ok && <Alert tone="success">{ok}</Alert>}

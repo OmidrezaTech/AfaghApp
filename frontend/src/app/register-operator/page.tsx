@@ -316,7 +316,7 @@ function RegisterForm() {
           </div>
 
           {error && <Alert>{error}</Alert>}
-          <p className="rounded-xl bg-panel2 p-3 text-[11px] leading-5 text-muted">
+          <p className="rounded-xl bg-panel2 p-3 text-[13px] leading-5 text-muted">
             برای تاسیس موسسه، پس از فعال‌سازی حساب از بخش «مدیریت موسسه من» در
             پروفایل اقدام کنید.
           </p>

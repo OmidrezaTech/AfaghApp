@@ -1,0 +1,14 @@
+**/__pycache__
+*.pyc
+*.db
+*.db-*
+.env*
+.venv
+uploads
+logs
+secrets
+wheelhouse
+.wheelhouse.*
+sql
+smoke_new_features.py
+dev*.bat

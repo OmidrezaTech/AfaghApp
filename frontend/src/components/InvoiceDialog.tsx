@@ -203,7 +203,7 @@ export default function InvoiceDialog({
           <div className="nav-scroll max-h-56 space-y-3 overflow-y-auto rounded-xl border border-line p-3">
             {types.map((t) => (
               <div key={t.id}>
-                <div className="mb-1.5 text-[11px] font-bold text-muted">
+                <div className="mb-1.5 text-[13px] font-bold text-muted">
                   {t.name}
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -251,7 +251,7 @@ export default function InvoiceDialog({
 
                   {/* تعداد + جمع همان ردیف */}
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] text-muted">تعداد</span>
+                    <span className="text-[13px] text-muted">تعداد</span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -285,7 +285,7 @@ export default function InvoiceDialog({
                         <Icon name="plus" size={13} />
                       </button>
                     </div>
-                    <span className="text-[11px] text-muted">
+                    <span className="text-[13px] text-muted">
                       واحدی {money(found?.basePrice ?? 0)}
                     </span>
                   </div>

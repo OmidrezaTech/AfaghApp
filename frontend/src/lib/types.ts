@@ -2,9 +2,7 @@
 export const CLIENT_API_URL = ""; // خالی = همان دامنه فرانت (proxy)
 export const SOCKET_URL =
   process.env.NEXT_PUBLIC_SOCKET_URL ||
-  (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)
-    ? window.location.origin
-    : "http://localhost:8000");
+  (typeof window !== "undefined" ? window.location.origin : "");
 
 export type Role =
   | "customer"
@@ -120,6 +118,9 @@ export interface Order {
   operatorName: string | null;
   customerOnline?: boolean;
   operatorOnline?: boolean;
+  lastMessage?: string | null;
+  lastMessageAt?: string | null;
+  lastMessageSenderId?: number | null;
 }
 
 /** وضعیت‌های «فعال» که گفتگو در جریان است */

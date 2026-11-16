@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Spinner, Stars, StatusBadge } from "@/components/ui";
 import Icon from "@/components/Icon";
+import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 import OperatorStats from "@/components/OperatorStats";
 import { faDate, money, WALLET_KIND_FA } from "@/lib/types";
 
@@ -103,6 +104,8 @@ export default function AdminUserDetail() {
     load();
   }, [load]);
 
+  useWorkspaceHeader({ title: d ? `جزئیات ${d.fullName}` : undefined }, !!d);
+
   if (error && !d) return <Alert>{error}</Alert>;
   if (!d) return <Spinner />;
 
@@ -138,12 +141,6 @@ export default function AdminUserDetail() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="page-title ">جزئیات کاربر</h1>
-        <button
-          className="btn-ghost text-sm"
-          onClick={() => router.push("/admin/users")}
-        >
-          → بازگشت به لیست
-        </button>
       </div>
 
       {error && <Alert>{error}</Alert>}
@@ -357,7 +354,7 @@ export default function AdminUserDetail() {
             >
               <div>
                 <span className="font-bold">#{o.id}</span> — {o.title}
-                <span className="mr-2 text-[11px] text-muted">
+                <span className="mr-2 text-[13px] text-muted">
                   (
                   {o.role === "customer"
                     ? "به‌عنوان مشتری"
@@ -386,7 +383,7 @@ export default function AdminUserDetail() {
                 <div className="font-bold">
                   {WALLET_KIND_FA[t.kind] ?? t.kind}
                 </div>
-                <div className="text-[11px] text-muted">
+                <div className="text-[13px] text-muted">
                   {t.description} · {faDate(t.createdAt)}
                 </div>
               </div>
@@ -466,7 +463,9 @@ function OperatorDocuments({ userId }: { userId: number }) {
       {docs === null ? (
         <Spinner />
       ) : docs.length === 0 ? (
-        <p className="text-xs text-muted">مدارکی برای این اپراتور ثبت نشده است.</p>
+        <p className="text-xs text-muted">
+          مدارکی برای این اپراتور ثبت نشده است.
+        </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {docs.map((doc) => {
@@ -494,7 +493,7 @@ function OperatorDocuments({ userId }: { userId: number }) {
                   ) : (
                     <div className="flex flex-col items-center gap-1 text-muted">
                       <Icon name="doc" size={30} />
-                      <span className="text-[10px]">پیش‌نمایش ندارد</span>
+                      <span className="text-[12px]">پیش‌نمایش ندارد</span>
                     </div>
                   )}
                 </a>
@@ -507,7 +506,7 @@ function OperatorDocuments({ userId }: { userId: number }) {
                       target="_blank"
                       rel="noreferrer"
                       download
-                      className="btn-ghost !px-2 !py-1 text-[10px]"
+                      className="btn-ghost !px-2 !py-1 text-[12px]"
                       title="دانلود فایل اصلی"
                     >
                       <Icon name="upload" size={12} /> دانلود
@@ -515,7 +514,7 @@ function OperatorDocuments({ userId }: { userId: number }) {
                   </div>
                   {doc.fileName && (
                     <div
-                      className="truncate text-[10px] text-muted"
+                      className="truncate text-[12px] text-muted"
                       dir="ltr"
                       title={doc.fileName}
                     >
@@ -523,7 +522,9 @@ function OperatorDocuments({ userId }: { userId: number }) {
                     </div>
                   )}
                   {doc.note && (
-                    <p className="text-[11px] leading-5 text-muted">{doc.note}</p>
+                    <p className="text-[13px] leading-5 text-muted">
+                      {doc.note}
+                    </p>
                   )}
                 </div>
               </div>
@@ -546,7 +547,7 @@ function Info({
 }) {
   return (
     <div>
-      <div className="text-[11px] text-muted">{label}</div>
+      <div className="text-[13px] text-muted">{label}</div>
       <div
         className={ltr ? "text-sm" : "text-sm"}
         dir={ltr ? "ltr" : undefined}

@@ -141,7 +141,7 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml logs --tai
 curl -fsS http://127.0.0.1:8000/api/health
 ```
 
-لاگ فایل بک‌اند روی سرور در `~/apps/AfaghApp/logs/backend/backend.log` قرار می‌گیرد.
+لاگ فایل بک‌اند در volume مستقل `backend_logs` نگه‌داری می‌شود؛ برای مشاهده از `docker compose logs backend` استفاده کنید.
 
 | نشانه | بررسی |
 |---|---|
@@ -154,7 +154,6 @@ curl -fsS http://127.0.0.1:8000/api/health
 برای نمایش خطاهای build با جزئیات:
 
 ```bash
-./prepare-backend-wheels.sh
 docker compose -f docker-compose.yml -f docker-compose.production.yml build --progress=plain backend frontend
 ```
 
@@ -169,16 +168,7 @@ echo '--- resolv.conf ---'
 cat /etc/resolv.conf
 ```
 
-اگر میزبان IP می‌گیرد ولی کانتینر resolve نمی‌کند، دریافت wheelهای Python را روی خود میزبان انجام بده تا مرحله‌ی نصب داخل Docker به اینترنت نیاز نداشته باشد. روی Ubuntu اگر pip نصب نیست:
-
-```bash
-apt-get update
-apt-get install -y python3-pip
-./prepare-backend-wheels.sh
-./start.sh
-```
-
-اسکریپت wheelها را برای Python 3.12 و معماری VPS می‌گیرد؛ `start.sh` نیز همین کار را خودکار پیش از build انجام می‌دهد. Dockerfile بک‌اند سپس فقط از wheelهای محلی نصب می‌کند. اگر دریافت wheelها روی میزبان هم شکست خورد، mirror/proxy Python مورد پشتیبانی شرکت میزبان را تنظیم کن. این راه مشکل نصب وابستگی‌های فرانت‌اند از npm را پوشش نمی‌دهد؛ اگر build فرانت‌اند هم خطای DNS داد، لاگ همان مرحله را جداگانه بررسی کن.
+وابستگی‌های بک‌اند از `backend/requirements.lock` و در مرحلهٔ build نصب می‌شوند؛ pip روی میزبان لازم نیست. اگر میزبان نام‌ها را resolve می‌کند ولی build این کار را نمی‌کند، تنظیمات DNS و پراکسی daemon داکر را مطابق شبکهٔ سرور اصلاح کنید و دوباره `./start.sh` را اجرا کنید. دریافت وابستگی‌های npm و Python باید در شبکهٔ build ممکن باشد.
 
 ## ۷. به‌روزرسانی و پشتیبان‌گیری
 

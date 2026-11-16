@@ -1,227 +1,386 @@
 "use client";
 
-import { useState } from "react";
-
-/**
- * نمودار ترکیبی: میله (تعداد کار) + خط (درآمد تکمیل‌شده) — SVG خالص بدون وابستگی.
- * برای دید کلی بالای گزارش‌ها و نمودارهای عملکرد.
- */
+import { useEffect, useId, useRef, useState } from "react";
+import Icon from "@/components/Icon";
 
 export interface TrendPoint {
-  label: string; // برچسب (ماه شمسی یا روز)
-  axisLabel?: string; // برچسب کوتاه محور برای بازه‌های پرتراکم
-  count: number; // میله: تعداد کار
-  earned: number; // خط: درآمد
+  label: string;
+  axisLabel?: string;
+  count: number;
+  earned: number;
+}
+
+type Metric = "count" | "earned";
+
+function scaleFor(value: number, integer: boolean) {
+  if (value <= 0) return { max: 1, ticks: [0] };
+  const rough = value / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const unit = [1, 2, 2.5, 5, 10].find((step) => step >= rough / power) || 10;
+  const step = Math.max(integer ? 1 : 0, unit * power);
+  const max = Math.ceil(value / step) * step;
+  return {
+    max,
+    ticks: Array.from(
+      { length: Math.round(max / step) + 1 },
+      (_, index) => index * step,
+    ),
+  };
+}
+
+function smoothPath(points: { x: number; y: number }[]) {
+  return points.reduce((path, point, index) => {
+    if (!index) return `M ${point.x} ${point.y}`;
+    const previous = points[index - 1];
+    const before = points[Math.max(0, index - 2)];
+    const next = points[Math.min(points.length - 1, index + 1)];
+    const dx = (point.x - previous.x) / 3;
+    const clamp = (value: number) =>
+      Math.max(
+        Math.min(previous.y, point.y),
+        Math.min(Math.max(previous.y, point.y), value),
+      );
+    return `${path} C ${previous.x + dx} ${clamp(previous.y + (point.y - before.y) / 6)}, ${point.x - dx} ${clamp(point.y - (next.y - previous.y) / 6)}, ${point.x} ${point.y}`;
+  }, "");
 }
 
 export default function TrendChart({
   points,
-  height = 240,
-  moneyLabel = "",
-  title = "روند تعداد کار و درآمد تکمیل‌شده",
+  height = 260,
+  moneyLabel = "تومان",
+  title = "روند فعالیت و درآمد",
 }: {
   points: TrendPoint[];
   height?: number;
   moneyLabel?: string;
   title?: string;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  const [metric, setMetric] = useState<Metric>("count");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  if (points.length === 0) return null;
-
-  const W = 600;
-  const H = height;
-  const PAD_X = 34;
-  const PAD_RIGHT = 100;
-  const PAD_TOP = 26;
-  const PAD_BOTTOM = 26;
-  const innerW = W - PAD_X - PAD_RIGHT;
-  const innerH = H - PAD_TOP - PAD_BOTTOM;
-
-  const maxCount = Math.max(1, ...points.map((p) => p.count));
-  const maxEarned = Math.max(1, ...points.map((p) => p.earned));
-  const slot = innerW / points.length;
-  const barW = Math.min(34, slot * 0.5);
-
-  // مختصات
-  const barX = (i: number) => PAD_X + i * slot + (slot - barW) / 2;
-  const barH = (v: number) => (v / maxCount) * (innerH - 10);
-  const barY = (v: number) => PAD_TOP + innerH - barH(v);
-  // خط درآمد: نقطه وسط هر اسلات
-  const lineX = (i: number) => PAD_X + i * slot + slot / 2;
-  const lineY = (v: number) =>
-    PAD_TOP + innerH - (v / maxEarned) * (innerH - 10);
-
-  const linePath = (() => {
-    const coordinates = points.map((p, i) => ({ x: lineX(i), y: lineY(p.earned) }));
-    if (coordinates.length === 1) return `M ${coordinates[0].x} ${coordinates[0].y}`;
-    return coordinates.reduce((path, point, i) => {
-      if (i === 0) return `M ${point.x} ${point.y}`;
-      const previous = coordinates[i - 1];
-      const beforePrevious = coordinates[Math.max(0, i - 2)];
-      const next = coordinates[Math.min(coordinates.length - 1, i + 1)];
-      const dx = point.x - previous.x;
-      const segmentMinY = Math.min(previous.y, point.y);
-      const segmentMaxY = Math.max(previous.y, point.y);
-      const clampToSegment = (value: number) =>
-        Math.max(segmentMinY, Math.min(segmentMaxY, value));
-      const cp1x = previous.x + dx / 3;
-      const cp1y = clampToSegment(previous.y + ((point.y - beforePrevious.y) / 6));
-      const cp2x = point.x - dx / 3;
-      const cp2y = clampToSegment(point.y - ((next.y - previous.y) / 6));
-      return `${path} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${point.x} ${point.y}`;
-    }, "");
-  })();
-  const areaPath = `${linePath} L ${lineX(points.length - 1)} ${PAD_TOP + innerH} L ${lineX(0)} ${PAD_TOP + innerH} Z`;
-
-  const hasEarned = points.some((p) => p.earned > 0);
-  const compactMoney = (value: number) => {
-    const unit = value >= 1_000_000_000 ? 1_000_000_000 : value >= 1_000_000 ? 1_000_000 : value >= 1_000 ? 1_000 : 1;
-    const suffix = unit === 1_000_000_000 ? " میلیارد" : unit === 1_000_000 ? " میلیون" : unit === 1_000 ? " هزار" : "";
-    return `${(value / unit).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}${suffix}`;
+  const id = useId().replace(/:/g, "");
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const resize = new ResizeObserver((entries) =>
+      setWidth(Math.max(220, entries[0].contentRect.width)),
+    );
+    resize.observe(node);
+    return () => resize.disconnect();
+  }, []);
+  useEffect(() => setActiveIndex(null), [points, metric]);
+  const totals = points.reduce(
+    (sum, point) => ({
+      count: sum.count + point.count,
+      earned: sum.earned + point.earned,
+    }),
+    { count: 0, earned: 0 },
+  );
+  const values = points.map((point) => Math.max(0, Number(point[metric]) || 0));
+  const scale = scaleFor(Math.max(0, ...values), metric === "count");
+  const left = metric === "earned" ? 75 : 42;
+  const right = 18;
+  const top = 22;
+  const bottom = 38;
+  const innerWidth = width - left - right;
+  const innerHeight = height - top - bottom;
+  const baseline = top + innerHeight;
+  const slot = innerWidth / Math.max(1, points.length);
+  const x = (index: number) => left + slot * (index + 0.5);
+  const y = (value: number) => baseline - (value / scale.max) * innerHeight;
+  const coordinates = values.map((value, index) => ({
+    x: x(index),
+    y: y(value),
+  }));
+  const path = smoothPath(coordinates);
+  const area = coordinates.length
+    ? `${path} L ${x(points.length - 1)} ${baseline} L ${x(0)} ${baseline} Z`
+    : "";
+  const hasValues = values.some((value) => value > 0);
+  const active = activeIndex === null ? null : points[activeIndex];
+  const tickEvery = Math.max(
+    1,
+    Math.ceil(points.length / Math.max(3, Math.floor(innerWidth / 72))),
+  );
+  const compact = (value: number) =>
+    value.toLocaleString("fa-IR", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+  const selectFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!points.length) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const px = ((event.clientX - box.left) / box.width) * width;
+    setActiveIndex(
+      Math.max(0, Math.min(points.length - 1, Math.floor((px - left) / slot))),
+    );
   };
-  const incomeTicks = hasEarned ? [0, 0.25, 0.5, 0.75, 1] : [0];
-
   return (
-    <div className="trend-chart-card card">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-bold text-muted">
-          {title}
+    <section
+      className="workspace-trend-chart trend-chart-card card"
+      aria-label={title}
+    >
+      <header className="trend-chart-heading">
+        <span className="trend-chart-symbol">
+          <Icon name="chart" size={20} />
         </span>
-        <span className="text-[10px] text-muted">برای دیدن جزئیات، روی نمودار بروید</span>
-        <span className="flex items-center gap-3 text-[10px] text-muted">
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded bg-accent" /> تعداد کار
-          </span>
-          {hasEarned && (
-            <span className="flex items-center gap-1">
-              <svg width="14" height="6">
-                <line
-                  x1="0"
-                  y1="3"
-                  x2="14"
-                  y2="3"
-                  stroke="rgb(var(--warn-rgb))"
-                  strokeWidth="2"
-                />
-              </svg>
-              درآمد ({moneyLabel || "تومان"})
-            </span>
-          )}
-        </span>
-      </div>
-
-      <div className="trend-chart-canvas" onPointerLeave={(event) => { if (event.pointerType === "mouse") setActiveIndex(null); }}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="trend-chart-svg w-full" style={{ direction: "ltr" }} role="img" aria-label="نمودار ترکیبی تعداد کارها و درآمد تکمیل‌شده">
-        {/* خطوط راهنمای درآمد پشت داده‌ها */}
-        {incomeTicks.map((fraction) => {
-          const y = lineY(maxEarned * fraction);
-          return <line key={fraction} x1={PAD_X} x2={W - PAD_RIGHT} y1={y} y2={y} stroke="currentColor" className="text-line" strokeDasharray="3 5" strokeWidth={fraction === 0 ? 1.5 : 1} />;
-        })}
-
-        {/* ناحیه زیر خط درآمد */}
-        {hasEarned && <path d={areaPath} fill="rgb(var(--warn-rgb) / 0.06)" />}
-
-        {/* میله‌ها */}
-        {points.map((p, i) => (
-          <g key={i}>
-            <rect
-              x={barX(i)}
-              y={p.count ? barY(p.count) : PAD_TOP + innerH - 2}
-              width={barW}
-              height={p.count ? Math.max(3, barH(p.count)) : 2}
-              rx={5}
-              className={p.count ? "fill-accent" : "fill-line"}
-              opacity={p.count ? 0.9 : 0.5}
-            >
-              <title>{`${p.label}: ${p.count} کار${p.earned ? ` — ${p.earned.toLocaleString("fa-IR")} تومان` : ""}`}</title>
-            </rect>
-            {/* مقدار بالای میله */}
-            {p.count > 0 && (
-              <text
-                x={barX(i) + barW / 2}
-                y={barY(p.count) - 6}
-                textAnchor="middle"
-                className="fill-ink"
-                fontSize="11"
-                fontWeight="700"
-              >
-                {p.count.toLocaleString("fa-IR")}
-              </text>
-            )}
-            {/* برچسب زیر میله */}
-            <text
-              x={lineX(i)}
-              y={H - 8}
-              textAnchor="middle"
-              className="fill-muted"
-              fontSize="10"
-            >
-              {p.axisLabel ?? p.label}
-            </text>
-          </g>
-        ))}
-
-        {/* خط درآمد روی میله‌ها رسم می‌شود تا هر دو سری داده خوانا بمانند */}
-        {hasEarned && (
-          <path
-            d={linePath}
-            fill="none"
-            stroke="rgb(var(--warn-rgb))"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            pointerEvents="none"
-          />
-        )}
-        {points.map((p, i) => (
-          <g
-            key={`income-${i}`}
-            className="trend-chart-point"
-            onPointerEnter={() => setActiveIndex(i)}
-            onPointerLeave={(event) => { if (event.pointerType === "mouse") setActiveIndex(null); }}
-            onClick={() => setActiveIndex(i)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                setActiveIndex(i);
-              }
-            }}
-            onFocus={() => setActiveIndex(i)}
-            onBlur={() => setActiveIndex(null)}
-            tabIndex={0}
-            role="button"
-            aria-label={`${p.label}: ${p.count} کار، درآمد ${p.earned.toLocaleString("fa-IR")} ${moneyLabel || "تومان"}`}
-          >
-            <circle className="trend-chart-hit-target" cx={lineX(i)} cy={lineY(p.earned)} r="13" fill="transparent" pointerEvents="all">
-              <title>{`${p.label}: ${p.count} کار، درآمد ${p.earned.toLocaleString("fa-IR")} ${moneyLabel || "تومان"}`}</title>
-            </circle>
-            {p.earned > 0 && <circle cx={lineX(i)} cy={lineY(p.earned)} r={activeIndex === i ? 5 : 3.5} fill="rgb(var(--warn-rgb))" stroke="rgb(var(--panel-rgb))" strokeWidth="2" pointerEvents="none" />}
-          </g>
-        ))}
-
-        {/* برچسب‌های محور Y درآمد */}
-        {incomeTicks.map((fraction) => {
-          const y = lineY(maxEarned * fraction);
-          return (
-            <g key={fraction}>
-              <text x={W - 4} y={y + 4} textAnchor="end" className="fill-muted" fontSize="10">{compactMoney(maxEarned * fraction)}</text>
-            </g>
-          );
-        })}
-        <text x={W - 4} y={PAD_TOP - 10} textAnchor="end" className="fill-muted" fontSize="9">{moneyLabel || "تومان"}</text>
-      </svg>
-      {activeIndex !== null && points[activeIndex] && (
-        <div
-          className="trend-chart-tooltip"
-          style={{ left: `${(lineX(activeIndex) / W) * 100}%`, top: `${(Math.max(PAD_TOP + 52, lineY(points[activeIndex].earned)) / H) * 100}%` }}
-          role="status"
-        >
-          <strong>{points[activeIndex].label}</strong>
-          <span>{points[activeIndex].count.toLocaleString("fa-IR")} کار</span>
-          <b>{points[activeIndex].earned.toLocaleString("fa-IR")} {moneyLabel || "تومان"}</b>
+        <div>
+          <h3>{title}</h3>
+          <p>تصویر روشن‌تری از عملکرد شما</p>
         </div>
-      )}
+      </header>
+      <div
+        className="trend-chart-metrics"
+        role="group"
+        aria-label="نمایش نمودار"
+      >
+        {(["count", "earned"] as const).map((key) => (
+          <button
+            type="button"
+            key={key}
+            className="trend-metric"
+            aria-pressed={metric === key}
+            onClick={() => setMetric(key)}
+          >
+            <span>
+              {key === "count" ? "تعداد کارها" : "درآمد تکمیل‌شده"}
+              <i aria-hidden="true" />
+            </span>
+            <strong>
+              {totals[key].toLocaleString("fa-IR")}
+              <small>{key === "count" ? "کار" : moneyLabel}</small>
+            </strong>
+          </button>
+        ))}
       </div>
-    </div>
+      <div
+        ref={root}
+        className="workspace-trend-plot"
+        role="group"
+        tabIndex={points.length ? 0 : undefined}
+        aria-label="جزئیات نمودار؛ برای جابه‌جایی از کلیدهای جهت استفاده کنید"
+        onPointerMove={(event) => {
+          if (event.pointerType === "mouse") selectFromPointer(event);
+        }}
+        onPointerDown={selectFromPointer}
+        onPointerLeave={(event) => {
+          if (
+            event.pointerType === "mouse" &&
+            document.activeElement !== event.currentTarget
+          )
+            setActiveIndex(null);
+        }}
+        onBlur={() => setActiveIndex(null)}
+        onKeyDown={(event) => {
+          if (
+            !["ArrowRight", "ArrowLeft", "Home", "End", "Escape"].includes(
+              event.key,
+            ) ||
+            !points.length
+          )
+            return;
+          event.preventDefault();
+          if (event.key === "Escape") {
+            setActiveIndex(null);
+            return;
+          }
+          setActiveIndex((index) =>
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? points.length - 1
+                : Math.max(
+                    0,
+                    Math.min(
+                      points.length - 1,
+                      (index ?? points.length - 1) +
+                        (event.key === "ArrowRight" ? 1 : -1),
+                    ),
+                  ),
+          );
+        }}
+      >
+        <svg
+          className="workspace-trend-svg"
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ height }}
+          role="img"
+          aria-label={
+            metric === "count" ? "نمودار تعداد کارها" : "نمودار درآمد تکمیل‌شده"
+          }
+        >
+          <defs>
+            <linearGradient id={`${id}-area`} x1="0" x2="0" y1="0" y2="1">
+              <stop
+                offset="0%"
+                stopColor="rgb(var(--accent-rgb))"
+                stopOpacity="0.19"
+              />
+              <stop
+                offset="100%"
+                stopColor="rgb(var(--accent-rgb))"
+                stopOpacity="0.015"
+              />
+            </linearGradient>
+            <linearGradient id={`${id}-bar`} x1="0" x2="0" y1="0" y2="1">
+              <stop
+                offset="0%"
+                stopColor="rgb(var(--accent-rgb))"
+                stopOpacity="0.95"
+              />
+              <stop
+                offset="100%"
+                stopColor="rgb(var(--accent-rgb))"
+                stopOpacity="0.3"
+              />
+            </linearGradient>
+          </defs>
+          {scale.ticks.map((value) => (
+            <g key={value}>
+              <line
+                x1={left}
+                x2={width - right}
+                y1={y(value)}
+                y2={y(value)}
+                className="trend-grid-line"
+                strokeDasharray={value ? "3 5" : undefined}
+              />
+              <text
+                x={left - 12}
+                y={y(value) + 4}
+                textAnchor="end"
+                className="trend-axis-label"
+              >
+                {metric === "count"
+                  ? value.toLocaleString("fa-IR")
+                  : compact(value)}
+              </text>
+            </g>
+          ))}
+          {hasValues && metric === "earned" && (
+            <>
+              <path d={area} fill={`url(#${id}-area)`} />
+              <path d={path} className="trend-income-line" />
+            </>
+          )}
+          {metric === "count" &&
+            values.map(
+              (value, index) =>
+                value > 0 && (
+                  <rect
+                    key={index}
+                    x={x(index) - Math.min(36, slot * 0.52) / 2}
+                    y={y(value)}
+                    width={Math.min(36, slot * 0.52)}
+                    height={baseline - y(value)}
+                    rx={Math.min(6, (baseline - y(value)) / 2)}
+                    fill={`url(#${id}-bar)`}
+                    opacity={
+                      activeIndex === null || activeIndex === index ? 1 : 0.4
+                    }
+                  />
+                ),
+            )}
+          {points.map(
+            (point, index) =>
+              (index === 0 ||
+                index === points.length - 1 ||
+                index % tickEvery === 0) && (
+                <text
+                  key={index}
+                  x={x(index)}
+                  y={height - 10}
+                  textAnchor={
+                    index === points.length - 1
+                      ? "end"
+                      : index === 0
+                        ? "start"
+                        : "middle"
+                  }
+                  className="trend-axis-label"
+                >
+                  {point.axisLabel ?? point.label}
+                </text>
+              ),
+          )}
+          {activeIndex !== null && active && (
+            <g>
+              <line
+                x1={x(activeIndex)}
+                x2={x(activeIndex)}
+                y1={top}
+                y2={baseline}
+                className="trend-crosshair"
+              />
+              <circle
+                cx={x(activeIndex)}
+                cy={y(values[activeIndex])}
+                r="6"
+                className="trend-selected-point"
+              />
+            </g>
+          )}
+        </svg>
+        {!hasValues && (
+          <div className="trend-chart-empty">
+            <Icon name="chart" size={26} />
+            <p>
+              {metric === "count"
+                ? "در این بازه هنوز کاری ثبت نشده است."
+                : "در این بازه هنوز درآمدی ثبت نشده است."}
+            </p>
+          </div>
+        )}
+        {activeIndex !== null && active && (
+          <div
+            className="workspace-trend-tooltip"
+            role="status"
+            style={{
+              left: Math.max(100, Math.min(width - 100, x(activeIndex))),
+              top: Math.max(
+                18,
+                Math.min(height - 100, y(values[activeIndex]) - 90),
+              ),
+            }}
+          >
+            <strong>{active.label}</strong>
+            <span>
+              <i />
+              تعداد کارها<b>{active.count.toLocaleString("fa-IR")}</b>
+            </span>
+            <span>
+              درآمد
+              <b>
+                {active.earned.toLocaleString("fa-IR")} {moneyLabel}
+              </b>
+            </span>
+          </div>
+        )}
+      </div>
+      <p className="trend-chart-help">
+        <Icon name="info" size={14} />
+        با لمس نمودار یا کلیدهای جهت، جزئیات هر بازه را ببینید.
+      </p>
+      <table className="sr-only">
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th>بازه</th>
+            <th>تعداد کارها</th>
+            <th>درآمد ({moneyLabel})</th>
+          </tr>
+        </thead>
+        <tbody>
+          {points.map((point, index) => (
+            <tr key={index}>
+              <td>{point.label}</td>
+              <td>{point.count}</td>
+              <td>{point.earned}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

@@ -96,7 +96,7 @@ export default async function BlogPostPage({
       <div className="space-y-10">
         <article className="mx-auto max-w-2xl space-y-6">
           {/* مسیر راهنما */}
-          <nav className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+          <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
             <Link href="/" className="hover:text-accent">
               خانه
             </Link>
@@ -123,19 +123,19 @@ export default async function BlogPostPage({
             <h1 className="text-2xl font-semibold leading-10 sm:text-3xl">
               {post.title}
             </h1>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted">
+            <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
               <span>نویسنده: {post.authorName}</span>
               <span className="text-line">|</span>
               <span>{faDate(post.publishedAt)}</span>
             </div>
             {post.excerpt && (
-              <p className="rounded-lg border-r-2 border-accent bg-accent/5 p-4 text-[13px] leading-7 text-muted">
+              <p className="rounded-lg border-r-2 border-accent bg-accent/5 p-4 text-[15px] leading-7 text-muted">
                 {post.excerpt}
               </p>
             )}
           </header>
 
-          <div className="prose-afagh space-y-4 text-[15px] leading-8">
+          <div className="prose-afagh space-y-4 text-[16px] leading-8">
             {(post.body ?? "")
               .split("\n")
               .filter((line) => line.trim() !== "")
@@ -224,10 +224,10 @@ export default async function BlogPostPage({
                   <span className="text-xs font-bold leading-6 transition-colors group-hover:text-accent">
                     {p.title}
                   </span>
-                  <span className="line-clamp-2 text-[11px] leading-5 text-muted">
+                  <span className="line-clamp-2 text-[13px] leading-5 text-muted">
                     {p.excerpt}
                   </span>
-                  <span className="mt-auto pt-1 text-[10px] text-muted">
+                  <span className="mt-auto pt-1 text-[12px] text-muted">
                     {faDate(p.publishedAt)}
                   </span>
                 </Link>

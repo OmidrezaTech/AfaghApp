@@ -31,7 +31,7 @@ function emitLocal(type: string, detail: unknown) {
 function orderUrl(role: string | undefined, orderId: number): string {
   return role === "operator"
     ? `/operator/jobs?order=${orderId}`
-    : `/app/orders/${orderId}`;
+    : `/app?order=${orderId}`;
 }
 
 function isViewingOrder(role: string | undefined, orderId: number): boolean {
@@ -39,7 +39,8 @@ function isViewingOrder(role: string | undefined, orderId: number): boolean {
     return window.location.pathname === "/operator/jobs" &&
       new URLSearchParams(window.location.search).get("order") === String(orderId);
   }
-  return window.location.pathname.startsWith(`/app/orders/${orderId}`);
+  return window.location.pathname.startsWith(`/app/orders/${orderId}`) ||
+    (window.location.pathname === "/app" && new URLSearchParams(window.location.search).get("order") === String(orderId));
 }
 
 function notifyBrowser(title: string, body: string, url: string) {

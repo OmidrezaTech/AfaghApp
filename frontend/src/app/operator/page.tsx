@@ -21,6 +21,7 @@ export default function OperatorHome() {
   const [available, setAvailable] = useState<Order[] | null>(null);
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [error, setError] = useState("");
+  const [onlineBusy, setOnlineBusy] = useState(false);
 
   const load = useCallback(() => {
     api
@@ -69,7 +70,9 @@ export default function OperatorHome() {
   }, [load, user?.status]);
 
   const toggleOnline = async () => {
+    if (onlineBusy) return;
     setError("");
+    setOnlineBusy(true);
     try {
       const r = await api.post<{ isOnline: boolean }>("/api/users/me/online", {
         online: !user?.isOnline,
@@ -77,6 +80,8 @@ export default function OperatorHome() {
       if (user) setUser({ ...user, isOnline: r.isOnline });
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setOnlineBusy(false);
     }
   };
 
@@ -113,11 +118,17 @@ export default function OperatorHome() {
         </div>
         <section className="card space-y-5 p-5">
           <div className="flex items-start gap-3 rounded-xl border border-warn/30 bg-warn/5 p-4">
-            <Icon name="clock" size={20} className="mt-0.5 shrink-0 text-warn" />
+            <Icon
+              name="clock"
+              size={20}
+              className="mt-0.5 shrink-0 text-warn"
+            />
             <div>
               <h2 className="text-sm font-bold">وضعیت: در انتظار تأیید مالک</h2>
               <p className="mt-1 text-xs leading-6 text-muted">
-                مدارک ثبت‌نام برای مالک ارسال شده است. تا زمان تأیید، دریافت و قبول کار غیرفعال است. می‌توانید اطلاعات پروفایل را تکمیل کنید یا با پشتیبانی گفتگو کنید.
+                مدارک ثبت‌نام برای مالک ارسال شده است. تا زمان تأیید، دریافت و
+                قبول کار غیرفعال است. می‌توانید اطلاعات پروفایل را تکمیل کنید یا
+                با پشتیبانی گفتگو کنید.
               </p>
             </div>
           </div>
@@ -135,16 +146,22 @@ export default function OperatorHome() {
                   />
                   {title}
                 </div>
-                <p className="mt-1 text-[11px] text-muted">{detail}</p>
+                <p className="mt-1 text-[13px] text-muted">{detail}</p>
               </li>
             ))}
           </ol>
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-            <button className="btn-primary" onClick={() => router.push("/profile")}>
+            <button
+              className="btn-primary"
+              onClick={() => router.push("/profile")}
+            >
               <Icon name="user" size={15} />
               تکمیل پروفایل
             </button>
-            <button className="btn-ghost" onClick={() => router.push("/support-center")}>
+            <button
+              className="btn-ghost"
+              onClick={() => router.push("/support-center")}
+            >
               <Icon name="headset" size={15} />
               گفتگو با پشتیبانی
             </button>
@@ -162,10 +179,17 @@ export default function OperatorHome() {
     },
     {
       label: "امتیاز",
-      value: user.avgRating ? user.avgRating.toFixed(1) : "—",
+      value: user.avgRating
+        ? user.avgRating.toLocaleString("fa-IR", { maximumFractionDigits: 1 })
+        : "—",
       icon: "star",
     },
-    { label: "نظرات", value: String(user.ratingCount), icon: "chat" },
+    {
+      label: "درخواست‌های آماده",
+      value:
+        available === null ? "—" : available.length.toLocaleString("fa-IR"),
+      icon: "box",
+    },
     {
       label: "وضعیت",
       value: user.isOnline ? "آنلاین" : "آفلاین",
@@ -185,17 +209,24 @@ export default function OperatorHome() {
           </p>
         </div>
         <button
+          type="button"
+          disabled={onlineBusy}
+          aria-pressed={!!user.isOnline}
           className={user.isOnline ? "btn-ghost" : "btn-primary"}
           onClick={toggleOnline}
         >
           <Icon name={user.isOnline ? "offline" : "online"} size={17} />
-          {user.isOnline ? "خاموش کردن" : "آنلاین شو"}
+          {onlineBusy
+            ? "در حال تغییر…"
+            : user.isOnline
+              ? "پایان فعالیت"
+              : "شروع فعالیت"}
         </button>
       </div>
 
       {error && <Alert>{error}</Alert>}
 
-      <div className="operator-dashboard-overview grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="operator-dashboard-overview grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <StatCard
             key={s.label}
@@ -204,25 +235,44 @@ export default function OperatorHome() {
             icon={s.icon}
           />
         ))}
-        <StatCard
-          label="درخواست‌های آماده"
-          value={available === null ? "—" : available.length.toLocaleString("fa-IR")}
-          icon="box"
-          hint={user.isOnline ? "آماده بررسی و پذیرش" : "برای دریافت کار آنلاین شو"}
-        />
       </div>
+
+      <section className="operator-dashboard-performance">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold">گزارش عملکرد</h2>
+            <p className="mt-1 text-xs text-muted">
+              روند کارها، درآمد و کیفیت انجام سفارش‌ها
+            </p>
+          </div>
+          <button
+            className="btn-quiet btn-sm"
+            onClick={() => router.push("/profile")}
+          >
+            جزئیات بیشتر <Icon name="forward" size={14} />
+          </button>
+        </div>
+        <OperatorStats endpoint="/api/users/me/stats" dashboardLayout />
+      </section>
 
       <section className="operator-dashboard-requests">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold">درخواست‌های جدید</h2>
-            <p className="mt-1 text-xs text-muted">{available?.length ?? 0} درخواست در صف بررسی</p>
+            <p className="mt-1 text-xs text-muted">
+              {available?.length ?? 0} درخواست در صف بررسی
+            </p>
           </div>
-          <button className="btn-quiet btn-sm" onClick={() => router.push("/operator/jobs")}>
+          <button
+            className="btn-quiet btn-sm"
+            onClick={() => router.push("/operator/jobs")}
+          >
             کارهای من <Icon name="forward" size={14} />
           </button>
         </div>
-        <div className={`space-y-3 ${available?.length === 0 ? "operator-dashboard-empty" : ""}`}>
+        <div
+          className={`space-y-3 ${available?.length === 0 ? "operator-dashboard-empty" : ""}`}
+        >
           {available === null ? (
             <Spinner />
           ) : available.length === 0 ? (
@@ -239,19 +289,6 @@ export default function OperatorHome() {
             ))
           )}
         </div>
-      </section>
-
-      <section className="operator-dashboard-performance">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold">گزارش عملکرد</h2>
-            <p className="mt-1 text-xs text-muted">روند کارها، درآمد و کیفیت انجام سفارش‌ها</p>
-          </div>
-          <button className="btn-quiet btn-sm" onClick={() => router.push("/profile")}>
-            جزئیات بیشتر <Icon name="forward" size={14} />
-          </button>
-        </div>
-        <OperatorStats endpoint="/api/users/me/stats" dashboardLayout />
       </section>
     </div>
   );

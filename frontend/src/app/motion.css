@@ -1,0 +1,238 @@
+/* A small motion vocabulary: arrival, feedback and continuity. */
+:root {
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes afagh-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes afagh-dock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 18px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes afagh-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes afagh-sheet-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(56px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes afagh-sheet-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+@keyframes afagh-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes afagh-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes afagh-icon-in {
+  from {
+    transform: translateY(3px) scale(0.9);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes afagh-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes afagh-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) rotate(1deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  .motion-await {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  .home-hero-copy > * {
+    animation: afagh-reveal 480ms var(--motion-ease) both;
+  }
+  .home-hero-copy > :nth-child(2) {
+    animation-delay: 55ms;
+  }
+  .home-hero-copy > :nth-child(3) {
+    animation-delay: 110ms;
+  }
+  .home-hero-copy > :nth-child(4) {
+    animation-delay: 165ms;
+  }
+  .home-hero-copy > :nth-child(n + 5) {
+    animation-delay: 210ms;
+  }
+  .home-hero .preview-window {
+    animation: afagh-preview-in 650ms var(--motion-ease) 100ms both;
+  }
+  .home-hero .preview-note {
+    animation: afagh-reveal 440ms var(--motion-ease) 350ms both;
+  }
+  .customer-welcome {
+    animation: afagh-reveal 360ms var(--motion-ease) both;
+  }
+  .bottom-dock {
+    animation: afagh-dock-in 360ms var(--motion-ease) both;
+  }
+  .bottom-dock-link[aria-current="page"] .bottom-dock-icon,
+  .bottom-dock-link[data-active="true"] .bottom-dock-icon {
+    animation: afagh-icon-in 220ms var(--motion-ease);
+  }
+  .btn-primary,
+  .btn-ghost,
+  .btn-quiet,
+  .chat-icon-button,
+  .composer-send {
+    transition:
+      transform 130ms var(--motion-ease),
+      background 150ms ease,
+      box-shadow 180ms ease;
+  }
+  .btn-primary:active:not(:disabled),
+  .btn-ghost:active:not(:disabled),
+  .composer-send:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .chat-icon-button:active:not(:disabled) {
+    transform: scale(0.93);
+  }
+  .discovery-card,
+  .request-category,
+  .customer-quick-links > a {
+    transition:
+      transform 220ms var(--motion-ease),
+      box-shadow 220ms ease,
+      border-color 150ms ease,
+      background 150ms ease;
+  }
+  .request-category:has(input:checked) .service-icon {
+    animation: afagh-icon-in 220ms var(--motion-ease);
+  }
+  .dialog-backdrop[data-state="open"] {
+    animation: afagh-backdrop-in 200ms ease both;
+  }
+  .dialog-backdrop[data-state="open"] .dialog-panel {
+    animation: afagh-modal-in 260ms var(--motion-ease) both;
+  }
+  .dialog-backdrop[data-state="open"] .dialog-panel.is-sheet {
+    animation: afagh-sheet-in 300ms var(--motion-ease) both;
+  }
+  .dialog-backdrop[data-state="closing"] {
+    animation: afagh-backdrop-out 160ms ease both;
+    pointer-events: none;
+  }
+  .dialog-backdrop[data-state="closing"] .dialog-panel {
+    animation: afagh-sheet-out 160ms ease both;
+  }
+  .composer-popover,
+  .composer-emoji,
+  .composer-file-preview,
+  .conversation-options-menu {
+    animation: afagh-modal-in 180ms var(--motion-ease) both;
+  }
+  .message-row[data-new="true"] {
+    animation: afagh-message-in 200ms var(--motion-ease) both;
+    transform-origin: center bottom;
+  }
+  .conversation-search {
+    animation: afagh-reveal 160ms var(--motion-ease) both;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .discovery-card:hover,
+    .customer-quick-links > a:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 24px -14px rgb(20 65 43 / 0.25);
+    }
+    .request-category:hover {
+      transform: translateY(-2px);
+    }
+    .bottom-dock-link:hover .bottom-dock-icon {
+      transform: translateY(-2px);
+      transition: transform 150ms var(--motion-ease);
+    }
+    .text-link:hover > svg {
+      transform: translateX(-3px);
+      transition: transform 150ms var(--motion-ease);
+    }
+  }
+}
+.dialog-backdrop[data-state="closing"] {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-await {
+    opacity: 1;
+    transform: none;
+  }
+  .bottom-dock,
+  .dialog-panel,
+  .dialog-backdrop,
+  .home-hero-copy > *,
+  .home-hero .preview-window,
+  .message-row {
+    animation: none !important;
+  }
+  .bottom-dock-link:hover .bottom-dock-icon,
+  .discovery-card:hover,
+  .request-category:hover {
+    transform: none;
+  }
+}

@@ -48,7 +48,7 @@ export default async function BlogListPage() {
             aria-label="دسته‌بندی مطالب"
             className="flex flex-wrap gap-2 border-y border-line py-4"
           >
-            <span className="flex items-center gap-1.5 pl-2 text-[11px] font-bold text-muted">
+            <span className="flex items-center gap-1.5 pl-2 text-[13px] font-bold text-muted">
               <Icon name="tag" size={14} />
               دسته‌بندی:
             </span>
@@ -95,7 +95,7 @@ export default async function BlogListPage() {
                   <p className="text-sm leading-8 text-muted">
                     {featured.excerpt}
                   </p>
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-muted">
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[13px] text-muted">
                     <span className="rounded-md bg-line/60 px-2 py-0.5 font-bold text-ink">
                       {featured.category}
                     </span>
@@ -142,7 +142,7 @@ export default async function BlogListPage() {
                     <p className="line-clamp-3 text-xs leading-6 text-muted">
                       {p.excerpt}
                     </p>
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[13px] text-muted">
                       <span>{p.authorName}</span>
                       <span>{faDate(p.publishedAt)}</span>
                     </div>

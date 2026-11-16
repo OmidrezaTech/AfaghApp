@@ -245,7 +245,7 @@ export default function AdminChatsPage() {
               <div className="mb-1 line-clamp-1 text-xs text-muted">
                 {c.lastMessageBody || "—"}
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted">
+              <div className="flex items-center justify-between text-[13px] text-muted">
                 <span>شروع: {faDate(c.startedAt)}</span>
                 <span>
                   {c.messageCount.toLocaleString("fa-IR")} پیام · آخرین:{" "}
@@ -309,13 +309,13 @@ export default function AdminChatsPage() {
                       className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${bubbleClass}`}
                     >
                       {!isSystem && (
-                        <span className="mb-0.5 block text-[10px] font-bold opacity-70">
+                        <span className="mb-0.5 block text-[12px] font-bold opacity-70">
                           {sideLabel}
                         </span>
                       )}
                       {m.title && (
                         <span className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[13px] font-semibold">
+                          <span className="text-[15px] font-semibold">
                             {m.title}
                           </span>
                           {m.meta && (
@@ -341,7 +341,7 @@ export default function AdminChatsPage() {
                           {m.fileName || "فایل"}
                         </a>
                       )}
-                      <span className="mt-1 block text-left text-[10px] opacity-60">
+                      <span className="mt-1 block text-left text-[12px] opacity-60">
                         {faDate(m.createdAt)}
                       </span>
                     </div>
@@ -352,7 +352,7 @@ export default function AdminChatsPage() {
             <div ref={chatBottomRef} />
           </div>
 
-          <div className="border-t border-line bg-panel2 p-3 text-center text-[11px] text-muted">
+          <div className="border-t border-line bg-panel2 p-3 text-center text-[13px] text-muted">
             نمایش فقط-خواندنی · پیام‌ها از هر دو طرف
           </div>
         </Dialog>

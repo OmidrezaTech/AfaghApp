@@ -341,7 +341,7 @@ export default function AdminSettings() {
               action={
                 <button
                   type="button"
-                  className="btn-quiet text-[11px]"
+                  className="btn-quiet text-[13px]"
                   onClick={() => setShowApiKey((s) => !s)}
                 >
                   {showApiKey ? "پنهان کن" : "نمایش"}
@@ -374,7 +374,7 @@ export default function AdminSettings() {
           <section className="space-y-3 rounded-xl border border-line p-3">
             <div>
               <h3 className="text-sm font-bold">ورود و ثبت‌نام با OTP</h3>
-              <p className="mt-1 text-[11px] leading-5 text-muted">
+              <p className="mt-1 text-[13px] leading-5 text-muted">
                 شناسه الگوی تأییدشده را وارد کنید. تنها مقدار کد یک‌بارمصرف به‌عنوان متغیر الگو فرستاده می‌شود.
               </p>
             </div>
@@ -409,7 +409,7 @@ export default function AdminSettings() {
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex-1">
                 <h3 className="text-sm font-bold">اعلان کار جدید به اپراتورها</h3>
-                <p className="mt-1 text-[11px] leading-5 text-muted">
+                <p className="mt-1 text-[13px] leading-5 text-muted">
                   فقط اپراتورهای آفلاین پیام می‌گیرند. تعداد کارهای باز در صف به‌عنوان متغیر الگو فرستاده می‌شود.
                 </p>
               </div>
@@ -551,7 +551,7 @@ export default function AdminSettings() {
               </div>
             )}
             {numbers && (
-              <p className="text-[11px] text-muted">
+              <p className="text-[13px] text-muted">
                 {numbers.ok
                   ? (numbers.numbers ?? [])
                       .map((n) => n.sender + " (" + n.number + ")")
@@ -673,7 +673,7 @@ function MeliField({
         />
         {action}
       </div>
-      {hint && <span className="text-[10px] text-muted">{hint}</span>}
+      {hint && <span className="text-[12px] text-muted">{hint}</span>}
     </label>
   );
 }

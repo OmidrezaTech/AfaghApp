@@ -85,7 +85,7 @@ export default function AnnouncementBanner() {
           />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-[13px] font-semibold">{main.title}</span>
+              <span className="text-[15px] font-semibold">{main.title}</span>
               <span
                 className={`badge ${TONE_ICON[main.level] ?? TONE_ICON.info} bg-panel/50`}
               >
@@ -103,7 +103,7 @@ export default function AnnouncementBanner() {
               {main.link && (
                 <Link
                   href={main.link}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-accent hover:underline"
+                  className="inline-flex items-center gap-1 text-[13px] font-bold text-accent hover:underline"
                 >
                   {main.linkLabel ?? "مشاهده"}
                   <Icon name="forward" size={12} />
@@ -112,13 +112,13 @@ export default function AnnouncementBanner() {
               {main.body.length > 120 && (
                 <button
                   onClick={() => setCollapsed((v) => !v)}
-                  className="text-[11px] text-muted hover:text-ink"
+                  className="text-[13px] text-muted hover:text-ink"
                 >
                   {collapsed ? "بیشتر" : "کمتر"}
                 </button>
               )}
               {more.length > 0 && (
-                <span className="text-[11px] text-muted">
+                <span className="text-[13px] text-muted">
                   {more.length.toLocaleString("fa-IR")} اطلاعیه دیگر
                 </span>
               )}
@@ -136,14 +136,14 @@ export default function AnnouncementBanner() {
 
       {more.length > 0 && (
         <details className="rounded-xl border border-line bg-panel p-3">
-          <summary className="cursor-pointer text-[11px] font-bold text-muted">
+          <summary className="cursor-pointer text-[13px] font-bold text-muted">
             اطلاعیه‌های دیگر ({more.length.toLocaleString("fa-IR")})
           </summary>
           <ul className="mt-2 space-y-2">
             {more.map((a) => (
               <li
                 key={a.id}
-                className="flex items-start gap-2 text-[11px] leading-6"
+                className="flex items-start gap-2 text-[13px] leading-6"
               >
                 <Icon
                   name="bell"

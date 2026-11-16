@@ -71,7 +71,7 @@ export default function RatingDialog({
           <div className="text-sm font-bold text-warn" dir="ltr">
             {rating.toFixed(1)} — {qualityLabel(rating)}
           </div>
-          <p className="text-[10px] text-muted">
+          <p className="text-[12px] text-muted">
             برای دادن نیم‌امتیاز، روی نیمه چپ هر ستاره کلیک کنید
           </p>
         </div>

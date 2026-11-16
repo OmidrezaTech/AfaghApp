@@ -89,7 +89,7 @@ export function OrderSteps({ status }: { status: string }) {
           aria-current={i === idx ? "step" : undefined}
         >
           <div
-            className={`flex h-6 items-center rounded-full px-2 text-[11px] font-bold ${
+            className={`flex h-6 items-center rounded-full px-2 text-[13px] font-bold ${
               i <= idx
                 ? "bg-accent/10 text-accent border border-accent/15"
                 : "bg-panel text-muted border border-line"

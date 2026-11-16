@@ -180,7 +180,7 @@ export default async function ServicePage({
               </table>
             </div>
           )}
-          <p className="text-[11px] text-muted">
+          <p className="text-[13px] text-muted">
             قیمت‌ها پایه‌اند. مبلغ نهایی پس از بررسی جزئیات درخواست در فاکتور سفارش مشخص می‌شود.
           </p>
         </section>

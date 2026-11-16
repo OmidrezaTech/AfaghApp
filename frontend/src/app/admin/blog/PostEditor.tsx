@@ -140,13 +140,6 @@ export default function PostEditor({ postId }: { postId?: number }) {
       {/* سربرگ */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            href="/admin/blog"
-            className="btn-ghost btn-icon"
-            aria-label="بازگشت به فهرست مطالب"
-          >
-            <Icon name="back" size={17} />
-          </Link>
           <h1 className="page-title">
             {editing ? "ویرایش مطلب" : "مطلب جدید"}
           </h1>
@@ -180,7 +173,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="card space-y-4 p-5">
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-muted">
+            <label className="mb-1 block text-[13px] font-bold text-muted">
               عنوان مقاله
             </label>
             <input
@@ -193,7 +186,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-muted">
+            <label className="mb-1 block text-[13px] font-bold text-muted">
               خلاصه کوتاه
             </label>
             <textarea
@@ -206,21 +199,21 @@ export default function PostEditor({ postId }: { postId?: number }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-muted">
+            <label className="mb-1 block text-[13px] font-bold text-muted">
               متن مقاله — با <code className="rounded bg-line/60 px-1">##</code>{" "}
               برای تیتر و <code className="rounded bg-line/60 px-1">-</code>{" "}
               برای بولت
             </label>
             <textarea
               aria-label="متن"
-              className="input min-h-[420px] font-mono text-[13px] leading-7"
+              className="input min-h-[420px] font-mono text-[15px] leading-7"
               placeholder={
                 "مقدمه مقاله...\n\n## تیتر بخش اول\nمتن بخش اول...\n\n- نکته اول\n- نکته دوم"
               }
               value={form.body}
               onChange={(e) => setForm({ ...form, body: e.target.value })}
             />
-            <p className="mt-1 text-[10px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               {form.body
                 .trim()
                 .split(/\s+/)
@@ -250,7 +243,7 @@ export default function PostEditor({ postId }: { postId?: number }) {
             </label>
 
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-muted">
+              <label className="mb-1 block text-[13px] font-bold text-muted">
                 دسته‌بندی
               </label>
               <select
@@ -282,14 +275,14 @@ export default function PostEditor({ postId }: { postId?: number }) {
               )}
               <Link
                 href="/admin/blog/categories"
-                className="mt-1.5 inline-block text-[10px] font-bold text-accent hover:underline"
+                className="mt-1.5 inline-block text-[12px] font-bold text-accent hover:underline"
               >
                 مدیریت دسته‌بندی‌ها
               </Link>
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-muted">
+              <label className="mb-1 block text-[13px] font-bold text-muted">
                 نشانی صفحه (اسلاگ)
               </label>
               <div className="flex items-center gap-2" dir="ltr">
@@ -333,11 +326,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
               <div className="space-y-3 border-t border-line pt-3">
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-muted">
+                    <label className="text-[13px] font-bold text-muted">
                       عنوان سئو (Title)
                     </label>
                     <span
-                      className={`text-[10px] font-bold ${
+                      className={`text-[12px] font-bold ${
                         form.seoTitle.length > SEO_TITLE_MAX
                           ? "text-danger"
                           : "text-muted"
@@ -360,11 +353,11 @@ export default function PostEditor({ postId }: { postId?: number }) {
 
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-muted">
+                    <label className="text-[13px] font-bold text-muted">
                       توضیحات متا
                     </label>
                     <span
-                      className={`text-[10px] font-bold ${
+                      className={`text-[12px] font-bold ${
                         form.seoDescription.length > SEO_DESC_MAX
                           ? "text-danger"
                           : "text-muted"
@@ -387,17 +380,17 @@ export default function PostEditor({ postId }: { postId?: number }) {
 
                 {/* پیش‌نمایش نتیجه گوگل */}
                 <div className="rounded-xl border border-line bg-panel2 p-3">
-                  <span className="mb-2 block text-[10px] font-bold text-muted">
+                  <span className="mb-2 block text-[12px] font-bold text-muted">
                     پیش‌نمایش نتیجه گوگل
                   </span>
                   <div className="space-y-1" dir="ltr">
-                    <div className="truncate text-[10px] text-success">
+                    <div className="truncate text-[12px] text-success">
                       afaghapp.ir › blog › {form.slug || "…"}
                     </div>
                     <div className="truncate text-sm leading-6 text-accent">
                       {form.seoTitle || form.title || "عنوان مقاله"}
                     </div>
-                    <div className="line-clamp-2 text-[11px] leading-5 text-muted">
+                    <div className="line-clamp-2 text-[13px] leading-5 text-muted">
                       {form.seoDescription ||
                         form.excerpt ||
                         "توضیحات متا اینجا نمایش داده می‌شود."}
@@ -447,13 +440,13 @@ function SeoReportView({ r }: { r: SeoReport }) {
           <span className="text-xl font-semibold leading-none">
             {r.score.toLocaleString("fa-IR")}٪
           </span>
-          <span className="mt-1 text-[10px] font-bold">سئو</span>
+          <span className="mt-1 text-[12px] font-bold">سئو</span>
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="text-sm font-semibold">
             وضعیت: <span className={tone.ring}>{r.grade}</span>
           </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted">
             <span>{r.metrics.words.toLocaleString("fa-IR")} کلمه</span>
             <span>{r.metrics.h2.toLocaleString("fa-IR")} تیتر H2</span>
             <span>{r.metrics.bullets.toLocaleString("fa-IR")} بولت</span>
@@ -469,7 +462,7 @@ function SeoReportView({ r }: { r: SeoReport }) {
       <div className="space-y-1.5">
         {r.checks.map((c) => (
           <div key={c.name} className="flex items-center gap-2">
-            <span className="w-28 shrink-0 text-[10px] text-muted">
+            <span className="w-28 shrink-0 text-[12px] text-muted">
               {c.name}
             </span>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/60">
@@ -478,7 +471,7 @@ function SeoReportView({ r }: { r: SeoReport }) {
                 style={{ width: `${c.percent}%` }}
               />
             </div>
-            <span className="w-9 shrink-0 text-left text-[10px] font-bold">
+            <span className="w-9 shrink-0 text-left text-[12px] font-bold">
               {c.got}/{c.max}
             </span>
           </div>
@@ -488,13 +481,13 @@ function SeoReportView({ r }: { r: SeoReport }) {
       {/* نکات بهبود */}
       {r.tips.length > 0 && (
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold">
+          <span className="text-[13px] font-semibold">
             نکاتی که این درصد را بالا می‌برند:
           </span>
           {r.tips.map((t, i) => (
             <div
               key={i}
-              className={`flex items-start gap-2 rounded-lg border p-2 text-[11px] leading-6 ${tipTone[t.level] ?? tipTone.info}`}
+              className={`flex items-start gap-2 rounded-lg border p-2 text-[13px] leading-6 ${tipTone[t.level] ?? tipTone.info}`}
             >
               <Icon
                 name={tipIcon[t.level] ?? "tag"}

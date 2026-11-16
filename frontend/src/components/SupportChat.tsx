@@ -5,8 +5,12 @@ import { api, fileUrl } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useAuth } from "@/lib/store";
 import { faDate } from "@/lib/types";
+import { chatDay, chatTime, imageAttachment } from "@/lib/chatPresentation";
 import Icon from "@/components/Icon";
 import { Alert, Spinner } from "@/components/ui";
+import MessageComposer, {
+  type MessagePayload,
+} from "@/components/messenger/MessageComposer";
 
 export interface SupportMsg {
   id: number;
@@ -19,15 +23,10 @@ export interface SupportMsg {
   createdAt: string | null;
 }
 
-/**
- * پنل چت پشتیبانی - مشترک بین کاربر و تیم پشتیبانی.
- * userSide=true: پیام‌ها از /api/support/conversation/messages
- * userSide=false: پیام‌ها از /api/support/conversations/{id}/messages
- */
 export default function SupportChat({
   userSide,
   conversationId,
-  title = "پشتیبانی",
+  title = "پشتیبانی آفاق",
   headerExtra,
   requestMode = false,
 }: {
@@ -39,179 +38,178 @@ export default function SupportChat({
 }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<SupportMsg[] | null>(null);
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  const load = useCallback(() => {
-    const path = requestMode
-      ? `/api/support/requests/${conversationId}/messages`
-      : userSide
+  const history = useRef<HTMLDivElement>(null);
+  const sticky = useRef(true);
+  const path = requestMode
+    ? `/api/support/requests/${conversationId}/messages`
+    : userSide
       ? "/api/support/conversation/messages"
       : `/api/support/conversations/${conversationId}/messages`;
+  const load = useCallback(() => {
     api
       .get<SupportMsg[]>(path)
-      .then(setMessages)
-      .catch((e) => {
-        setError(e.message);
+      .then((list) => {
+        setMessages(list);
+        setError("");
+      })
+      .catch((event) => {
+        setError(event.message);
         setMessages([]);
       });
-  }, [userSide, conversationId, requestMode]);
-
+  }, [path]);
   useEffect(() => {
-    if (!userSide && !conversationId) return;
-    load();
+    if (userSide || conversationId) load();
   }, [load, userSide, conversationId]);
-
-  // real-time
   useEffect(() => {
     const socket = getSocket();
-    const onNew = () => load();
-    socket?.on("support:new-message", onNew);
+    socket?.on("support:new-message", load);
     return () => {
-      socket?.off("support:new-message", onNew);
+      socket?.off("support:new-message", load);
     };
   }, [load]);
-
   useEffect(() => {
-    const container = bottomRef.current?.parentElement;
-    container?.scrollTo({
-      top: container.scrollHeight,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
-    });
+    if (sticky.current && history.current)
+      history.current.scrollTop = history.current.scrollHeight;
   }, [messages?.length]);
-
-  const send = async (file?: File) => {
-    if (sending || (!text.trim() && !file)) return;
-    setSending(true);
-    setError("");
-    try {
-      const form = new FormData();
-      if (text.trim()) form.append("body", text);
-      if (file) form.append("file", file);
-      const path = requestMode
-        ? `/api/support/requests/${conversationId}/messages`
-        : userSide
-        ? "/api/support/conversation/messages"
-        : `/api/support/conversations/${conversationId}/messages`;
-      const msg = await api.postForm<SupportMsg>(path, form);
-      setMessages((prev) =>
-        prev?.some((m) => m.id === msg.id) ? prev : [...(prev ?? []), msg],
-      );
-      window.dispatchEvent(new CustomEvent("afagh:support:new-message"));
-      setText("");
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSending(false);
-    }
+  const send = async ({ body, file }: MessagePayload) => {
+    const form = new FormData();
+    if (body.trim()) form.append("body", body);
+    if (file) form.append("file", file);
+    const message = await api.postForm<SupportMsg>(path, form);
+    sticky.current = true;
+    setMessages((previous) =>
+      previous?.some((item) => item.id === message.id)
+        ? previous
+        : [...(previous || []), message],
+    );
+    window.dispatchEvent(new CustomEvent("afagh:support:new-message"));
   };
-
-  const iAmStaff = user?.role === "admin" || user?.role === "support";
+  const staff = user?.role === "admin" || user?.role === "support";
 
   return (
-    <div className="chat-panel">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <span className="text-sm font-bold">{title}</span>
+    <div className="instant-chat support-instant-chat">
+      <header className="conversation-header">
+        <span className="conversation-avatar">
+          <Icon name="headset" size={25} />
+        </span>
+        <span className="support-conversation-heading">
+          <strong>{title}</strong>
+          <small>پیگیری موضوع، در همین گفتگو</small>
+        </span>
         {headerExtra}
-      </div>
-
-      <div
-        className="chat-messages"
-        role="log"
-        aria-live="polite"
-        aria-label="پیام‌های پشتیبانی"
-      >
-        {messages === null ? (
-          <Spinner label="در حال دریافت گفتگو..." />
-        ) : messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
-            <Icon name="headset" size={30} className="opacity-50" />
-            <span className="text-sm">
-              اولین پیام را بفرستید - تیم پشتیبانی پاسخ می‌دهد
-            </span>
-          </div>
-        ) : (
-          messages.map((m) => {
-            const mine = iAmStaff
-              ? m.senderRole === "staff"
-              : m.senderRole === "user";
-            return (
-              <div
-                key={m.id}
-                className={`flex ${mine ? "justify-start" : "justify-end"}`}
-              >
-                <div
-                  className={`max-w-[80%] rounded-xl px-3 py-2 text-sm leading-6 ${
-                    mine
-                      ? "bg-accent text-[rgb(var(--on-accent-rgb))]"
-                      : "bg-panel border border-line"
-                  }`}
-                >
-                  <div className="mb-1 text-[11px] opacity-70">
-                    {m.senderRole === "staff" ? "پشتیبانی آفاق‌اپ" : "کاربر"} ·{" "}
-                    {faDate(m.createdAt)}
-                  </div>
-                  {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
-                  {m.fileUrl && (
-                    <a
-                      href={fileUrl(m.fileUrl) ?? "#"}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 flex items-center gap-1 text-xs underline"
-                    >
-                      {m.fileName || "فایل"}
-                    </a>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      <div className="shrink-0 border-t border-line p-3">
-        {error && (
-          <div className="mb-3">
-            <Alert>{error}</Alert>
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <label className="btn-ghost cursor-pointer !px-3" title="ارسال فایل">
-            <Icon name="clip" size={18} />
-            <span className="sr-only">ارسال فایل</span>
-            <input
-              type="file"
-              disabled={sending}
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) send(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <input
-            className="input min-w-0 flex-1"
-            aria-label="پیام پشتیبانی"
-            placeholder="پیام خود را بنویسید..."
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
-          />
-          <button
-            className="btn-primary"
-            disabled={sending || !text.trim()}
-            onClick={() => send()}
-          >
-            ارسال
+      </header>
+      {error && (
+        <div className="conversation-error">
+          <Alert>{error}</Alert>
+          <button type="button" className="text-link" onClick={load}>
+            تلاش دوباره
           </button>
         </div>
+      )}
+      <div className="message-scroll-area">
+        <div
+          ref={history}
+          className="message-history"
+          role="log"
+          aria-live="polite"
+          aria-label="پیام‌های پشتیبانی"
+          onScroll={() => {
+            if (history.current)
+              sticky.current =
+                history.current.scrollHeight -
+                  history.current.scrollTop -
+                  history.current.clientHeight <
+                100;
+          }}
+        >
+          <div className="message-history-content">
+            {messages === null ? (
+              <Spinner label="در حال دریافت گفتگو..." />
+            ) : messages.length === 0 ? (
+              <div className="conversation-empty">
+                <span>
+                  <Icon name="headset" size={29} />
+                </span>
+                <strong>چطور می‌توانیم کمکتان کنیم؟</strong>
+                <p>موضوع را بنویسید یا فایل مرتبط را بفرستید.</p>
+              </div>
+            ) : (
+              messages.map((message, index) => {
+                const mine = staff
+                  ? message.senderRole === "staff"
+                  : message.senderRole === "user";
+                const day = chatDay(message.createdAt);
+                return (
+                  <div key={message.id}>
+                    {(index === 0 ||
+                      day !== chatDay(messages[index - 1].createdAt)) && (
+                      <div className="message-day">
+                        <span>{day}</span>
+                      </div>
+                    )}
+                    <div
+                      className={`message-row ${mine ? "is-mine" : "is-incoming"}`}
+                    >
+                      <div className="message-bubble">
+                        {message.body && (
+                          <p className="message-text" dir="auto">
+                            {message.body}
+                          </p>
+                        )}
+                        {message.fileUrl && (
+                          <a
+                            href={fileUrl(message.fileUrl) || "#"}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`message-attachment ${imageAttachment(message.fileName || message.fileUrl) ? "is-image" : ""}`}
+                          >
+                            {imageAttachment(
+                              message.fileName || message.fileUrl,
+                            ) ? (
+                              <img
+                                src={fileUrl(message.fileUrl) || ""}
+                                alt={message.fileName || "تصویر پیوست"}
+                                loading="lazy"
+                              />
+                            ) : (
+                              <span className="message-file-symbol">
+                                <Icon name="doc" size={23} />
+                              </span>
+                            )}
+                            <span>
+                              <strong dir="auto">
+                                {message.fileName || "فایل پیوست"}
+                              </strong>
+                              <small>باز کردن فایل</small>
+                            </span>
+                            <Icon name="download" size={18} />
+                          </a>
+                        )}
+                        <span className="message-time">
+                          <time
+                            dateTime={message.createdAt || undefined}
+                            title={faDate(message.createdAt)}
+                          >
+                            {chatTime(message.createdAt)}
+                          </time>
+                          {mine && <Icon name="check" size={13} />}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
+      <MessageComposer
+        key={path}
+        draftKey={`afagh-draft:${user?.id}:support:${requestMode ? "request" : "conversation"}:${conversationId || "mine"}`}
+        label="پیام پشتیبانی"
+        onSend={send}
+      />
     </div>
   );
 }

@@ -325,7 +325,36 @@ async def my_orders(user: User = Depends(get_current_user), db: AsyncSession = D
     else:
         q = select(Order).where(Order.operator_id == user.id)
     rows = (await db.execute(q.order_by(Order.created_at.desc()))).scalars().all()
-    return [_order_dict(o, viewer=user) for o in rows]
+    # Fetch previews in one batch. Operators must not receive message previews
+    # for conversations whose access ended at delivery, completion, or dispute.
+    preview_ids = [
+        o.id for o in rows
+        if user.role == UserRole.CUSTOMER
+        or o.status not in (OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.DISPUTED)
+    ]
+    previews = {}
+    if preview_ids:
+        latest = (
+            select(Message.conversation_id, func.max(Message.id).label("message_id"))
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(Conversation.order_id.in_(preview_ids))
+            .group_by(Message.conversation_id)
+            .subquery()
+        )
+        result = await db.execute(
+            select(Conversation.order_id, Message)
+            .join(Message, Message.conversation_id == Conversation.id)
+            .join(latest, latest.c.message_id == Message.id)
+        )
+        labels = {"invoice": "فاکتور درخواست", "payment_request": "درخواست پرداخت", "payment": "پرداخت انجام شد", "release": "درخواست تکمیل شد", "rating": "امتیاز ثبت شد"}
+        for order_id, message in result:
+            preview = labels.get(message.meta, "به‌روزرسانی درخواست") if message.kind == "system" else (message.body or message.file_name or "فایل پیوست")
+            previews[order_id] = {
+                "lastMessage": preview[:200],
+                "lastMessageAt": message.created_at.isoformat() if message.created_at else None,
+                "lastMessageSenderId": message.sender_id,
+            }
+    return [{**_order_dict(o, viewer=user), **previews.get(o.id, {})} for o in rows]
 
 
 @router.get("/institute")

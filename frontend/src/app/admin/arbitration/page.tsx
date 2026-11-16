@@ -264,7 +264,7 @@ function CaseCard({
             )}
           </div>
           <p className="line-clamp-2 text-xs leading-6">{c.reason}</p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
             <span>
               شاکی: <span className="text-ink">{c.filedByName ?? "—"}</span>
               <span className="opacity-70">
@@ -322,7 +322,7 @@ function CaseCard({
                 اقلام فاکتور (مبنای داوری)
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-[11px]">
+                <table className="w-full text-[13px]">
                   <thead>
                     <tr className="border-b border-line text-muted">
                       <th className="py-1.5 text-right font-normal">قلم</th>
@@ -366,12 +366,12 @@ function CaseCard({
               <span className="text-xs font-bold">اطلاعات سفارش</span>
               <Link
                 href={`/admin/orders?q=${c.orderId}`}
-                className="text-[11px] text-accent hover:underline"
+                className="text-[13px] text-accent hover:underline"
               >
                 مشاهده سفارش
               </Link>
             </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] sm:grid-cols-4">
               <div>
                 <dt className="text-muted">عنوان</dt>
                 <dd className="font-bold">{c.orderTitle ?? "—"}</dd>
@@ -405,7 +405,7 @@ function CaseCard({
               {c.verdict && <p className="text-xs leading-6">{c.verdict}</p>}
               {/* نتیجه تقسیم مبلغ بر اساس آیتم‌های فاکتور */}
               {(c.invoiceItems ?? []).some((it) => it.verdict) && (
-                <div className="mt-2 space-y-1 rounded-lg bg-panel p-2 text-[11px]">
+                <div className="mt-2 space-y-1 rounded-lg bg-panel p-2 text-[13px]">
                   {(c.invoiceItems ?? [])
                     .filter((it) => it.verdict === "disputed")
                     .map((it) => (
@@ -422,7 +422,7 @@ function CaseCard({
                     ))}
                 </div>
               )}
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 {c.decidedByName ?? "—"} · {faDate(c.decidedAt)}
               </span>
             </div>
@@ -502,7 +502,7 @@ function ItemDecisionPanel({
         <div className="flex gap-1.5">
           {c.status === "open" && (
             <button
-              className="btn-ghost !py-1.5 text-[11px]"
+              className="btn-ghost !py-1.5 text-[13px]"
               onClick={() =>
                 onAct(
                   () => api.post(`/api/admin/arbitration/${c.id}/review`, { action: "start" }),
@@ -514,7 +514,7 @@ function ItemDecisionPanel({
             </button>
           )}
           <button
-            className="btn-ghost !py-1.5 text-[11px] !text-danger"
+            className="btn-ghost !py-1.5 text-[13px] !text-danger"
             onClick={() => {
               if (confirm("این پرونده رد شود؟ سفارش از حالت شکایت خارج می‌شود.")) {
                 onAct(
@@ -566,7 +566,7 @@ function ItemDecisionPanel({
                         )}
                       </div>
                       {it.note && (
-                        <div className="text-[10px] leading-5 text-muted">{it.note}</div>
+                        <div className="text-[12px] leading-5 text-muted">{it.note}</div>
                       )}
                     </div>
                     <span className="shrink-0 text-xs font-bold text-warn">
@@ -578,14 +578,14 @@ function ItemDecisionPanel({
                     <button
                       type="button"
                       onClick={() => setVerdict(it.invoiceItemId, "ok")}
-                      className={`btn-sm !py-1 text-[11px] ${v === "ok" ? "btn-primary" : "btn-ghost"}`}
+                      className={`btn-sm !py-1 text-[13px] ${v === "ok" ? "btn-primary" : "btn-ghost"}`}
                     >
                       <Icon name="check" size={13} /> درست انجام شده
                     </button>
                     <button
                       type="button"
                       onClick={() => setVerdict(it.invoiceItemId, "disputed")}
-                      className={`btn-sm !py-1 text-[11px] ${v === "disputed" ? "btn-danger" : "btn-ghost"}`}
+                      className={`btn-sm !py-1 text-[13px] ${v === "disputed" ? "btn-danger" : "btn-ghost"}`}
                     >
                       <Icon name="x" size={13} /> مورد شکایت
                     </button>
@@ -594,7 +594,7 @@ function ItemDecisionPanel({
                   {v === "disputed" && (
                     <div className="mt-2 space-y-2 border-t border-line/60 pt-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] text-muted">سهم اپراتور</span>
+                        <span className="text-[13px] text-muted">سهم اپراتور</span>
                         <input
                           type="range"
                           min={0}
@@ -615,14 +615,14 @@ function ItemDecisionPanel({
                             key={v2}
                             type="button"
                             onClick={() => setPercent(it.invoiceItemId, v2)}
-                            className={`btn-ghost !px-2 !py-0.5 text-[10px] ${p === v2 ? "border-accent text-accent" : ""}`}
+                            className={`btn-ghost !px-2 !py-0.5 text-[12px] ${p === v2 ? "border-accent text-accent" : ""}`}
                           >
                             {v2}%
                           </button>
                         ))}
                       </div>
                       <input
-                        className="input !py-1.5 text-[11px]"
+                        className="input !py-1.5 text-[13px]"
                         aria-label={`توضیح رأی برای ${it.title}`}
                         placeholder="توضیح کوتاه این قلم (اختیاری)"
                         value={notes[it.invoiceItemId] ?? ""}
@@ -641,7 +641,7 @@ function ItemDecisionPanel({
 
       <textarea
         aria-label="متن رأی"
-        className="input min-h-[90px] text-[13px]"
+        className="input min-h-[90px] text-[15px]"
         placeholder="توضیح و استدلال رأی… (این متن برای طرفین پرونده قابل مشاهده است)"
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -686,7 +686,7 @@ function PartyCard({
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span
-          className={`text-[11px] font-bold ${tone === "danger" ? "text-danger" : "text-accent"}`}
+          className={`text-[13px] font-bold ${tone === "danger" ? "text-danger" : "text-accent"}`}
         >
           {title}
         </span>
@@ -699,21 +699,21 @@ function PartyCard({
         <a
           href={`tel:${phone}`}
           dir="ltr"
-          className="text-[11px] text-muted hover:text-accent"
+          className="text-[13px] text-muted hover:text-accent"
         >
           {phone}
         </a>
       )}
-      {reason && <p className="mt-2 text-[11px] leading-6">{reason}</p>}
+      {reason && <p className="mt-2 text-[13px] leading-6">{reason}</p>}
       {defense ? (
         <div className="mt-3 rounded-lg border border-line bg-panel p-3">
-          <div className="mb-1 text-[10px] font-bold text-muted">
+          <div className="mb-1 text-[12px] font-bold text-muted">
             دفاعیه {defenseBy ?? ""} · {faDate(defenseAt)}
           </div>
-          <p className="whitespace-pre-wrap text-[11px] leading-6">{defense}</p>
+          <p className="whitespace-pre-wrap text-[13px] leading-6">{defense}</p>
         </div>
       ) : (
-        <p className="mt-3 text-[11px] text-muted">دفاعیه‌ای ثبت نشده است.</p>
+        <p className="mt-3 text-[13px] text-muted">دفاعیه‌ای ثبت نشده است.</p>
       )}
     </div>
   );
@@ -760,12 +760,12 @@ function ChatEvidence({
 
       {err && <Alert>{err}</Alert>}
       {msgs === null && !err && (
-        <p className="py-4 text-center text-[11px] text-muted">
+        <p className="py-4 text-center text-[13px] text-muted">
           در حال بارگذاری گفتگو…
         </p>
       )}
       {msgs && msgs.length === 0 && (
-        <p className="py-4 text-center text-[11px] text-muted">
+        <p className="py-4 text-center text-[13px] text-muted">
           برای این سفارش پیامی ثبت نشده است.
         </p>
       )}
@@ -785,7 +785,7 @@ function ChatEvidence({
                       : "border-accent/30 bg-accent/5"
                   }`}
                 >
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] text-muted">
+                  <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
                     <span className="font-bold text-ink">
                       {m.senderName ?? "—"}
                     </span>
@@ -795,7 +795,7 @@ function ChatEvidence({
                     <span className="opacity-60">{faDate(m.createdAt)}</span>
                   </div>
                   {m.body && (
-                    <p className="whitespace-pre-wrap text-[12px] leading-6">
+                    <p className="whitespace-pre-wrap text-[14px] leading-6">
                       {m.body}
                     </p>
                   )}
@@ -804,7 +804,7 @@ function ChatEvidence({
                       href={fileUrl(m.fileUrl) ?? "#"}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-1 flex items-center gap-1 text-[11px] text-accent hover:underline"
+                      className="mt-1 flex items-center gap-1 text-[13px] text-accent hover:underline"
                     >
                       <Icon name="doc" size={13} />
                       {m.fileName ?? "پیوست"}
@@ -816,7 +816,7 @@ function ChatEvidence({
           })}
         </ul>
       )}
-      <p className="text-[10px] text-muted">
+      <p className="text-[12px] text-muted">
         این گفتگو فقط‌خواندنی است و هیچ پیامی حذف نمی‌شود؛ همان سندی است که
         داوری بر اساس آن انجام می‌شود.
       </p>

@@ -199,7 +199,7 @@ export default function AdminDepositCards() {
                     <span className="truncate font-bold">{c.title}</span>
                   </div>
                   {c.bankName && (
-                    <div className="mt-0.5 text-[11px] text-muted">
+                    <div className="mt-0.5 text-[13px] text-muted">
                       {c.bankName}
                     </div>
                   )}
@@ -235,7 +235,7 @@ export default function AdminDepositCards() {
                 />
               </button>
 
-              <div className="space-y-1 text-[11px]">
+              <div className="space-y-1 text-[13px]">
                 <div className="flex justify-between gap-2">
                   <span className="text-muted">صاحب کارت</span>
                   <span className="font-semibold">{c.holder}</span>
@@ -247,7 +247,7 @@ export default function AdminDepositCards() {
                   </div>
                 )}
                 {c.note && (
-                  <p className="rounded-md bg-warn/5 p-2 text-[10px] leading-5 text-warn">
+                  <p className="rounded-md bg-warn/5 p-2 text-[12px] leading-5 text-warn">
                     {c.note}
                   </p>
                 )}
@@ -255,20 +255,20 @@ export default function AdminDepositCards() {
 
               <div className="flex gap-1.5 border-t border-line pt-3">
                 <button
-                  className="btn-ghost !px-2.5 !py-1.5 text-[11px]"
+                  className="btn-ghost !px-2.5 !py-1.5 text-[13px]"
                   onClick={() => openEdit(c)}
                 >
                   <Icon name="pencil" size={12} /> ویرایش
                 </button>
                 <button
-                  className="btn-ghost !px-2.5 !py-1.5 text-[11px]"
+                  className="btn-ghost !px-2.5 !py-1.5 text-[13px]"
                   onClick={() => toggleActive(c)}
                 >
                   <Icon name={c.isActive ? "x" : "check"} size={12} />
                   {c.isActive ? "غیرفعال" : "فعال"}
                 </button>
                 <button
-                  className="btn-danger !px-2.5 !py-1.5 text-[11px] mr-auto"
+                  className="btn-danger !px-2.5 !py-1.5 text-[13px] mr-auto"
                   onClick={() => remove(c)}
                 >
                   <Icon name="trash" size={12} /> حذف
@@ -398,7 +398,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      {hint && <span className="text-[10px] text-muted">{hint}</span>}
+      {hint && <span className="text-[12px] text-muted">{hint}</span>}
     </label>
   );
 }

@@ -103,7 +103,7 @@ export default async function ContactPage() {
               <dd className="font-bold">{site.address || "—"}</dd>
             </div>
           </dl>
-          <p className="text-[11px] text-muted">
+          <p className="text-[13px] text-muted">
             اطلاعات تماس از پنل تنظیمات مدیریت می‌شود؛ در صورت خالی بودن، از پنل
             کاربری پیام بدهید.
           </p>

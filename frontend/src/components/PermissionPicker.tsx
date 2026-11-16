@@ -100,7 +100,7 @@ export default function PermissionPicker({
           <button
             type="button"
             disabled={disabled}
-            className="btn-quiet text-[11px]"
+            className="btn-quiet text-[13px]"
             onClick={() => {
               const all: PermValue = {};
               for (const k of catalog.allKeys) all[k] = true;
@@ -112,7 +112,7 @@ export default function PermissionPicker({
           <button
             type="button"
             disabled={disabled}
-            className="btn-quiet text-[11px]"
+            className="btn-quiet text-[13px]"
             onClick={() => onChange({})}
           >
             پاک کردن همه
@@ -135,7 +135,7 @@ export default function PermissionPicker({
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold">{g.label}</span>
                     <span
-                      className={`badge text-[10px] ${
+                      className={`badge text-[12px] ${
                         n
                           ? "bg-accent/10 text-accent"
                           : "bg-ink/5 text-muted"
@@ -144,7 +144,7 @@ export default function PermissionPicker({
                       {n} از {g.items.length}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[10px] leading-4 text-muted">
+                  <p className="mt-0.5 text-[12px] leading-4 text-muted">
                     {g.hint}
                   </p>
                 </div>
@@ -152,7 +152,7 @@ export default function PermissionPicker({
                   <button
                     type="button"
                     disabled={disabled}
-                    className="btn-quiet text-[11px]"
+                    className="btn-quiet text-[13px]"
                     onClick={() =>
                       onChange(toggleGroup(g, value, !full))
                     }
@@ -194,7 +194,7 @@ export default function PermissionPicker({
                             <Icon name="lock" size={11} />
                           )}
                         </span>
-                        <span className="mt-0.5 block text-[10px] leading-4 text-muted">
+                        <span className="mt-0.5 block text-[12px] leading-4 text-muted">
                           {i.desc}
                         </span>
                       </span>

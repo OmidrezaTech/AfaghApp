@@ -280,7 +280,7 @@ export default function AdminStaff() {
               }`}
             >
               <div className="text-xs font-bold">{o.label}</div>
-              <div className="mt-0.5 text-[10px] leading-4 text-muted">{o.hint}</div>
+              <div className="mt-0.5 text-[12px] leading-4 text-muted">{o.hint}</div>
             </button>
           ))}
         </div>
@@ -318,7 +318,7 @@ export default function AdminStaff() {
         )}
 
         {form.role === "admin" && (
-          <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[11px] leading-5 text-muted">
+          <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[13px] leading-5 text-muted">
             حساب مالک به همه بخش‌ها دسترسی کامل دارد و انتخاب دسترسی برایش
             لازم نیست. فقط به افراد مورد اعتماد بدهید.
           </p>
@@ -362,7 +362,7 @@ export default function AdminStaff() {
                   <div className="mt-1 text-xs text-muted" dir="ltr">
                     {s.phone}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-muted">
+                  <div className="mt-0.5 text-[13px] text-muted">
                     عضویت: {faDate(s.createdAt)} · {s.permissionCount} از{" "}
                     {catalog?.allKeys.length ?? 0} دسترسی
                   </div>
@@ -403,14 +403,14 @@ export default function AdminStaff() {
                     return (
                       <span
                         key={g.key}
-                        className="badge bg-success/10 text-[10px] text-success"
+                        className="badge bg-success/10 text-[12px] text-success"
                       >
                         {g.label} ({on.length})
                       </span>
                     );
                   })}
                   {s.permissionCount === 0 && (
-                    <span className="text-[11px] text-muted">
+                    <span className="text-[13px] text-muted">
                       هنوز دسترسی‌ای به این کارمند داده نشده
                     </span>
                   )}
@@ -447,7 +447,7 @@ export default function AdminStaff() {
                 ["آخرین تغییر", faDate(detail.updatedAt)],
               ].map(([k, v]) => (
                 <div key={k as string} className="rounded-lg border border-line p-2">
-                  <dt className="text-[10px] text-muted">{k}</dt>
+                  <dt className="text-[12px] text-muted">{k}</dt>
                   <dd className="mt-0.5 font-bold" dir={k === "شماره" ? "ltr" : undefined}>
                     {v as string}
                   </dd>
@@ -469,7 +469,7 @@ export default function AdminStaff() {
                       className="rounded-lg border border-line p-2"
                     >
                       <div className="text-lg font-bold text-accent">{n as number}</div>
-                      <div className="text-[10px] leading-4 text-muted">
+                      <div className="text-[12px] leading-4 text-muted">
                         {label as string}
                       </div>
                     </div>
@@ -487,14 +487,14 @@ export default function AdminStaff() {
                       key={g.key}
                       className="rounded-lg border border-line p-2"
                     >
-                      <div className="text-[11px] font-bold">{g.label}</div>
+                      <div className="text-[13px] font-bold">{g.label}</div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {g.items.map((i) => {
                           const on = !!detail.effectivePermissions[i.key];
                           return (
                             <span
                               key={i.key}
-                              className={`badge text-[10px] ${
+                              className={`badge text-[12px] ${
                                 on
                                   ? "bg-success/10 text-success"
                                   : "bg-ink/5 text-muted"
@@ -512,7 +512,7 @@ export default function AdminStaff() {
             )}
 
             {detail.role === "admin" && (
-              <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[11px] leading-5 text-muted">
+              <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[13px] leading-5 text-muted">
                 حساب مالک به همه {catalog?.allKeys.length ?? 0} بخش دسترسی کامل دارد.
               </p>
             )}
@@ -591,7 +591,7 @@ export default function AdminStaff() {
             )}
 
             {editing.id === user?.id && isOwner && (
-              <p className="text-[11px] text-muted">
+              <p className="text-[13px] text-muted">
                 نقش و وضعیت حساب خودتان قابل تغییر نیست تا همیشه یک مالک فعال
                 باقی بماند.
               </p>
@@ -612,7 +612,7 @@ export default function AdminStaff() {
             )}
 
             {editing.role === "admin" && (
-              <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[11px] leading-5 text-muted">
+              <p className="rounded-lg border border-brand/40 bg-accent/5 p-3 text-[13px] leading-5 text-muted">
                 با تغییر نقش به «مالک»، دسترسی‌های انتخاب‌شده بی‌اثر می‌شود و
                 دسترسی کامل اعمال می‌گردد.
               </p>
@@ -660,7 +660,7 @@ export default function AdminStaff() {
               <b>{confirmDelete.fullName}</b> مطمئن هستید؟ این کار برگشت‌پذیر نیست.
             </p>
             {confirmDelete.role === "admin" && (
-              <p className="rounded-lg border border-brand/40 bg-accent/5 p-2 text-[11px] leading-5">
+              <p className="rounded-lg border border-brand/40 bg-accent/5 p-2 text-[13px] leading-5">
                 حساب مالک به‌جای حذف، تعلیق می‌شود تا سابقه مالی و تصمیم‌های داوری
                 او حفظ شود.
               </p>
