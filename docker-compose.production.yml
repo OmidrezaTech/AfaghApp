@@ -1,12 +1,106 @@
+# Standalone production stack: ./deploy-server.sh (do not merge with the dev file).
+name: afaghapp
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: afaq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./deploy-server.sh}
+      POSTGRES_DB: afaq_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afaq -d afaq_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: public.ecr.aws/docker/library/redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
   backend:
+    build:
+      context: ./backend
+      args:
+        PYTHON_IMAGE: public.ecr.aws/docker/library/python:3.12-slim
+    environment:
+      DATABASE_URL: postgresql+asyncpg://afaq:${POSTGRES_PASSWORD:?Run ./deploy-server.sh}@postgres:5432/afaq_db
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?Run ./deploy-server.sh}
+      DEBUG: "false"
+      DEBUG_FIXED_OTP: "12345"
+      UPLOAD_DIR: /app/uploads
+      LOG_DIR: /app/logs
+      CORS_ORIGINS: "https://${DOMAIN:-afaghapp.ir},https://www.${DOMAIN:-afaghapp.ir}"
     volumes:
       - uploads_data:/app/uploads
       - backend_logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
 
   frontend:
+    build:
+      context: ./frontend
+      target: runner
+      args:
+        NODE_IMAGE: public.ecr.aws/docker/library/node:22-alpine
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN:-afaghapp.ir}
+        NEXT_PUBLIC_SOCKET_URL: ""
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: public.ecr.aws/docker/library/caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:-afaghapp.ir}
+      ACME_EMAIL: ${ACME_EMAIL:-OmidrezaTech@gmail.com}
     ports:
-      - "127.0.0.1:3000:3000"
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
 
 volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:
   backend_logs:
+  caddy_data:
+  caddy_config:

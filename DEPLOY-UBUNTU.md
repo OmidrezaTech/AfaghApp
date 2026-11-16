@@ -1,204 +1,131 @@
-# راه‌اندازی آفاق‌اپ روی سرور Ubuntu
+# استقرار آفاق‌اپ روی سرور با SSL
 
-این راهنما برای همین مخزن و Docker Compose آن نوشته شده است. فرمان‌های زیر را با کاربر معمولی سرور اجرا کنید؛ فقط فرمان‌هایی که `sudo` دارند دسترسی مدیر می‌خواهند.
+اسکریپت `deploy-server.sh` برای سرور Ubuntu آماده است. دامنهٔ پیش‌فرض `afaghapp.ir` و ایمیل حساب صدور گواهی `OmidrezaTech@gmail.com` است. تا زمانی که سرور و DNS آماده نباشند، گواهی عمومی صادر نمی‌شود. این ایمیل برای SSL است و سرویس میزبانی ایمیل نصب نمی‌شود.
 
-> اگر Docker روی سرورت نصب نیست، از بخش اول شروع کن؛ نصب Docker Engine و افزونه‌ی Compose هم در همین راهنما آمده است. از اسکریپت یک‌خطی `get.docker.com` استفاده نکن؛ خود Docker آن را برای production توصیه نمی‌کند.
+## ۱. بعد از خرید سرور
 
-## ۱. نصب Docker Engine و Compose روی Ubuntu
+Ubuntu 24.04 یا 26.04 LTS انتخاب مناسبی برای این مسیر است. دسترسی SSH و کاربر دارای `sudo` لازم است. فضای کافی برای imageها، دیتابیس، آپلود و اولین build در نظر بگیرید.
 
-این روش برای Ubuntu 22.04، 24.04 و نسخه‌های پشتیبانی‌شده‌ی جدیدتر، Docker را از مخزن رسمی نصب می‌کند. اول فرمان‌های نصب را یک‌جا اجرا کن:
-
-```bash
-sudo apt update
-sudo apt install -y ca-certificates curl git openssl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-
-sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
-Components: stable
-Architectures: $(dpkg --print-architecture)
-Signed-By: /etc/apt/keyrings/docker.asc
-EOF
-
-sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-sudo docker run --rm hello-world
-sudo docker compose version
-```
-
-اگر `hello-world` با پیام موفقیت تمام شد، نصب Docker و Compose آماده است. اسکریپت پروژه فرمان `docker` را بدون `sudo` اجرا می‌کند؛ برای اینکه با همان کاربر بتوانی `./start.sh` بزنی، این دو فرمان را اجرا کن و بعد از سرور خارج و دوباره وارد شو:
-
-```bash
-sudo usermod -aG docker "$USER"
-newgrp docker
-docker compose version
-```
-
-عضویت در گروه `docker` دسترسی مدیریتی مؤثر روی سرور می‌دهد. اگر نمی‌خواهی این دسترسی را بدهی، باید فرمان‌های Docker را با `sudo` اجرا کنی و اسکریپت راه‌اندازی را متناسب با آن تغییر بدهی.
-
-### اگر دانلود کلید Docker خطای 403 داد
-
-خطای `curl: (22) ... 403` یعنی فایل کلید از میزبان `download.docker.com` به سرور نرسیده است؛ خطای بعدی `chmod: ... No such file` پیامد همین دانلود ناموفق است. روی سرور تازه، به‌جای تکرار همان دانلود، می‌توانی نسخه‌های بسته‌بندی‌شده‌ی Ubuntu را نصب کنی:
-
-```bash
-sudo apt update
-sudo apt install -y docker.io docker-compose-v2
-sudo systemctl enable --now docker
-sudo docker run --rm hello-world
-sudo docker compose version
-```
-
-این روش از مخزن Ubuntu استفاده می‌کند و به کلید `download.docker.com` نیاز ندارد. روی نصب تازه فقط یکی از دو روش نصب را انتخاب کن و بسته‌های Docker CE و Ubuntu را با هم مخلوط نکن؛ راهنمای رسمی Docker هم درباره‌ی احتمال تداخل این بسته‌ها هشدار می‌دهد. بسته‌ی `docker-compose-v2` در مخازن Ubuntu برای نسخه‌های LTS رایج موجود است. اگر `apt` گفت بسته پیدا نشد، خروجی `cat /etc/os-release` و `apt-cache policy docker.io docker-compose-v2` را برای عیب‌یابی نگه دار.
-
-### اگر Docker Hub خطای 403 می‌دهد
-
-در بعضی شبکه‌ها endpoint رجیستری Docker Hub با `403 Forbidden` پاسخ می‌دهد. در این پروژه، imageهای PostgreSQL، Redis، Python و Node از نسخه‌های رسمی Docker در Amazon ECR Public دریافت می‌شوند تا build اصلی به Docker Hub وابسته نباشد. روی همین سرور، pull این دو image هم با موفقیت بررسی شده است:
-
-```bash
-docker pull public.ecr.aws/docker/library/redis:7-alpine
-docker pull public.ecr.aws/docker/library/postgres:16-alpine
-```
-
-سرویس Caddy از رجیستری عمومی ECR دریافت می‌شود تا برای اجرای HTTPS به Docker Hub وابسته نباشد. در صورت نیاز می‌توان image را جداگانه دریافت کرد:
-
-```bash
-docker pull public.ecr.aws/docker/library/caddy:2-alpine
-```
-
-## ۲. آماده‌سازی سرور
-
-برای سرور جدید، رکوردهای DNS دامنه‌ی `afaghapp.ir` را در پنل آروان تنظیم کنید. مقدار IP را با IP عمومی همین سرور جایگزین کنید:
+در پنل DNS دامنه، `YOUR_SERVER_IPV4` را با IP عمومی سرور جدید جایگزین کنید؛ هیچ IP قدیمی در تنظیمات پروژه لازم نیست:
 
 | نوع | نام | مقدار |
 |---|---|---|
-| A | `@` | `37.32.8.23` |
-| A | `www` | `37.32.8.23` |
+| A | `@` | `YOUR_SERVER_IPV4` |
+| A | `www` | `YOUR_SERVER_IPV4` |
 
-اگر از CDN آروان استفاده می‌کنید، مقدار هر دو رکورد A را IP مبدأ یعنی `37.32.8.23` بگذارید و ابر هر دو رکورد `@` و `www` را روشن کنید. در تنظیم مبدأ CDN نیز IP مستقیم `37.32.8.23` را وارد کنید؛ از `185.143.233.132` که IP لبه‌ی CDN است به‌عنوان مبدأ استفاده نکنید. Host و SNI مبدأ باید `afaghapp.ir` باشند و اتصال HTTPS به مبدأ روی پورت `443` انجام شود. Caddy برای `www` به‌صورت خودکار به دامنه‌ی اصلی هدایت می‌کند.
+رکورد `AAAA` فقط وقتی بماند که IPv6 آن واقعاً به همین سرور می‌رسد. برای اولین صدور SSL، اگر CDN دارید موقتاً حالت DNS-only را فعال کنید تا هر دو نام مستقیماً به مبدأ برسند. اگر رکورد CAA تعریف کرده‌اید، اجازهٔ صدور برای مرجع صدور مورد استفادهٔ Caddy را بررسی کنید.
 
-رکورد `MX` فقط وقتی لازم است که روی دامنه سرویس ایمیل دارید؛ آن را از اطلاعات سرویس‌دهنده‌ی ایمیل بگیرید و به IP وب‌سرور اشاره ندهید. اگر برای دامنه رکورد `AAAA` دارید ولی سرور IPv6 عمومی ندارد، آن را حذف کنید تا مرورگرها به IPv6 نامعتبر هدایت نشوند. تا وقتی رکورد `A` به این سرور نرسد، Caddy نمی‌تواند گواهی عمومی دامنه را بگیرد.
+در فایروال پنل میزبان و فایروال سرور، `80/tcp` و `443/tcp` را باز کنید؛ دسترسی SSH خود را حفظ کنید. `443/udp` برای HTTP/3 اختیاری است. سرویس دیگری نباید این پورت‌ها را اشغال کرده باشد. اسکریپت وب‌سرور قبلی را خودکار متوقف نمی‌کند و تنظیمات فایروال را تغییر نمی‌دهد.
 
-در فایروال پنل شرکت میزبان، دسترسی ورودی پورت‌های `80/tcp` و `443/tcp` را باز کنید. پورت‌های `3000`، `8000`، `5433` و `6379` برای اینترنت عمومی نیستند؛ در پیکربندی فعلی فقط روی loopback سرور منتشر می‌شوند. Docker ممکن است قواعد UFW را برای پورت‌های منتشرشده دور بزند؛ پس انتشار پورت‌ها را در Compose هم محدود نگه دارید.
+## ۲. دریافت پروژه و اجرا
 
-## ۳. دریافت پروژه و اولین اجرا
+مخزن خصوصی است؛ با حساب دارای دسترسی آن را دریافت کنید یا فایل‌های پروژه را روی سرور کپی کنید. ورود Git را روی خود سرور انجام دهید و توکن را در فایل پروژه یا فرمان ذخیره نکنید.
 
 ```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates
 mkdir -p ~/apps
 cd ~/apps
 git clone https://github.com/OmidrezaTech/AfaghApp.git
 cd AfaghApp
-chmod +x start.sh
-./start.sh
+
+# به جای YOUR_SERVER_IPV4، IP عمومی سرور خود را بنویسید
+bash deploy-server.sh --server-ip YOUR_SERVER_IPV4
 ```
 
-اجرای اول کلیدهای تصادفی `POSTGRES_PASSWORD` و `JWT_SECRET` را خارج از پوشه‌ی پروژه، در `~/.local/state/afaghapp/runtime.conf` می‌سازد و دسترسی فایل را محدود می‌کند. فایل را حذف نکنید؛ برای رمزگذاری توکن‌ها و اتصال دیتابیس لازم است. همین اجرا imageها را می‌سازد و سرویس‌های دیتابیس، Redis، بک‌اند و فرانت‌اند را بالا می‌آورد. اولین build بسته به سرعت اینترنت سرور چند دقیقه طول می‌کشد.
+روی سرور تازه، اسکریپت Docker Engine و افزونهٔ Compose را از مخزن رسمی Docker نصب می‌کند. اگر Docker آماده باشد از همان استفاده می‌کند؛ بسته‌های متداخل موجود را حذف نمی‌کند. در صورت نیاز فرمان‌های مدیریتی را با `sudo` اجرا می‌کند و عضویت گروه‌های کاربر را تغییر نمی‌دهد. اگر دانلود از مخزن Docker با محدودیت شبکه مواجه شد، مطابق راهنمای رسمی Docker یا بسته‌های سازگار Ubuntu آن را نصب کنید و سپس اسکریپت را دوباره اجرا کنید؛ بسته‌های Docker CE و Ubuntu را با هم مخلوط نکنید.
 
-## ۴. وصل کردن دامنه و HTTPS
-
-اسکریپت تنظیمات پیش‌فرض دامنه و IP این سرور را در فایل امن اجرا قرار می‌دهد. برای بررسی یا تغییر، فایل را باز کنید:
+پس از نصب Docker، بررسی بدون اجرای سرویس و بدون ساخت کلید هم در دسترس است:
 
 ```bash
-nano ~/.local/state/afaghapp/runtime.conf
+bash deploy-server.sh --check --server-ip YOUR_SERVER_IPV4
 ```
 
-مقادیر باید این‌ها باشند:
+این بررسی DNS، تطبیق IPv4 داده‌شده، پورت‌های محلی و ساختار Compose را کنترل می‌کند؛ باز بودن پورت از اینترنت را تضمین نمی‌کند. گزینهٔ `--server-ip` اختیاری است، اما استفاده از آن در اولین اجرا کمک می‌کند DNS قدیمی یا CDN اشتباه پیش از build شناسایی شود.
 
-```dotenv
-DOMAIN=afaghapp.ir
-SERVER_IP=37.32.8.23
-SITE_URL=https://afaghapp.ir
+اجرای عادی:
+
+- کلیدهای تصادفی دیتابیس و JWT را بیرون از مخزن در `~/.local/state/afaghapp/runtime.conf` با دسترسی `600` می‌سازد؛ در اجراهای بعدی همان کلیدها حفظ می‌شوند.
+- نسخهٔ production را با فایل مستقل `docker-compose.production.yml` می‌سازد؛ این فایل با Compose توسعه ترکیب نمی‌شود.
+- PostgreSQL، Redis، بک‌اند، فرانت‌اند و Caddy را با بررسی سلامت سرویس‌ها بالا می‌آورد.
+- SSL دامنه و `www`، انتقال HTTP به HTTPS و هدایت `www` به نشانی اصلی را تنظیم می‌کند. Caddy گواهی‌ها را در volume ماندگار نگه می‌دارد و تمدید می‌کند.
+- پیش از اعلام موفقیت، گواهی معتبر هر دو نام و پاسخ سلامت برنامه را از مبدأ بررسی می‌کند؛ اگر صدور هنوز انجام نشده باشد، خطا و مسیر لاگ می‌دهد.
+
+فقط Caddy پورت عمومی دارد. دیتابیس، Redis، فرانت و بک‌اند داخل شبکهٔ Docker هستند. حساب‌ها و داده‌های آزمایشی محلی به سرور منتقل یا خودکار ساخته نمی‌شوند. imageهای زیرساخت و پایهٔ build از نسخه‌های رسمی Docker در ECR Public دریافت می‌شوند؛ سرور همچنان برای دانلود وابستگی‌های npm و Python به اینترنت نیاز دارد.
+
+## ۳. ورود اولیه و SSL
+
+پس از پیام موفقیت، این نشانی را باز کنید و مالک اولیه را با شمارهٔ همراه خود ثبت کنید:
+
+```text
+https://afaghapp.ir/setup
 ```
 
-فایل را ذخیره کنید و اجرا را دوباره انجام دهید:
+تنظیمات سرویس پیامک را در نصب اولیه وارد کنید. `DEBUG=false` است؛ کد ثابت فقط وقتی فعال می‌شود که خودتان حالت تست پیامک را از نصب یا تنظیمات روشن کنید.
+
+ایمیل SSL از قبل تنظیم است. برای دامنه یا ایمیل متفاوت:
 
 ```bash
-cd ~/apps/AfaghApp
-./start.sh
+bash deploy-server.sh --domain afaghapp.ir --email OmidrezaTech@gmail.com
 ```
 
-اگر رکورد DNS به سرور رسیده باشد و پورت‌های ۸۰ و ۴۴۳ از اینترنت قابل‌دسترسی باشند، Caddy گواهی HTTPS دامنه را خودکار می‌گیرد و تمدید می‌کند. آدرس اصلی `https://afaghapp.ir` است. برای آزمایش اولیه، باز کردن `http://37.32.8.23` به دامنه‌ی امن هدایت می‌شود. پورت برنامه‌ی `3000` فقط روی خود سرور در دسترس می‌ماند و از پشت Caddy سرو می‌شود.
+تنظیمات در `runtime.conf` ذخیره می‌شوند. اجرا و فرمان‌های نگه‌داری را همیشه با همان کاربر سرور انجام دهید؛ اجرای یک بار با `sudo bash` و بار دیگر بدون آن می‌تواند مسیر کلیدها را عوض کند. `start.sh` هم به همین اسکریپت هدایت می‌شود.
 
-برای مدیریت DNS دامنه، رکوردهای بالا را در پنل ثبت‌کننده اعمال کنید. Caddy برای گواهی عمومی به DNS صحیح و دسترسی بیرونی به پورت‌های ۸۰ و ۴۴۳ نیاز دارد.
-
-## ۵. نصب اولیه‌ی مالک و پیامک
-
-در مرورگر، `https://afaghapp.ir` را باز کنید. صفحه‌ی راه‌اندازی اولیه، نام و نام خانوادگی و شماره‌ی همراه مالک و حالت آزمایشی یا اتصال ملی‌پیامک را می‌گیرد. تنظیمات SMS در همان مرحله وارد می‌شوند و رمز پیامکی فقط به‌صورت امن در پایگاه داده نگهداری می‌شود.
-
-اگر حالت آزمایشی را انتخاب کردید، کد OTP آزمایشی در پاسخ/محیط راه‌اندازی نمایش داده می‌شود؛ پس از تکمیل نصب و ورود مالک، سرویس واقعی را از پنل پیامک تنظیم و آزمایش کنید. قبل از استفاده‌ی عمومی، حالت آزمایشی را خاموش و ارسال OTP واقعی را بررسی کنید.
-
-## ۶. بررسی وضعیت و عیب‌یابی
-
-```bash
-cd ~/apps/AfaghApp
-docker compose -f docker-compose.yml -f docker-compose.production.yml ps
-docker compose -f docker-compose.yml -f docker-compose.production.yml logs --tail=150 backend frontend postgres redis
-docker compose -f docker-compose.yml -f docker-compose.production.yml logs --tail=100 caddy
-curl -fsS http://127.0.0.1:8000/api/health
-```
-
-لاگ فایل بک‌اند در volume مستقل `backend_logs` نگه‌داری می‌شود؛ برای مشاهده از `docker compose logs backend` استفاده کنید.
-
-| نشانه | بررسی |
-|---|---|
-| `POSTGRES_PASSWORD` یا `JWT_SECRET` تنظیم نشده | از `./start.sh` استفاده کنید؛ اجرای مستقیم `docker compose up` این متغیرها را بارگذاری نمی‌کند. |
-| پورت `80` یا `443` اشغال است | `sudo ss -ltnp | grep -E ':(80|443)\\b'` را اجرا و سرویس وب دیگری را بررسی کنید. |
-| Caddy گواهی نمی‌گیرد | رکورد DNS، باز بودن پورت‌های پنل میزبان، مقدار `DOMAIN` و لاگ Caddy را بررسی کنید. |
-| build فرانت/بک‌اند fail می‌شود | لاگ کامل build را نگه دارید؛ خطای DNS/دانلود dependency را از خطای کد جدا کنید. در صورت خطای DNS سرور، resolver و دسترسی خروجی 443 را بررسی کنید. |
-| ظاهر سایت باز می‌شود ولی API یا گفتگو وصل نیست | از دامنه‌ی HTTPS استفاده کنید و لاگ‌های `frontend`, `backend`, `caddy` را ببینید؛ آدرس Socket.IO از همان دامنه عبور می‌کند. |
-
-برای نمایش خطاهای build با جزئیات:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.production.yml build --progress=plain backend frontend
-```
-
-اگر build بک‌اند با `Temporary failure in name resolution` برای `files.pythonhosted.org` متوقف شد، DNS عمومی `8.8.8.8` را کورکورانه تنظیم نکن؛ ممکن است شبکه‌ی VPS آن را مسدود کرده باشد. اول resolver واقعی میزبان را پیدا و دسترسی میزبان و کانتینر را جداگانه بررسی کن:
-
-```bash
-echo '--- DNS میزبان ---'
-getent ahostsv4 files.pythonhosted.org || true
-echo '--- resolverهای systemd ---'
-resolvectl dns 2>/dev/null || true
-echo '--- resolv.conf ---'
-cat /etc/resolv.conf
-```
-
-وابستگی‌های بک‌اند از `backend/requirements.lock` و در مرحلهٔ build نصب می‌شوند؛ pip روی میزبان لازم نیست. اگر میزبان نام‌ها را resolve می‌کند ولی build این کار را نمی‌کند، تنظیمات DNS و پراکسی daemon داکر را مطابق شبکهٔ سرور اصلاح کنید و دوباره `./start.sh` را اجرا کنید. دریافت وابستگی‌های npm و Python باید در شبکهٔ build ممکن باشد.
-
-## ۷. به‌روزرسانی و پشتیبان‌گیری
-
-به‌روزرسانی کد:
+## ۴. وضعیت، لاگ و به‌روزرسانی
 
 ```bash
 cd ~/apps/AfaghApp
+bash deploy-server.sh -- ps
+bash deploy-server.sh -- logs --tail=100 caddy
+bash deploy-server.sh -- logs --tail=100 backend frontend
+
+# به‌روزرسانی؛ ابتدا از داده‌ها پشتیبان بگیرید
 git pull --ff-only
-./start.sh
+bash deploy-server.sh
+
+# توقف و اجرای مجدد؛ داده‌ها باقی می‌مانند
+bash deploy-server.sh -- stop
+bash deploy-server.sh
 ```
 
-پشتیبان پایگاه داده:
+فرمان‌های بعد از `--` به Compose با تنظیمات و کلیدهای همان نصب داده می‌شوند. `runtime.conf` را حذف یا رمزها را دستی عوض نکنید؛ تغییر مقدار در فایل، رمز دیتابیس موجود را تغییر نمی‌دهد. اگر volume دیتابیس موجود باشد و فایل کلیدها پیدا نشود، اسکریپت از تولید کلیدهای تازه و اجرای اشتباه جلوگیری می‌کند.
+
+## ۵. پشتیبان‌گیری
+
+برای یک پشتیبان هماهنگ، ابتدا ورود دادهٔ جدید را با توقف فرانت، Caddy و بک‌اند متوقف کنید و پس از پایان حتماً برنامه را دوباره اجرا کنید:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.production.yml exec -T postgres \
-  pg_dump -U afaq afaq_db > "$HOME/afaghapp-db-$(date +%F).sql"
+cd ~/apps/AfaghApp
+umask 077
+backup_dir="$HOME/afaghapp-backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$backup_dir"
+bash deploy-server.sh -- stop caddy frontend backend
+bash deploy-server.sh -- exec -T postgres pg_dump -U afaq -d afaq_db -Fc > "$backup_dir/database.dump"
+bash deploy-server.sh -- run --rm --no-deps -T backend \
+  python -c 'import tarfile,sys; t=tarfile.open(fileobj=sys.stdout.buffer,mode="w|gz"); t.add("/app/uploads",arcname="uploads"); t.close()' > "$backup_dir/uploads.tar.gz"
+cp "$HOME/.local/state/afaghapp/runtime.conf" "$backup_dir/runtime.conf"
+bash deploy-server.sh
 ```
 
-پوشه‌ی `backend/uploads` به volume پایدار Docker وصل است؛ فایل‌های آپلودی را هم جداگانه پشتیبان بگیرید. `docker compose down` سرویس‌ها را متوقف می‌کند ولی volumeها را نگه می‌دارد. از `docker compose down -v` استفاده نکنید؛ این دستور volumeهای حاوی دیتابیس و آپلودها را حذف می‌کند.
+پشتیبان دیتابیس، آپلود و فایل کلیدها را در فضای امن خارج از VPS هم نگه دارید. برای انتقال کامل سرور، volumeهای Caddy را هم حفظ کنید؛ حذف آن‌ها می‌تواند باعث صدور مجدد گواهی شود. در صورت استفاده از `AFAGH_STATE_DIR`، فایل کلیدها را از همان مسیر بردارید. بازیابی دیتابیس روی دادهٔ موجود باید با برنامهٔ مشخص و پس از بررسی پشتیبان انجام شود.
 
-## یادداشت‌های پیکربندی
+از `down -v` یا حذف volumeهای `afaghapp_*` استفاده نکنید؛ دیتابیس، فایل‌ها و گواهی‌ها در آن‌ها قرار دارند. اسکریپت در اجرای عادی volumeها را حذف نمی‌کند.
 
-- حالت `DEBUG` در Compose خاموش است؛ OTP آزمایشی را فقط از صفحه نصب/تنظیمات آگاهانه فعال کنید.
-- برنامه هنگام شروع، جدول‌ها و migrationهای سبک خودش را اجرا می‌کند.
-- دیتابیس و Redis به اینترنت عمومی منتشر نشده‌اند.
-- Compose production سورس بک‌اند را داخل کانتینر mount نمی‌کند؛ کد از image اجرا می‌شود و آپلود و لاگ روی فضای پایدار می‌مانند.
-- این راهنما تضمین خودکار پشتیبان خارج از سرور یا پایش uptime فراهم نمی‌کند؛ نسخه‌ی پشتیبان را به فضای جدا از همین VPS منتقل کنید.
+## ۶. عیب‌یابی
+
+| وضعیت | اقدام |
+|---|---|
+| DNS پیدا نشد یا IP فرق دارد | رکوردهای `@` و `www`، پایان انتشار DNS و حالت CDN را بررسی کنید. |
+| پورت اشغال است | با `sudo ss -ltnup` و `sudo docker ps` سرویس موجود را پیدا کنید؛ اسکریپت آن را متوقف نمی‌کند. |
+| گواهی HTTPS تأیید نشد | لاگ Caddy، DNS هر دو نام، AAAA، CAA و دسترسی بیرونی به پورت‌های ۸۰ و ۴۴۳ را بررسی کنید. |
+| build شکست خورد | دسترسی به ECR Public، رجیستری npm و PyPI، resolver و فضای دیسک سرور را بررسی و دوباره اجرا کنید. |
+| سرویس unhealthy است | `bash deploy-server.sh -- ps` و لاگ همان سرویس را بخوانید. |
+| فایل کلیدها گم شده | `runtime.conf` همان نصب را از پشتیبان بازیابی کنید؛ کلیدهای جدید نسازید. |
+
+آزمون‌های اسکریپت بدون نصب Docker یا تغییر داده‌های واقعی با `python3 scripts/test-deploy-server.py` اجرا می‌شوند. روی دستگاه توسعه، `start-demo.sh` همچنان محیط محلی مستقل روی پورت ۳۰۰۱ را اجرا می‌کند؛ اسکریپت سرور را روی دستگاه توسعه برای اجرای عادی به کار نبرید.
 
 ## منابع رسمی
 
 - [نصب Docker Engine روی Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-- [اجرای Docker Compose در production](https://docs.docker.com/compose/how-tos/production/)
-- [بهترین روش مدیریت متغیرهای Compose](https://docs.docker.com/compose/how-tos/environment-variables/best-practices/)
+- [HTTPS خودکار Caddy و پیش‌نیازهای DNS و شبکه](https://caddyserver.com/docs/automatic-https)
+- [گزینهٔ email برای حساب صدور گواهی](https://caddyserver.com/docs/caddyfile/options#email)
