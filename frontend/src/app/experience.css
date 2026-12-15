@@ -3,10 +3,6 @@
   --mint-rgb: 232 243 233;
   --lime-rgb: 216 237 164;
 }
-.dark {
-  --mint-rgb: 30 52 39;
-  --lime-rgb: 65 88 43;
-}
 .btn-primary {
   color: rgb(var(--on-accent-rgb));
   background: rgb(var(--brand-rgb));
@@ -649,18 +645,6 @@
 .discovery-tone-3 .service-icon {
   background: rgb(230 241 250);
   color: #386b96;
-}
-.dark .discovery-tone-1 .service-icon {
-  background: #353044;
-  color: #d0bff2;
-}
-.dark .discovery-tone-2 .service-icon {
-  background: #3b3325;
-  color: #e4c787;
-}
-.dark .discovery-tone-3 .service-icon {
-  background: #233545;
-  color: #9bc8ec;
 }
 .discovery-arrow {
   display: grid;

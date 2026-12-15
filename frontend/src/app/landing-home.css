@@ -33,33 +33,12 @@
   background: var(--landing-bg);
   color: var(--landing-ink);
 }
-.dark :is(.landing-page, .site-public-page, .site-menu-drawer) {
-  --bg-rgb: 40 40 40;
-  --panel-rgb: 48 48 48;
-  --panel2-rgb: 45 45 45;
-  --line-rgb: 69 69 69;
-  --ink-rgb: 245 245 245;
-  --muted-rgb: 192 192 192;
-  --brand-rgb: 232 232 232;
-  --brand-dark-rgb: 255 255 255;
-  --accent-rgb: 224 224 224;
-  --on-accent-rgb: 34 34 34;
-  --mint-rgb: 57 57 57;
-  --lime-rgb: 65 65 65;
-  --public-highlight: #a9d8a6;
-  --public-button: #a9d8a6;
-  --public-button-hover: #bee6ba;
-  --public-button-ink: #192419;
-  --landing-shadow: 0 10px 24px -20px rgb(0 0 0 / .5);
-}
 :is(.landing-page, .site-public-page) .site-navigation {
   border-color: var(--landing-line);
   background: var(--landing-surface);
   box-shadow: var(--landing-shadow);
 }
-.dark :is(.landing-page, .site-public-page) .site-navigation { background: var(--landing-bg); }
 :is(.landing-page, .site-public-page) .site-footer { background: #262626; }
-.dark :is(.landing-page, .site-public-page) .site-footer { background: #232323; }
 :is(.landing-page, .site-public-page) .site-footer :is(.text-bg, .text-bg\/70, .text-bg\/60) { color: #ccc; }
 :is(.landing-page, .site-public-page, .site-menu-drawer) .btn-primary {
   color: var(--public-button-ink);
@@ -90,7 +69,6 @@
   background: var(--landing-surface);
   box-shadow: var(--landing-shadow);
 }
-.dark .landing-intro-grid { background: var(--landing-bg); }
 .landing-intro-copy { align-self: center; min-width: 0; }
 .landing-intro-copy h1 {
   font-size: clamp(33px, 3.85vw, 57px);

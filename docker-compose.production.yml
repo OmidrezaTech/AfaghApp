@@ -46,6 +46,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://afaq:${POSTGRES_PASSWORD:?Run ./deploy-server.sh}@postgres:5432/afaq_db
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?Run ./deploy-server.sh}
+      DOCS_PASSWORD: ${DOCS_PASSWORD:-}
       DEBUG: "false"
       DEBUG_FIXED_OTP: "12345"
       UPLOAD_DIR: /app/uploads

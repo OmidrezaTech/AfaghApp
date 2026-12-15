@@ -112,8 +112,8 @@ bash deploy-server.sh
 
 ### Swagger و اتصال اپ موبایل
 
-- [Swagger UI](https://afaghapp.ir/docs) برای مشاهده و آزمایش درخواست‌ها.
-- [OpenAPI JSON](https://afaghapp.ir/openapi.json) برای وارد کردن در Postman یا تولید کلاینت.
+- [Swagger UI](https://afaghapp.ir/docs) و [OpenAPI JSON](https://afaghapp.ir/openapi.json) با نام کاربری `afagh-docs` و رمز اختصاصی نصب باز می‌شوند. هر دو مسیر خارج از نقشهٔ سایت‌اند و هدر `noindex` دارند.
+- اسکریپت در اولین نصب یا به‌روزرسانی رمز Swagger را تولید و در فایل خصوصی `~/.local/state/afaghapp/runtime.conf` ذخیره می‌کند. با همان کاربر سرور برای خواندن رمز، `sed -n 's/^DOCS_PASSWORD=//p' ~/.local/state/afaghapp/runtime.conf` را اجرا کنید. در اجرای محلی، برای فعال کردن مستندات `DOCS_PASSWORD` را با دست‌کم ۳۲ کاراکتر تنظیم کنید.
 - در فایل محیط Expo مقدار `EXPO_PUBLIC_API_URL=https://afaghapp.ir` را بگذارید. مسیر درخواست‌ها در کلاینت با `/api/` شروع می‌شود.
 - در Swagger ابتدا `POST /api/auth/request-otp` و سپس `POST /api/auth/verify-otp` را با شماره و کد دریافتی اجرا کنید. مقدار `token` را در **Authorize** وارد کنید و `GET /api/auth/me` را امتحان کنید. در React Native برای درخواست‌های محافظت‌شده هدر `Authorization: Bearer <token>` را بفرستید.
 - برای ارسال سفارش و پیام آفلاین، در هر عملیات یک UUID در هدر `Idempotency-Key` بفرستید و همان UUID را در تلاش مجدد همان عملیات تکرار کنید.

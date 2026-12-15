@@ -8,7 +8,6 @@ import { api, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import type { User } from "@/lib/types";
 import Icon from "@/components/Icon";
-import ThemeToggle from "@/components/ThemeToggle";
 import { Alert } from "@/components/ui";
 import {
   formatOtpCountdown,
@@ -178,7 +177,6 @@ export default function LoginPage() {
           <Link href="/" className="text-xs text-muted hover:text-ink">
             بازگشت به سایت
           </Link>
-          <ThemeToggle compact />
         </div>
       </header>
       <main className="auth-content">

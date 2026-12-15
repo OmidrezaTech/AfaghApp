@@ -1,6 +1,6 @@
 export const heroImage = {
-  path: "/afagh-hero-online-1440.jpg",
-  alt: "بررسی برگهٔ اداری کنار لپ‌تاپ در خانه",
+  path: "/afagh-hero-office-1440.jpg",
+  alt: "خانمی در حال انجام کارهای اداری با لپ‌تاپ در دفتر کار",
   width: 1440,
   height: 810,
 };
@@ -18,12 +18,12 @@ export default function HeroArtwork({ siteName }: { siteName: string }) {
         <picture>
           <source
             type="image/webp"
-            srcSet="/afagh-hero-online-640.webp 640w, /afagh-hero-online-960.webp 960w, /afagh-hero-online-1440.webp 1440w"
+            srcSet="/afagh-hero-office-640.webp 640w, /afagh-hero-office-960.webp 960w, /afagh-hero-office-1440.webp 1440w"
             sizes={imageSizes}
           />
           <img
             src={heroImage.path}
-            srcSet={`/afagh-hero-online-640.jpg 640w, /afagh-hero-online-960.jpg 960w, ${heroImage.path} 1440w`}
+            srcSet={`/afagh-hero-office-640.jpg 640w, /afagh-hero-office-960.jpg 960w, ${heroImage.path} 1440w`}
             sizes={imageSizes}
             width={heroImage.width}
             height={heroImage.height}

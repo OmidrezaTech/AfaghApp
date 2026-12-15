@@ -4,15 +4,17 @@ from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
+from secrets import compare_digest
 import time
 
 os.makedirs(
     os.path.abspath("./uploads"), exist_ok=True
 )  # قبل از mount شدن StaticFiles
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
+from fastapi.security import HTTPBasic
 from fastapi.staticfiles import StaticFiles
 import socketio
 
@@ -95,6 +97,38 @@ core_app = FastAPI(
     docs_url=None,
     lifespan=lifespan,
 )
+
+docs_auth = HTTPBasic(auto_error=False, realm="AfaghApp API docs")
+docs_headers = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"}
+
+
+@core_app.middleware("http")
+async def protect_api_docs(request: Request, call_next):
+    path = request.scope["path"].rstrip("/")
+    if path not in {"/docs", "/openapi.json", "/redoc"} and not path.startswith("/docs/"):
+        return await call_next(request)
+
+    password = settings.DOCS_PASSWORD.get_secret_value()
+    if len(password) < 32:
+        return Response(status_code=404, headers=docs_headers)
+
+    try:
+        credentials = await docs_auth(request)
+    except HTTPException:
+        credentials = None
+
+    if credentials is None or credentials.username != "afagh-docs" or not compare_digest(
+        credentials.password.encode(), password.encode()
+    ):
+        return Response(
+            status_code=401,
+            headers={**docs_headers, "WWW-Authenticate": 'Basic realm="AfaghApp API docs"'},
+        )
+
+    response = await call_next(request)
+    response.headers.update(docs_headers)
+    return response
+
 
 core_app.mount(
     "/docs/assets",

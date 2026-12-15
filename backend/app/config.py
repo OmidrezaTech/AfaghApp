@@ -2,6 +2,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 import secrets
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings
 
 
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     RESET_TOKEN_EXPIRE_MINUTES: int = 15
+    DOCS_PASSWORD: SecretStr = SecretStr("")
 
     # OTP / SMS
     SMS_API_KEY: str = ""

@@ -8,7 +8,6 @@ import { useAuth } from "@/lib/store";
 import { api } from "@/lib/api";
 import RealtimeLayer from "@/components/RealtimeLayer";
 import ToastHost from "@/components/ToastHost";
-import ThemeToggle from "@/components/ThemeToggle";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
 import BrowserAppControls from "@/components/BrowserAppControls";
 import {
@@ -310,7 +309,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Icon name="arrow" size={15} />
                 وب‌سایت
               </Link>
-              <ThemeToggle compact />
             </div>
           </header>
           <main

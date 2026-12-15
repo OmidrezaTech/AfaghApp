@@ -8,7 +8,6 @@ import "./motion.css";
 import "./account.css";
 import "./workspace.css";
 import MotionExperience from "@/components/MotionExperience";
-import ThemeScript from "@/components/ThemeScript";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 import FirstRunGate from "@/components/FirstRunGate";
 import { siteUrl } from "@/lib/siteUrl";
@@ -35,10 +34,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#282828" },
-    { media: "(prefers-color-scheme: light)", color: "#f6f8f7" },
-  ],
+  themeColor: "#f6f8f7",
   width: "device-width",
   initialScale: 1,
 };
@@ -49,9 +45,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fa" dir="rtl" suppressHydrationWarning>
+    <html lang="fa" dir="rtl">
       <body className="min-h-screen font-sans antialiased">
-        <ThemeScript />
         <MotionExperience />
         <ServiceWorkerRegistration />
         <FirstRunGate />

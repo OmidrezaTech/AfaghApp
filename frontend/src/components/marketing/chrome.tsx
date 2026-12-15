@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import Dialog from "@/components/Dialog";
-import ThemeToggle from "@/components/ThemeToggle";
 
 const menu = [
   { href: "/", label: "صفحهٔ اصلی", icon: "home" },
@@ -74,9 +73,6 @@ export function SiteNav({ siteName = "آفاق‌اپ" }: { siteName?: string })
             <Link href="/" className="site-brand site-wordmark">{siteName}</Link>
             <div className="site-header-desktop">{links(false)}</div>
             <div className="site-nav-actions mr-auto flex items-center gap-2">
-              <div className="hidden sm:block">
-                <ThemeToggle compact />
-              </div>
               <Link href="/login" className="btn-primary btn-sm">
                 ثبت درخواست
                 <Icon name="arrow" size={14} />
@@ -100,7 +96,6 @@ export function SiteNav({ siteName = "آفاق‌اپ" }: { siteName?: string })
               ورود به حساب
               <Icon name="arrow" size={15} />
             </Link>
-            <ThemeToggle />
           </div>
         </div>
       </Dialog>

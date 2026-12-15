@@ -84,7 +84,7 @@ if [[ -n "$server_ip" ]]; then
 fi
 export DOMAIN="$domain" ACME_EMAIL="$email"
 # The persisted credentials, rather than unrelated shell variables, own this stack.
-unset POSTGRES_PASSWORD JWT_SECRET
+unset POSTGRES_PASSWORD JWT_SECRET DOCS_PASSWORD
 
 root_cmd=()
 as_root() {
@@ -216,20 +216,26 @@ if [[ ! -f "$secret_file" ]] && "${docker_cmd[@]}" volume inspect afaghapp_postg
 fi
 postgres_password="$(stored_value POSTGRES_PASSWORD)"
 jwt_secret="$(stored_value JWT_SECRET)"
+docs_password="$(stored_value DOCS_PASSWORD)"
 if [[ -f "$secret_file" ]]; then
-  [[ "$postgres_password" =~ ^[a-fA-F0-9]{32,128}$ && "$jwt_secret" =~ ^[a-fA-F0-9]{64,256}$ ]] || die "کلیدهای runtime.conf ناقص یا نامعتبرند؛ فایل قبلی را بازیابی کنید."
+  [[ "$postgres_password" =~ ^[a-fA-F0-9]{32,128}$ && "$jwt_secret" =~ ^[a-fA-F0-9]{64,}$ ]] \
+    && ((${#jwt_secret} <= 256)) || die "کلیدهای runtime.conf ناقص یا نامعتبرند؛ فایل قبلی را بازیابی کنید."
 else
   postgres_password="$(openssl rand -hex 32)"
   jwt_secret="$(openssl rand -hex 48)"
 fi
+if [[ -z "$docs_password" ]]; then
+  docs_password="$(openssl rand -hex 32)"
+fi
+[[ "$docs_password" =~ ^[a-fA-F0-9]{64}$ ]] || die "رمز Swagger در runtime.conf باید ۶۴ کاراکتر هگز باشد."
 mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 temporary_config="$(mktemp "$state_dir/.runtime.XXXXXX")"
-printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
-  "$postgres_password" "$jwt_secret" "$domain" "$email" "$domain" > "$temporary_config"
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOCS_PASSWORD=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
+  "$postgres_password" "$jwt_secret" "$docs_password" "$domain" "$email" "$domain" > "$temporary_config"
 chmod 600 "$temporary_config"
 mv -f "$temporary_config" "$secret_file"
-unset postgres_password jwt_secret
+unset postgres_password jwt_secret docs_password
 
 "${compose[@]}" config --quiet
 info "ساخت نسخهٔ production؛ داده‌های قبلی حفظ می‌شوند…"

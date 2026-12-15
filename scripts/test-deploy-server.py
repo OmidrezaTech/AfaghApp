@@ -19,7 +19,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ["MOCK_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd(),
-        "shell_credentials": "POSTGRES_PASSWORD" in os.environ}) + "\n")
+        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD"))}) + "\n")
 if tool == "docker":
     if args[:2] == ["volume", "inspect"]:
         sys.exit(0 if os.environ.get("MOCK_EXISTING_DATABASE") else 1)
@@ -67,6 +67,7 @@ class DeploymentTests(unittest.TestCase):
             AFAGH_STATE_DIR=str(self.state),
             MOCK_LOG=str(self.log),
             POSTGRES_PASSWORD="unrelated-shell-password",
+            DOCS_PASSWORD="unrelated-shell-docs-password",
         )
 
     def run_script(self, *arguments, success=True, **environment):
@@ -115,6 +116,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(first["ACME_EMAIL"], "OmidrezaTech@gmail.com")
         self.assertEqual(len(first["POSTGRES_PASSWORD"]), 64)
         self.assertEqual(len(first["JWT_SECRET"]), 96)
+        self.assertRegex(first["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
         self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o700)
         self.run_script(MOCK_EXISTING_DATABASE="1", MOCK_WEB_CONTAINER="own-caddy")
@@ -175,6 +177,7 @@ class DeploymentTests(unittest.TestCase):
         self.run_script(MOCK_EXISTING_DATABASE="1")
         self.assertEqual(self.values()["JWT_SECRET"], "b" * 96)
         self.assertEqual(self.values()["POSTGRES_PASSWORD"], "a" * 64)
+        self.assertRegex(self.values()["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
         self.assertNotIn("SERVER_IP", self.values())
         self.assertFalse(marker.exists())
 

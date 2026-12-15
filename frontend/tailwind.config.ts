@@ -3,7 +3,6 @@ import type { Config } from "tailwindcss";
 const rgb = (name: string) => `rgb(var(--${name}-rgb) / <alpha-value>)`;
 
 const config: Config = {
-  darkMode: "class",
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

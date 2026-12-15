@@ -87,13 +87,6 @@ html {
   outline: 2px solid rgb(var(--accent-rgb));
   outline-offset: -3px;
 }
-.dark .bottom-dock {
-  border-color: rgb(var(--line-rgb) / 0.9);
-  box-shadow: 0 8px 35px -6px rgb(0 0 0 / 0.4);
-}
-.dark .bottom-dock-indicator {
-  background: rgb(var(--accent-rgb) / 0.13);
-}
 
 /* Base workspace frame. */
 .workspace-shell.dock-workspace {

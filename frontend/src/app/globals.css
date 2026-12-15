@@ -63,25 +63,6 @@
     0 4px 8px -4px rgb(15 23 42 / 0.08), 0 16px 40px -12px rgb(15 23 42 / 0.16);
   --ring: rgb(var(--accent-rgb) / 0.18);
 }
-.dark {
-  color-scheme: dark;
-  --bg-rgb: 40 40 40;
-  --panel-rgb: 22 36 30;
-  --panel2-rgb: 30 46 38;
-  --sidebar-rgb: 12 31 25;
-  --line-rgb: 48 66 55;
-  --ink-rgb: 233 242 235;
-  --muted-rgb: 161 182 168;
-  --brand-rgb: 149 221 174;
-  --brand-dark-rgb: 176 234 195;
-  --accent-rgb: 140 222 174;
-  --on-accent-rgb: 17 43 30;
-  --danger-rgb: 255 150 158;
-  --success-rgb: 103 215 180;
-  --warn-rgb: 236 192 115;
-  --card-shadow: 0 5px 20px rgb(0 0 0 / 0.16);
-  --shadow-popover: 0 16px 40px -12px rgb(0 0 0 / 0.5);
-}
 
 @layer base {
   html {
@@ -1574,46 +1555,6 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 }
 .profile-settings-card > :first-child { grid-column: 1 / -1; }
 .profile-settings-card > button { grid-column: 1 / -1; }
-.theme-mode-picker {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.theme-mode-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(74px, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgb(var(--line-rgb));
-  border-radius: 14px;
-  background: rgb(var(--bg-rgb));
-}
-.theme-mode-option {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  color: rgb(var(--muted-rgb));
-  font-size: 14px;
-  font-weight: 600;
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-.theme-mode-option:hover { color: rgb(var(--ink-rgb)); }
-.theme-mode-option.is-active {
-  border-color: rgb(var(--line-rgb));
-  color: rgb(var(--ink-rgb));
-  background: rgb(var(--panel-rgb));
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
-}
-.theme-mode-option:focus-visible {
-  outline: 2px solid rgb(var(--ink-rgb) / 0.45);
-  outline-offset: 2px;
-}
 
 .wallet-page { width: 100%; }
 .wallet-page-heading { margin-bottom: 2px; }
@@ -1895,9 +1836,6 @@ body:has(.operator-jobs-workspace.has-selected-order) .operator-jobs-workspace {
 }
 @media (max-width: 639px) {
   .profile-page { gap: 12px; }
-  .theme-mode-picker { align-items: stretch; flex-direction: column; gap: 10px; }
-  .theme-mode-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .theme-mode-option { min-width: 0; gap: 5px; padding-inline: 4px; font-size: 13px; }
   .wallet-page { gap: 14px; }
   .wallet-balance-state { align-self: flex-start; }
   .wallet-balance-amount { margin-top: 20px; }

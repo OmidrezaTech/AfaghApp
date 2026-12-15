@@ -602,9 +602,6 @@ summary.account-setting-row:hover {
   font-weight: 700;
   letter-spacing: -0.6px;
 }
-.dark .dashboard-title > span {
-  opacity: 0.23;
-}
 .customer-dashboard-simple .customer-orders-panel {
   display: flex;
   flex-direction: column;

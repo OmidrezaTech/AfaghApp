@@ -11,7 +11,6 @@ import Dialog from "@/components/Dialog";
 import WorkspaceMenu from "@/components/WorkspaceMenu";
 import { workspaceNavigation } from "@/lib/workspaceNavigation";
 import BrowserAppControls from "@/components/BrowserAppControls";
-import ThemeToggle from "@/components/ThemeToggle";
 import OperatorStats from "@/components/OperatorStats";
 import { Alert, Spinner, Stars, ErrorState } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -435,16 +434,6 @@ export default function ProfilePage() {
                 </div>
                 <Icon name="forward" size={16} />
               </button>
-              <div className="account-setting-row">
-                <span>
-                  <Icon name="sun" size={21} />
-                </span>
-                <div>
-                  <strong>ظاهر برنامه</strong>
-                  <small>حالت روشن، تیره یا هماهنگ با دستگاه</small>
-                </div>
-                <ThemeToggle compact />
-              </div>
               <details className="account-browser-options">
                 <summary className="account-setting-row">
                   <span>
