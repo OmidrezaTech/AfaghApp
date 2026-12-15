@@ -3,6 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import logging
 import os
+from pathlib import Path
 import time
 
 os.makedirs(
@@ -11,6 +12,7 @@ os.makedirs(
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.staticfiles import StaticFiles
 import socketio
 
@@ -42,6 +44,8 @@ from app.routers import (
     settings as settings_router,
     services as services_router,
     notifications,
+    mobile_files,
+    mobile_sync,
     setup,
 )
 from app.services.seed import seed_defaults
@@ -81,7 +85,40 @@ async def lifespan(app: FastAPI):
 
 
 # FastAPI core app
-core_app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+core_app = FastAPI(
+    title=settings.APP_NAME,
+    description=(
+        "مستندات API وب و اپ موبایل آفاق‌اپ. "
+        "برای آزمایش مسیرهای نیازمند ورود، کد پیامک را در `/api/auth/verify-otp` تأیید کنید "
+        "و مقدار `token` را در دکمهٔ **Authorize** وارد کنید."
+    ),
+    docs_url=None,
+    lifespan=lifespan,
+)
+
+core_app.mount(
+    "/docs/assets",
+    StaticFiles(directory=Path(__file__).with_name("swagger_assets")),
+    name="swagger-assets",
+)
+
+
+@core_app.get("/docs", include_in_schema=False)
+async def swagger_docs():
+    return get_swagger_ui_html(
+        openapi_url=core_app.openapi_url,
+        title=f"{core_app.title} - Swagger UI",
+        swagger_js_url="/docs/assets/swagger-ui-bundle.js",
+        swagger_css_url="/docs/assets/swagger-ui.css",
+        swagger_favicon_url="/docs/assets/favicon-32x32.png",
+        oauth2_redirect_url=core_app.swagger_ui_oauth2_redirect_url,
+        swagger_ui_parameters={"docExpansion": "none", "filter": True, "validatorUrl": None},
+    )
+
+
+@core_app.get("/docs/oauth2-redirect", include_in_schema=False)
+async def swagger_oauth2_redirect():
+    return get_swagger_ui_oauth2_redirect_html()
 
 core_app.add_middleware(
     CORSMiddleware,
@@ -133,6 +170,8 @@ core_app.include_router(deposit_cards.router)
 core_app.include_router(services_router.router)
 core_app.include_router(settings_router.router)
 core_app.include_router(notifications.router)
+core_app.include_router(mobile_files.router)
+core_app.include_router(mobile_sync.router)
 core_app.include_router(setup.router)
 
 

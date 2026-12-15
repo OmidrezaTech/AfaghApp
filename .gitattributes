@@ -3,3 +3,6 @@
 *.png binary
 *.woff2 binary
 *.sh text eol=lf
+backend/app/swagger_assets/swagger-ui-bundle.js -text -diff
+backend/app/swagger_assets/swagger-ui.css -text -diff
+backend/app/swagger_assets/swagger-ui-bundle.js.LICENSE.txt -text whitespace=-blank-at-eol

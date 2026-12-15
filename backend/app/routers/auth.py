@@ -157,7 +157,7 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.post("/register-operator")
+@router.post("/register-operator", include_in_schema=False)
 async def register_operator(
     otpToken: str = Form(...),
     fullName: str = Form(...),

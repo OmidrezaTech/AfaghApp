@@ -1,0 +1,1 @@
+These assets are from the Apache-2.0 licensed [`swagger-ui-dist` 5.36.0](https://www.npmjs.com/package/swagger-ui-dist/v/5.36.0). They are served with the API so Swagger UI can load from the same origin as the OpenAPI schema.

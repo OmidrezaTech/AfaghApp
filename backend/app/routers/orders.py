@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.chat import Conversation, Message
+from app.models.mobile_operation import MobileOperationReceipt
 from app.models.order import Order, OrderReject, OrderStatus
 from app.models.payment import Invoice, InvoiceItem
 from app.models.services import ServiceItem, ServiceType
@@ -86,6 +87,8 @@ async def _new_order(
     description: str,
     location: str | None,
     file_url: str | None,
+    *,
+    receipt: MobileOperationReceipt | None = None,
 ):
     if user.role != UserRole.CUSTOMER:
         raise HTTPException(403, "فقط مشتری می‌تواند درخواست ثبت کند")
@@ -112,6 +115,9 @@ async def _new_order(
         status=OrderStatus.CREATED,
     )
     db.add(order)
+    if receipt is not None:
+        await db.flush()
+        receipt.entity_id = order.id
     await db.commit()
     await db.refresh(order)
 
@@ -1098,9 +1104,6 @@ async def pay_from_wallet(
     if order.operator_id:
         await notify.emit_to_user(order.operator_id, "order:paid", {"orderId": order.id})
     return {"ok": True, "status": order.status.value, "invoiceId": inv.id, "remainingBalance": balance - inv.amount}
-
-
-@router.post("/{order_id}/deliver")
 
 
 @router.post("/{order_id}/deliver")

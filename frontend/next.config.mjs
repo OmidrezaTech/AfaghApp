@@ -11,6 +11,8 @@ const nextConfig = {
       { source: "/api/:path*", destination: `${api}/api/:path*` },
       { source: "/uploads/:path*", destination: `${api}/uploads/:path*` },
       { source: "/socket.io/:path*", destination: `${api}/socket.io/:path*` },
+      { source: "/docs/:path*", destination: `${api}/docs/:path*` },
+      { source: "/openapi.json", destination: `${api}/openapi.json` },
     ];
   },
 };

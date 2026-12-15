@@ -24,7 +24,11 @@ PERMISSION_LABELS: dict[str, str] = {
     for item in group["items"]
 }
 
-bearer_scheme = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    bearerFormat="JWT",
+    description="در Swagger فقط مقدار token را وارد کنید. اپ موبایل آن را با قالب Bearer <token> می‌فرستد.",
+)
 
 
 def create_access_token(user: User) -> str:

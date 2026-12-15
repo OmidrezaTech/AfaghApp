@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.chat import Conversation, Message
+from app.models.mobile_operation import MobileOperationReceipt
 from app.models.order import Order, OrderStatus
 from app.models.user import User, UserRole
 from app.services import notify
@@ -89,6 +90,20 @@ async def send_message(
     db: AsyncSession = Depends(get_db),
 ):
     conv = await _get_conversation(order_id, user, db)
+    return await _send_message(conv, user, db, body=body, title=title, meta=meta, file=file)
+
+
+async def _send_message(
+    conv: Conversation,
+    user: User,
+    db: AsyncSession,
+    *,
+    body: str,
+    title: str = "",
+    meta: str = "",
+    file: UploadFile | None = None,
+    receipt: MobileOperationReceipt | None = None,
+):
     if not _can_send(user, conv):
         raise HTTPException(403, "ارسال پیام فقط برای طرفین سفارش")
 
@@ -105,7 +120,7 @@ async def send_message(
 
     file_url = file_name = None
     if file is not None:
-        file_url = await save_upload(file, subdir=f"chat/{order_id}")
+        file_url = await save_upload(file, subdir=f"chat/{conv.order_id}")
         file_name = file.filename
 
     msg = Message(
@@ -119,11 +134,14 @@ async def send_message(
         kind="file" if file else "text",
     )
     db.add(msg)
+    if receipt is not None:
+        await db.flush()
+        receipt.entity_id = msg.id
     await db.commit()
     await db.refresh(msg)
 
     data = _msg_dict(msg)
-    await notify.emit_message_new(order_id, data, [conv.customer_id, conv.operator_id])
+    await notify.emit_message_new(conv.order_id, data, [conv.customer_id, conv.operator_id])
     return data
 
 
