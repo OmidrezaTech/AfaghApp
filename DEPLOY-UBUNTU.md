@@ -19,6 +19,26 @@ Ubuntu 24.04 یا 26.04 LTS انتخاب مناسبی برای این مسیر �
 
 ## ۲. دریافت پروژه و اجرا
 
+### انتقال دستی بستهٔ سرور
+
+اگر بستهٔ `AfaghApp-server.tar.gz` را دارید، آن را به پوشهٔ خانگی کاربر SSH روی سرور کپی کنید. بسته شامل اسکریپت، Compose، Caddy و فایل‌های وب و بک‌اند است. روی Ubuntu، Docker Engine و افزونهٔ Compose را طبق راهنمای رسمی نصب و فعال کنید. [نصب Docker Engine و Compose روی Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+
+در سرور با همان کاربر SSH این فرمان‌ها را اجرا کنید. مقدار `YOUR_SERVER_IPV4` را با IPv4 عمومی سرور جایگزین کنید. اگر دامنه یا ایمیل SSL متفاوت است، گزینه‌های `--domain` و `--email` را هم اضافه کنید.
+
+```bash
+mkdir -p ~/apps/AfaghApp
+tar -xzf ~/AfaghApp-server.tar.gz -C ~/apps/AfaghApp
+cd ~/apps/AfaghApp
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl openssl libc-bin iproute2
+bash deploy-server.sh --check --server-ip YOUR_SERVER_IPV4
+bash deploy-server.sh --manual --server-ip YOUR_SERVER_IPV4
+```
+
+`--manual` از Docker نصب‌شده برای ساخت و اجرای سرویس‌های آفاق‌اپ استفاده می‌کند. دستورها را در حساب کاربری یکسان اجرا کنید تا مسیر کلیدهای اجرا یکسان بماند. برای به‌روزرسانی با بستهٔ بعدی، آن را در پوشهٔ تازه باز کنید و اسکریپت را با همان کاربر اجرا کنید تا نصب از همان volumeها و کلیدها استفاده کند.
+
+### دریافت از Git و نصب خودکار
+
 مخزن خصوصی است؛ با حساب دارای دسترسی آن را دریافت کنید یا فایل‌های پروژه را روی سرور کپی کنید. ورود Git را روی خود سرور انجام دهید و توکن را در فایل پروژه یا فرمان ذخیره نکنید.
 
 ```bash

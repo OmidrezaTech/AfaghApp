@@ -11,6 +11,7 @@ domain="${DOMAIN:-}"
 email="${ACME_EMAIL:-}"
 server_ip=""
 mode=deploy
+install_packages=true
 
 info() { printf '\n%s\n' "$*"; }
 die() { printf '\nخطا: %s\n' "$*" >&2; exit 1; }
@@ -18,8 +19,9 @@ usage() {
   cat <<'EOF'
 استقرار آفاق‌اپ با Docker و HTTPS خودکار روی سرور Ubuntu
 
-  bash deploy-server.sh [--domain afaghapp.ir] [--email OmidrezaTech@gmail.com]
+  bash deploy-server.sh [--manual] [--domain afaghapp.ir] [--email OmidrezaTech@gmail.com]
                         [--server-ip YOUR_SERVER_IPV4]
+  bash deploy-server.sh --manual             استقرار با Docker و ابزارهای نصب‌شده
   bash deploy-server.sh --check              بررسی بدون نصب یا اجرای سرویس‌ها
   bash deploy-server.sh -- ps                وضعیت سرویس‌ها
   bash deploy-server.sh -- logs --tail=100 caddy
@@ -29,6 +31,7 @@ usage() {
 نامعتبر را حذف کنید و پورت‌های 80/tcp و 443/tcp را در پنل میزبان باز کنید.
 --server-ip تطبیق رکوردهای IPv4 را هم بررسی می‌کند؛ 443/udp برای HTTP/3 اختیاری است.
 در اجرای عادی، Docker در صورت نبودن از مخزن رسمی روی Ubuntu نصب می‌شود.
+در حالت --manual، Docker Compose، curl، openssl، getent و ss باید آماده باشند.
 کلیدها در ~/.local/state/afaghapp/runtime.conf باقی می‌مانند؛ آن را حذف نکنید.
 EOF
 }
@@ -43,6 +46,7 @@ while (($#)); do
         --server-ip) server_ip="$2" ;;
       esac
       shift 2 ;;
+    --manual) install_packages=false; shift ;;
     --check) mode=check; shift ;;
     --help|-h) usage; exit 0 ;;
     --)
@@ -126,7 +130,8 @@ EOF
 }
 
 if ! command -v docker >/dev/null; then
-  [[ "$mode" == deploy ]] || die "Docker نصب نیست؛ اجرای عادی آن را نصب می‌کند."
+  [[ "$mode" == deploy && "$install_packages" == true ]] ||
+    die "Docker و افزونهٔ Compose را مطابق DEPLOY-UBUNTU.md روی سرور نصب کنید."
   install_docker
 fi
 docker_cmd=(docker)
@@ -151,12 +156,12 @@ fi
 
 for dependency in curl openssl getent ss; do
   if ! command -v "$dependency" >/dev/null; then
-    if [[ "$mode" == deploy ]]; then
+    if [[ "$mode" == deploy && "$install_packages" == true ]]; then
       as_root apt-get update
       as_root apt-get install -y ca-certificates curl openssl libc-bin iproute2
       break
     fi
-    die "ابزار $dependency نصب نیست."
+    die "ابزار $dependency روی سرور لازم است. پیش‌نیازهای DEPLOY-UBUNTU.md را ببینید."
   fi
 done
 
@@ -192,8 +197,15 @@ check_dns
 check_ports
 if [[ "$mode" == check ]]; then
   # Validate interpolation without creating a secret file or starting containers.
-  POSTGRES_PASSWORD=check-only JWT_SECRET=check-only "${docker_cmd[@]}" compose \
-    --project-name afaghapp --env-file /dev/null -f "$project_dir/docker-compose.production.yml" config --quiet
+  # A temporary env file also works when sudo does not inherit shell variables.
+  (
+    check_config="$(mktemp)"
+    trap 'rm -f -- "$check_config"' EXIT
+    printf 'POSTGRES_PASSWORD=check-only\nJWT_SECRET=check-only\nDOMAIN=%s\nACME_EMAIL=%s\n' \
+      "$domain" "$email" > "$check_config"
+    "${docker_cmd[@]}" compose --project-name afaghapp --env-file "$check_config" \
+      -f "$project_dir/docker-compose.production.yml" config --quiet
+  )
   info "بررسی تنظیمات و پورت‌های محلی موفق بود. دامنه: $domain | ایمیل SSL: $email"
   info "این بررسی گواهی صادر نمی‌کند؛ DNS باید به همین سرور برسد و پورت‌های وب از اینترنت باز باشند."
   exit 0

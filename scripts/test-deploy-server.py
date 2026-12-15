@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -96,6 +97,16 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertFalse(self.launched())
         self.assertTrue(any("config" in call["args"] for call in self.calls()))
+
+    def test_manual_mode_requires_preinstalled_docker(self):
+        limited_tools = self.directory / "manual-tools"
+        limited_tools.mkdir()
+        for name in ("bash", "dirname"):
+            (limited_tools / name).symlink_to(shutil.which(name))
+        result = self.run_script("--manual", success=False, PATH=str(limited_tools))
+        self.assertIn("Docker و افزونهٔ Compose را مطابق DEPLOY-UBUNTU.md", result.stderr)
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.launched())
 
     def test_new_install_then_rerun_preserves_keys_and_permissions(self):
         self.run_script("--domain", "AfaghApp.ir", "--server-ip", "198.51.100.10")
