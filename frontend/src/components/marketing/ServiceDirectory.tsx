@@ -10,10 +10,12 @@ import { money } from "@/lib/types";
 
 export default function ServiceDirectory({
   services,
+  initialQuery = "",
 }: {
   services: ServiceRow[];
+  initialQuery?: string;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState<number | null>(null);
   const search = normalizeSearch(query);
   const filtered = services.filter(
@@ -31,11 +33,10 @@ export default function ServiceDirectory({
   return (
     <div className="service-directory">
       <header className="directory-header">
-        <span className="eyebrow">یک راه ساده برای کارهای شما</span>
-        <h1>چه کاری را به آفاق می‌سپارید؟</h1>
+        <h1>خدمات و تعرفه‌ها</h1>
         <p>
-          خدمت را پیدا کنید، نرخ پایه را ببینید و با آگاهی درخواست بدهید. مبلغ
-          نهایی پس از بررسی، در فاکتور مشخص می‌شود.
+          خدمت موردنظرتان را پیدا کنید، قیمت پایه را ببینید و برای توضیحات یا
+          ثبت درخواست، همان خدمت را باز کنید.
         </p>
         <label className="customer-list-search">
           <Icon name="search" size={21} />
@@ -85,11 +86,8 @@ export default function ServiceDirectory({
       </p>
       {filtered.length ? (
         <div className="directory-grid">
-          {filtered.map((service, index) => (
-            <section
-              className={`directory-card discovery-tone-${index % 4}`}
-              key={service.id}
-            >
+          {filtered.map((service) => (
+            <section key={service.id} className="directory-card">
               <header>
                 <span className="service-icon">
                   <Icon name={serviceIcon(service.name)} size={24} />
@@ -109,14 +107,23 @@ export default function ServiceDirectory({
               {service.description && (
                 <p className="directory-description">{service.description}</p>
               )}
-              <ul>
-                {service.items.map((item) => (
-                  <li key={item.id}>
-                    <span>{item.name}</span>
-                    <strong>{money(item.price)}</strong>
-                  </li>
-                ))}
-              </ul>
+              {service.items.length > 0 ? (
+                <ul aria-label="قیمت پایهٔ خدمات این دسته">
+                  {service.items.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        href={`/services/${service.slug}#service-${item.id}`}
+                        className="directory-item-link"
+                      >
+                        <span>{item.name}</span>
+                        <strong><span className="sr-only">قیمت پایه </span>{money(item.price)}</strong>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="directory-description">هنوز خدمتی در این دسته ثبت نشده است.</p>
+              )}
               <Link
                 href={`/services/${service.slug}`}
                 className="directory-card-link"
@@ -160,6 +167,14 @@ export default function ServiceDirectory({
           }
         />
       )}
+      <section className="card mt-6 space-y-2 p-5 sm:p-6" aria-labelledby="directory-pricing-heading">
+        <h2 id="directory-pricing-heading" className="text-base font-bold">قیمت پایه و مبلغ نهایی</h2>
+        <p className="text-sm leading-7 text-muted">
+          ثبت‌نام و ارسال درخواست رایگان است و اشتراک ماهانه ندارد. تعرفه‌ها
+          به تومان‌اند. کارشناس پس از بررسی درخواست، شرح کار و مبلغ نهایی را
+          در فاکتور همان سفارش می‌فرستد تا پیش از پرداخت بررسی کنید.
+        </p>
+      </section>
       <div className="service-help">
         <span>
           <Icon name="headset" size={20} />

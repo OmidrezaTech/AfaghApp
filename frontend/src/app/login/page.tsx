@@ -311,16 +311,6 @@ export default function LoginPage() {
                 >
                   {loading ? "در حال ارسال..." : "دریافت کد تایید"}
                 </button>
-                <div className="divider" />
-                <Link
-                  href={`/register-operator?phone=${encodeURIComponent(phone)}`}
-                  className="flex items-center justify-center gap-1.5 text-sm font-bold text-accent hover:underline"
-                >
-                  می‌خواهم اپراتور شوم
-                  <span className="text-[13px] font-medium text-muted">
-                    (ثبت‌نام اپراتور)
-                  </span>
-                </Link>
               </div>
             )}
 
@@ -432,16 +422,6 @@ export default function LoginPage() {
                 >
                   {loading ? "در حال ثبت..." : "ثبت و ورود به پنل"}
                 </button>
-                <p className="text-center text-[13px] text-muted">
-                  اگر اپراتور هستید، بعداً می‌توانید از{" "}
-                  <Link
-                    href={`/register-operator?phone=${encodeURIComponent(phone)}`}
-                    className="text-accent underline"
-                  >
-                    ثبت‌نام اپراتور
-                  </Link>{" "}
-                  استفاده کنید.
-                </p>
               </div>
             )}
           </form>

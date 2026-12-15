@@ -4,18 +4,13 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Alert, Empty, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
+import { noticeDate, tehranDateTimeInput } from "@/lib/announcementSchedule";
+import type { Announcement } from "@/lib/publicApi";
 import { faDate } from "@/lib/types";
 
-interface Ann {
-  id: number;
-  title: string;
-  body: string;
-  level: "info" | "success" | "warn" | "danger";
-  link: string | null;
-  linkLabel: string | null;
+interface Ann extends Announcement {
   isPublished: boolean;
   isPublic: boolean;
-  publishedAt: string | null;
   createdAt: string | null;
 }
 
@@ -25,6 +20,10 @@ const EMPTY = {
   level: "info" as Ann["level"],
   link: "",
   linkLabel: "",
+  startsAt: "",
+  deadlineAt: "",
+  sourceName: "",
+  sourceUrl: "",
   isPublished: true,
   isPublic: true,
 };
@@ -77,6 +76,10 @@ export default function AdminAnnouncementsPage() {
         level: form.level,
         link: form.link.trim() || null,
         linkLabel: form.linkLabel.trim() || null,
+        startsAt: form.startsAt || null,
+        deadlineAt: form.deadlineAt || null,
+        sourceName: form.sourceName.trim() || null,
+        sourceUrl: form.sourceUrl.trim() || null,
         isPublished: form.isPublished,
         isPublic: form.isPublic,
       };
@@ -85,7 +88,7 @@ export default function AdminAnnouncementsPage() {
         setMsg("اطلاعیه بروزرسانی شد");
       } else {
         await api.post("/api/admin/announcements", payload);
-        setMsg("اطلاعیه منتشر شد و به همه کاربران اطلاع داده شد");
+        setMsg(form.isPublished ? "اطلاعیه منتشر شد" : "پیش‌نویس ذخیره شد");
       }
       setForm({ ...EMPTY });
       setEditing(null);
@@ -125,6 +128,10 @@ export default function AdminAnnouncementsPage() {
       level: a.level,
       link: a.link ?? "",
       linkLabel: a.linkLabel ?? "",
+      startsAt: tehranDateTimeInput(a.startsAt),
+      deadlineAt: tehranDateTimeInput(a.deadlineAt),
+      sourceName: a.sourceName ?? "",
+      sourceUrl: a.sourceUrl ?? "",
       isPublished: a.isPublished,
       isPublic: a.isPublic,
     });
@@ -140,8 +147,7 @@ export default function AdminAnnouncementsPage() {
           اطلاعیه‌ها
         </h1>
         <p className="mt-1 text-xs leading-6 text-muted">
-          خبرهای مهم خدمات را منتشر کنید تا در بنر بالای پنل کاربران و صفحه اصلی
-          سایت دیده شود.
+          برای نمایش خبر ثبت‌نام یا آزمون در سایت، منبع آن را وارد کنید و نمایش عمومی را فعال کنید.
         </p>
       </header>
 
@@ -157,7 +163,7 @@ export default function AdminAnnouncementsPage() {
         <input
           aria-label="عنوان"
           className="input"
-          placeholder="عنوان اطلاعیه — مثلاً: «تغییر ساعت پاسخ‌گویی پشتیبانی»"
+          placeholder="عنوان اطلاعیه، مانند «ثبت‌نام آزمون زبان»"
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
         />
@@ -209,6 +215,55 @@ export default function AdminAnnouncementsPage() {
             placeholder="متن دکمه لینک (اختیاری) — مثلاً: مشاهده خدمات"
             value={form.linkLabel}
             onChange={(e) => setForm({ ...form, linkLabel: e.target.value })}
+          />
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-[13px] font-bold text-muted">زمان‌بندی به وقت تهران</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-sm">
+              زمان شروع
+              <input
+                type="datetime-local"
+                step="1"
+                dir="ltr"
+                className="input mt-1"
+                value={form.startsAt}
+                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+              />
+            </label>
+            <label className="text-sm">
+              پایان مهلت
+              <input
+                type="datetime-local"
+                step="1"
+                dir="ltr"
+                className="input mt-1"
+                value={form.deadlineAt}
+                onChange={(e) => setForm({ ...form, deadlineAt: e.target.value })}
+              />
+            </label>
+          </div>
+        </fieldset>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input
+            aria-label="نشانی منبع"
+            className="input"
+            type="url"
+            dir="ltr"
+            maxLength={1000}
+            placeholder="https://"
+            value={form.sourceUrl}
+            onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })}
+          />
+          <input
+            aria-label="نام منبع"
+            className="input"
+            maxLength={120}
+            placeholder="نام منبع خبر"
+            value={form.sourceName}
+            onChange={(e) => setForm({ ...form, sourceName: e.target.value })}
           />
         </div>
 
@@ -287,7 +342,7 @@ export default function AdminAnnouncementsPage() {
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
-                <span>{faDate(a.publishedAt ?? a.createdAt)}</span>
+                <span>{a.deadlineAt ? `پایان مهلت ${noticeDate(a.deadlineAt)}` : faDate(a.publishedAt ?? a.createdAt)}</span>
                 <span className="flex items-center gap-2">
                   {a.link && (
                     <span className="truncate text-accent" dir="ltr">

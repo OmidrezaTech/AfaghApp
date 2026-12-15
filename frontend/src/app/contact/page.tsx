@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PublicShell from "@/components/PublicShell";
 import Icon from "@/components/Icon";
+import ContactDetails from "@/components/marketing/ContactDetails";
 import { getSite } from "@/lib/publicApi";
 
 export const dynamic = "force-dynamic";
@@ -66,8 +67,7 @@ export default async function ContactPage() {
         <header className="space-y-3">
           <h1 className="text-3xl font-semibold">تماس با ما</h1>
           <p className="max-w-2xl text-sm leading-8 text-muted">
-            برای هر سؤالی درباره خدمات، سفارش یا همکاری، از یکی از راه‌های زیر
-            استفاده کنید.
+            برای سؤال درباره خدمات یا سفارش، از یکی از راه‌های زیر استفاده کنید.
           </p>
         </header>
 
@@ -85,28 +85,7 @@ export default async function ContactPage() {
 
         <section className="card space-y-4 p-6">
           <h2 className="text-lg font-semibold">اطلاعات تماس</h2>
-          <dl className="space-y-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-              <dt className="text-muted">پشتیبانی تلفنی</dt>
-              <dd className="font-bold" dir="ltr">
-                {site.phone || "—"}
-              </dd>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-              <dt className="text-muted">ایمیل</dt>
-              <dd className="font-bold" dir="ltr">
-                {site.email || "—"}
-              </dd>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <dt className="text-muted">نشانی</dt>
-              <dd className="font-bold">{site.address || "—"}</dd>
-            </div>
-          </dl>
-          <p className="text-[13px] text-muted">
-            اطلاعات تماس از پنل تنظیمات مدیریت می‌شود؛ در صورت خالی بودن، از پنل
-            کاربری پیام بدهید.
-          </p>
+          <ContactDetails site={site} />
         </section>
 
         <div className="flex flex-wrap gap-3">

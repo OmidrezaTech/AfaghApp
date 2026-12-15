@@ -1682,17 +1682,11 @@ async function main() {
       const header = page.locator(".site-navigation");
       const box = await header.boundingBox();
       assert.ok(box && box.height < 100 && box.width >= 1400);
-      const submenu = header.getByRole("button", {
-        name: "زیرمنوی خدمات",
-        exact: true,
-      });
-      await submenu.click();
-      await header.locator(".site-header-submenu").waitFor();
-      await page.keyboard.press("Escape");
-      assert.equal(await submenu.getAttribute("aria-expanded"), "false");
-      await submenu.press("ArrowDown");
+      assert.equal(await header.getByRole("button", { name: /زیرمنو/ }).count(), 0);
+      assert.equal(await header.getByRole("link", { name: "وبلاگ", exact: true }).getAttribute("href"), "/blog");
+      assert.equal(await header.getByRole("link", { name: "اطلاعیه‌ها", exact: true }).getAttribute("href"), "/announcements");
       await header
-        .getByRole("link", { name: "همهٔ خدمات", exact: true })
+        .getByRole("link", { name: "خدمات", exact: true })
         .click();
       await page.waitForURL("**/services");
       await page.locator(".directory-card").first().waitFor();
@@ -1712,10 +1706,8 @@ async function main() {
           box && box.width <= 361 && box.height >= 890 && box.x >= 650,
           "Tablet navigation opens as a right-side drawer",
         );
-        await dialog
-          .getByRole("button", { name: "زیرمنوی خدمات", exact: true })
-          .click();
-        await dialog.locator(".site-header-submenu").waitFor();
+        assert.equal(await dialog.getByRole("button", { name: /زیرمنو/ }).count(), 0);
+        assert.equal(await dialog.getByRole("link", { name: "وبلاگ", exact: true }).getAttribute("href"), "/blog");
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });
         assert.equal(
@@ -1897,61 +1889,18 @@ async function main() {
       { width: 390 },
     );
     await scenario(
-      "landing-story-motion",
+      "landing-static-hero",
       null,
       "/",
       async ({ page }) => {
-        const stage = page.locator(".story-stage");
-        await page.locator(".story-chapters button").first().click();
-        await stage.scrollIntoViewIfNeeded();
-        await stage
-          .getByRole("button", { name: "پخش مراحل", exact: true })
-          .click();
-        await page
-          .getByLabel("نمایش مراحل یک درخواست؛ گفتگو و مدارک", { exact: true })
-          .waitFor({ timeout: 15000 });
-        await stage
-          .getByRole("button", { name: "توقف نمایش", exact: true })
-          .click();
-        await page
-          .getByRole("button", { name: /تحویل و تأیید نتیجه را بگیرید/ })
-          .click();
-        await stage
-          .getByRole("heading", { name: "نتیجهٔ کار آماده است", exact: true })
-          .waitFor();
-        const animated = await page
-          .locator(".story-scene-body")
-          .evaluate((el) =>
-            el
-              .getAnimations({ subtree: true })
-              .some((a) => a.playState === "running"),
-          );
-        assert.equal(
-          animated,
-          true,
-          "A new scene visibly animates rather than jumping between static frames",
-        );
-        await stage
-          .getByRole("button", { name: "پخش مراحل", exact: true })
-          .click();
-        await stage
-          .getByRole("heading", { name: "چه خدمتی نیاز دارید؟", exact: true })
-          .waitFor();
-        await page.emulateMedia({ reducedMotion: "reduce" });
-        await stage
-          .getByRole("button", { name: "توقف نمایش", exact: true })
-          .waitFor({ state: "detached" });
-        assert.ok(
-          await page
-            .locator(".story-scene-body h3")
-            .evaluate(
-              (el) =>
-                parseFloat(getComputedStyle(el).animationDuration) < 0.001,
-            ),
-          "Reduced motion disables the scene entrance",
-        );
+        const photo = page.locator(".landing-image");
+        await photo.getByRole("img").waitFor();
+        await page.getByText("کار شما، مرحله به مرحله روشن است.", { exact: true }).waitFor();
+        assert.equal(await photo.getByRole("button").count(), 0);
+        assert.equal(await page.locator(".story-stage").count(), 0);
+        assert.equal(await page.locator(".site-brand img").count(), 0);
       },
-      { width: 1440, motion: true },
+      { width: 1440 },
     );
   } finally {
     await browser.close();

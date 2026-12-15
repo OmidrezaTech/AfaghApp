@@ -1,47 +1,50 @@
 import type { Metadata } from "next";
+import "./landing-story.css";
 import HomeExperience from "@/components/marketing/HomeExperience";
-import HomeSections from "@/components/marketing/HomeSections";
-import {
-  AnnouncementBar,
-  SiteFooter,
-  SiteNav,
-} from "@/components/marketing/chrome";
+import HomeSections, { HomeNotices } from "@/components/marketing/HomeSections";
+import HeroArtwork, { heroImage } from "@/components/marketing/HeroArtwork";
+import LandingMotion from "@/components/marketing/LandingMotion";
+import JsonLd from "@/components/marketing/JsonLd";
+import { siteUrl } from "@/lib/siteUrl";
+import { SiteFooter, SiteNav } from "@/components/marketing/chrome";
 import {
   getAnnouncements,
-  getCategories,
+  getPosts,
   getServices,
   getSite,
   getStats,
 } from "@/lib/publicApi";
 
-export const dynamic = "force-dynamic";
-
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
+  const title = `خدمات اداری آنلاین و پیگیری درخواست | ${site.siteName}`;
+  const image = {
+    url: `${siteUrl}${heroImage.path}`,
+    width: heroImage.width,
+    height: heroImage.height,
+    alt: heroImage.alt,
+    type: "image/jpeg",
+  };
   return {
-    title: `${site.siteName} | ${site.tagline}`,
+    title,
     description: site.description,
-    keywords: [
-      "خدمات اداری آنلاین",
-      "ثبت شرکت آنلاین",
-      "استعلام خلافی",
-      "اظهارنامه مالیاتی",
-      "انجام خدمات بدون مراجعه حضوری",
-    ],
     alternates: { canonical: "/" },
     openGraph: {
-      title: `${site.siteName} | ${site.tagline}`,
+      title,
       description: site.description,
       type: "website",
       locale: "fa_IR",
       siteName: site.siteName,
+      url: `${siteUrl}/`,
+      images: [image],
     },
     twitter: {
       card: "summary_large_image",
-      title: site.siteName,
+      title,
       description: site.description,
+      images: [image],
     },
-    robots: { index: true, follow: true },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
   };
 }
 
@@ -81,12 +84,12 @@ const FAQ = [
 ];
 
 export default async function Home() {
-  const [site, stats, services, announcements, blogCats] = await Promise.all([
+  const [site, stats, services, posts, notices] = await Promise.all([
     getSite(),
     getStats(),
     getServices(),
+    getPosts(3),
     getAnnouncements(),
-    getCategories(),
   ]);
 
   // داده ساختاریافته: فقط اطلاعاتی که واقعاً داریم
@@ -95,27 +98,46 @@ export default async function Home() {
     "@graph": [
       {
         "@type": "Organization",
-        "@id": "#org",
+        "@id": `${siteUrl}/#org`,
         name: site.siteName,
-        url: "/",
+        url: `${siteUrl}/`,
         description: site.description,
-        logo: "/afagh-logo.png",
+        logo: `${siteUrl}/afagh-logo.png`,
         ...(site.phone ? { telephone: site.phone } : {}),
         ...(site.email ? { email: site.email } : {}),
       },
       {
         "@type": "WebSite",
-        "@id": "#site",
+        "@id": `${siteUrl}/#site`,
         name: site.siteName,
-        url: "/",
+        url: `${siteUrl}/`,
         inLanguage: "fa-IR",
-        publisher: { "@id": "#org" },
+        publisher: { "@id": `${siteUrl}/#org` },
+      },
+      {
+        "@type": "WebPage",
+        "@id": `${siteUrl}/#webpage`,
+        url: `${siteUrl}/`,
+        name: `خدمات اداری آنلاین ${site.siteName}`,
+        description: site.description,
+        inLanguage: "fa-IR",
+        isPartOf: { "@id": `${siteUrl}/#site` },
+        mainEntity: { "@id": `${siteUrl}/#administrative-services` },
+        primaryImageOfPage: {
+          "@type": "ImageObject",
+          contentUrl: `${siteUrl}${heroImage.path}`,
+          caption: heroImage.alt,
+          width: heroImage.width,
+          height: heroImage.height,
+        },
       },
       {
         "@type": "Service",
+        "@id": `${siteUrl}/#administrative-services`,
+        url: `${siteUrl}/services`,
         name: site.siteName,
         serviceType: "خدمات اداری آنلاین",
-        provider: { "@id": "#org" },
+        provider: { "@id": `${siteUrl}/#org` },
         areaServed: "IR",
         hasOfferCatalog: {
           "@type": "OfferCatalog",
@@ -124,8 +146,9 @@ export default async function Home() {
             s.items.map((i) => ({
               "@type": "Offer",
               name: i.name,
-              price: i.price,
-              priceCurrency: "IRT",
+              price: i.price * 10,
+              priceCurrency: "IRR",
+              url: `${siteUrl}/services/${s.slug}#service-${i.id}`,
               itemOffered: { "@type": "Service", name: i.name },
             })),
           ),
@@ -133,7 +156,7 @@ export default async function Home() {
       },
       {
         "@type": "FAQPage",
-        "@id": "#faq",
+        "@id": `${siteUrl}/#faq`,
         mainEntity: FAQ.map((f) => ({
           "@type": "Question",
           name: f.q,
@@ -168,30 +191,15 @@ export default async function Home() {
   ].filter(Boolean) as { v: string; l: string }[];
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+    <div className="landing-page flex min-h-screen flex-col">
+      <JsonLd value={jsonLd} />
 
-      <SiteNav
-        siteName={site.siteName}
-        services={services.map((s) => ({
-          name: s.name,
-          slug: s.slug,
-          count: s.items.length,
-        }))}
-        blogs={blogCats.map((b) => ({
-          name: b.name,
-          slug: b.slug,
-          count: b.count,
-        }))}
-      />
-      <AnnouncementBar items={announcements} />
+      <SiteNav siteName={site.siteName} />
 
-      <HomeExperience services={services}>
-        <HomeSections stats={statCards} faq={FAQ} />
+      <HomeExperience services={services} artwork={<HeroArtwork siteName={site.siteName} />} announcements={<HomeNotices notices={notices} />}>
+        <HomeSections stats={statCards} faq={FAQ} posts={posts} site={site} />
       </HomeExperience>
+      <LandingMotion />
 
       <SiteFooter site={site} />
     </div>

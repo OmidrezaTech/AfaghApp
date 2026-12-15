@@ -43,6 +43,11 @@ const LEGACY_MELI_KEYS = [
 
 const ON_VALUES = ["1", "true", "yes", "on", "فعال"];
 const onValue = (v?: string) => ON_VALUES.includes((v ?? "").toLowerCase());
+const CONTACT_FIELDS = [
+  { key: "support_phone", label: "تلفن پشتیبانی", type: "tel" },
+  { key: "support_email", label: "ایمیل پشتیبانی", type: "email" },
+  { key: "support_address", label: "نشانی تماس", type: "text" },
+];
 
 export default function AdminSettings() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -230,7 +235,9 @@ export default function AdminSettings() {
     (r) =>
       !commissionKeys.includes(r.key) &&
       !MELI_KEYS.includes(r.key) &&
-      !LEGACY_MELI_KEYS.includes(r.key),
+      !LEGACY_MELI_KEYS.includes(r.key) &&
+      !CONTACT_FIELDS.some(({ key }) => key === r.key) &&
+      !["public_guides_and_notices_initialized", "recruitment_guides_unpublished", "home_notice_examples_initialized", "external_registration_notices_initialized"].includes(r.key),
   );
 
   const isOn = onValue(drafts.melipayamak_enabled);
@@ -260,6 +267,26 @@ export default function AdminSettings() {
       </h1>
       {error && <Alert>{error}</Alert>}
       {ok && <Alert tone="success">{ok}</Alert>}
+
+      <section className="card divide-y divide-line !p-0" aria-labelledby="site-contact-settings">
+        <h2 id="site-contact-settings" className="flex items-center gap-2 p-4 text-sm font-bold">
+          <Icon name="headset" size={17} className="text-accent" /> اطلاعات تماس سایت
+        </h2>
+        {CONTACT_FIELDS.map(({ key, label, type }) => (
+          <form key={key} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center" onSubmit={(event) => {
+            event.preventDefault();
+            void save(key, (drafts[key] ?? "").trim());
+          }}>
+            <label htmlFor={key} className="flex-1 text-sm font-bold">{label}</label>
+            <input id={key} type={type} dir={type === "text" ? "rtl" : "ltr"}
+              className="input sm:max-w-xs sm:flex-1" maxLength={500}
+              value={drafts[key] ?? ""}
+              onChange={(event) => setDrafts({ ...drafts, [key]: event.target.value })}
+            />
+            <button type="submit" className="btn-ghost" aria-label={`ذخیرهٔ ${label}`}>ذخیره</button>
+          </form>
+        ))}
+      </section>
 
       {/* دسترسی سریع به مدیریت کارت‌های واریز */}
       <Link

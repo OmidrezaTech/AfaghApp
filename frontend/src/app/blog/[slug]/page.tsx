@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PublicShell from "@/components/PublicShell";
+import BlogLayout from "@/components/marketing/BlogLayout";
+import JsonLd from "@/components/marketing/JsonLd";
+import { siteUrl } from "@/lib/siteUrl";
 import { getCategories, getPost, getPosts, getSite } from "@/lib/publicApi";
 import { faDate } from "@/lib/types";
 import Icon from "@/components/Icon";
@@ -45,28 +48,24 @@ export default async function BlogPostPage({
   const related = allPosts
     .filter((p) => p.category === post.category && p.slug !== post.slug)
     .slice(0, 3);
-  const otherCats = cats
-    .filter((c) => c.slug !== post.categorySlug)
-    .slice(0, 6);
-
   // مسیر راهنما برای گوگل
   const breadcrumb = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "خانه", item: "/" },
-      { "@type": "ListItem", position: 2, name: "وبلاگ", item: "/blog" },
+      { "@type": "ListItem", position: 1, name: "خانه", item: `${siteUrl}/` },
+      { "@type": "ListItem", position: 2, name: "وبلاگ", item: `${siteUrl}/blog` },
       {
         "@type": "ListItem",
         position: 3,
         name: post.category,
-        item: `/blog/category/${post.categorySlug}`,
+        item: `${siteUrl}/blog/category/${post.categorySlug}`,
       },
       {
         "@type": "ListItem",
         position: 4,
         name: post.title,
-        item: `/blog/${post.slug}`,
+        item: `${siteUrl}/blog/${post.slug}`,
       },
     ],
   };
@@ -80,20 +79,14 @@ export default async function BlogPostPage({
     author: { "@type": "Person", name: post.authorName },
     articleSection: post.category,
     inLanguage: "fa-IR",
+    mainEntityOfPage: `${siteUrl}/blog/${post.slug}`,
   };
 
   return (
     <PublicShell>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(article) }}
-      />
-
-      <div className="space-y-10">
+      <JsonLd value={breadcrumb} />
+      <JsonLd value={article} />
+      <BlogLayout categories={cats} activeCategory={post.categorySlug}>
         <article className="mx-auto max-w-2xl space-y-6">
           {/* مسیر راهنما */}
           <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
@@ -235,28 +228,7 @@ export default async function BlogPostPage({
             </div>
           </section>
         )}
-
-        {/* دسته‌های دیگر — تقویت لینک داخلی */}
-        {otherCats.length > 0 && (
-          <section className="mx-auto max-w-4xl space-y-3 border-t border-line pt-8">
-            <h2 className="text-sm font-semibold">موضوعات دیگر</h2>
-            <div className="flex flex-wrap gap-2">
-              {otherCats.map((c) => (
-                <Link
-                  key={c.slug}
-                  href={`/blog/category/${c.slug}`}
-                  className="chip"
-                >
-                  {c.name}
-                  <span className="opacity-60">
-                    {c.count.toLocaleString("fa-IR")}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
+      </BlogLayout>
     </PublicShell>
   );
 }

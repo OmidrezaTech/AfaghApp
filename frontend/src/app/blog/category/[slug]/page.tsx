@@ -1,164 +1,63 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import BlogLayout, { BlogCards } from "@/components/marketing/BlogLayout";
 import PublicShell from "@/components/PublicShell";
-import { getCategories, getPostsByCategory, getSite } from "@/lib/publicApi";
-import { faDate } from "@/lib/types";
+import JsonLd from "@/components/marketing/JsonLd";
 import Icon from "@/components/Icon";
+import { getCategories, getPostsByCategory, getSite } from "@/lib/publicApi";
+import { siteUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
 
-/** یافتن دسته از روی slug */
-async function findCategory(slug: string) {
-  const cats = await getCategories();
-  return cats.find((c) => c.slug === slug) ?? null;
-}
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  const [categories, site] = await Promise.all([getCategories(), getSite()]);
+  const category = categories.find(({ slug }) => slug === params.slug);
+  if (!category) return { title: `دسته یافت نشد | ${site.siteName}` };
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { slug: string };
-}): Promise<Metadata> {
-  const [cat, site] = await Promise.all([findCategory(params.slug), getSite()]);
-  if (!cat) return { title: `دسته یافت نشد | ${site.siteName}` };
-  const desc =
-    cat.description ||
-    `مقالات دسته «${cat.name}» در وبلاگ ${site.siteName}؛ ${cat.count.toLocaleString("fa-IR")} مطلب آموزشی.`;
+  const description = category.description || `مطالب آموزشی دستهٔ ${category.name} در وبلاگ ${site.siteName}.`;
+  const url = `/blog/category/${category.slug}`;
+  const title = `مقالات ${category.name} | وبلاگ ${site.siteName}`;
   return {
-    title: `مقالات ${cat.name} | وبلاگ ${site.siteName}`,
-    description: desc,
-    keywords: [cat.name, "خدمات اداری", site.siteName],
-    alternates: { canonical: `/blog/category/${cat.slug}` },
-    openGraph: {
-      title: `مقالات ${cat.name}`,
-      description: desc,
-      type: "website",
-      locale: "fa_IR",
-    },
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, type: "website", locale: "fa_IR", url },
   };
 }
 
-export default async function BlogCategoryPage({
-  params,
-}: {
-  params: { slug: string };
-}) {
-  const cat = await findCategory(params.slug);
-  if (!cat) notFound();
+export default async function BlogCategoryPage({ params }: { params: { slug: string } }) {
+  const categories = await getCategories();
+  const category = categories.find(({ slug }) => slug === params.slug);
+  if (!category) notFound();
+  const posts = await getPostsByCategory(category.name);
 
-  const [posts, cats] = await Promise.all([
-    getPostsByCategory(cat.name),
-    getCategories(),
-  ]);
-
-  // مسیر راهنما برای گوگل
   const breadcrumb = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "خانه", item: "/" },
-      { "@type": "ListItem", position: 2, name: "وبلاگ", item: "/blog" },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: cat.name,
-        item: `/blog/category/${cat.slug}`,
-      },
+      { "@type": "ListItem", position: 1, name: "خانه", item: `${siteUrl}/` },
+      { "@type": "ListItem", position: 2, name: "وبلاگ", item: `${siteUrl}/blog` },
+      { "@type": "ListItem", position: 3, name: category.name, item: `${siteUrl}/blog/category/${category.slug}` },
     ],
   };
 
   return (
     <PublicShell>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
-      />
-      <div className="space-y-8">
-        {/* سربرگ دسته */}
+      <JsonLd value={breadcrumb} />
+      <div className="space-y-6">
         <header className="space-y-3">
-          <nav className="flex items-center gap-1.5 text-[13px] text-muted">
-            <Link href="/" className="hover:text-accent">
-              خانه
-            </Link>
-            <Icon name="forward" size={11} />
-            <Link href="/blog" className="hover:text-accent">
-              وبلاگ
-            </Link>
-            <Icon name="forward" size={11} />
-            <span className="text-ink">{cat.name}</span>
+          <nav aria-label="مسیر صفحه" className="flex items-center gap-1.5 text-xs text-muted">
+            <Link href="/" className="hover:text-accent">خانه</Link>
+            <Icon name="forward" size={12} />
+            <Link href="/blog" className="hover:text-accent">وبلاگ</Link>
           </nav>
-          <h1 className="text-3xl font-semibold">دسته «{cat.name}»</h1>
-          <p className="max-w-2xl text-sm leading-8 text-muted">
-            {cat.description || `مقالات آموزشی دسته ${cat.name}.`}
-          </p>
-          <span className="badge w-fit bg-accent/10 text-accent">
-            {cat.count.toLocaleString("fa-IR")} مطلب
-          </span>
+          <h1 className="text-3xl font-semibold">{category.name}</h1>
+          {category.description && <p className="text-sm leading-7 text-muted">{category.description}</p>}
         </header>
-
-        {/* دسته‌های دیگر */}
-        {cats.length > 1 && (
-          <nav
-            aria-label="دسته‌بندی دیگر"
-            className="flex flex-wrap gap-2 border-y border-line py-3"
-          >
-            <Link href="/blog" className="chip">
-              همه مطالب
-            </Link>
-            {cats
-              .filter((c) => c.slug !== cat.slug)
-              .map((c) => (
-                <Link
-                  key={c.slug}
-                  href={`/blog/category/${c.slug}`}
-                  className="chip"
-                >
-                  {c.name}
-                  <span className="opacity-60">
-                    {c.count.toLocaleString("fa-IR")}
-                  </span>
-                </Link>
-              ))}
-          </nav>
-        )}
-
-        {/* مطالب */}
-        {posts.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted">
-            در این دسته هنوز مطلبی منتشر نشده است.
-          </p>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {posts.map((p) => (
-              <article
-                key={p.id}
-                className="card group flex h-full flex-col gap-3 p-5"
-              >
-                <Link
-                  href={`/blog/category/${p.categorySlug}`}
-                  className="badge w-fit bg-accent/10 text-accent transition-colors hover:bg-accent/20"
-                >
-                  {p.category}
-                </Link>
-                <h2 className="text-sm font-bold leading-7">
-                  <Link
-                    href={`/blog/${p.slug}`}
-                    className="transition-colors hover:text-accent"
-                  >
-                    {p.title}
-                  </Link>
-                </h2>
-                <p className="line-clamp-3 text-xs leading-6 text-muted">
-                  {p.excerpt}
-                </p>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-[13px] text-muted">
-                  <span>{p.authorName}</span>
-                  <span>{faDate(p.publishedAt)}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+        <BlogLayout categories={categories} activeCategory={category.slug}>
+          {posts.length > 0 ? <BlogCards posts={posts} /> : <p className="card p-6 text-sm text-muted">هنوز مطلبی در این دسته منتشر نشده است.</p>}
+        </BlogLayout>
       </div>
     </PublicShell>
   );

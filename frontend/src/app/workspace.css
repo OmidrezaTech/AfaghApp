@@ -731,22 +731,6 @@
 .adaptive-workspace .workspace-page-content > :first-child {
   margin-top: 0;
 }
-.site-nav-dropdown-trigger[data-active="true"] {
-  color: rgb(var(--accent-rgb));
-}
-.site-compact-menu .site-nav-dropdown-trigger > span {
-  flex: 1;
-  text-align: start;
-}
-.site-submenu-overview {
-  padding-bottom: 6px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid rgb(var(--line-rgb));
-}
-.site-submenu-overview a {
-  font-weight: 600;
-  color: rgb(var(--accent-rgb));
-}
 
 /* Category rows keep the request form short without shrinking the text. */
 .new-request {

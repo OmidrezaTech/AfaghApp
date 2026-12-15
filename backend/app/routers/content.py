@@ -4,8 +4,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -291,10 +292,9 @@ async def site_content(db: AsyncSession = Depends(get_db)):
     """اطلاعات صفحه معرفی برای رندر سمت سرور (مقادیر پنل تنظیمات قابل ویرایش‌اند)."""
     from app.models.settings import SystemSetting
 
-    settings = {
-        s.key: s.value
-        for s in (await db.execute(select(SystemSetting))).scalars().all()
-    }
+    site_keys = ("site_name", "site_tagline", "site_description", "support_phone", "support_email", "support_address")
+    rows = await db.scalars(select(SystemSetting).where(SystemSetting.key.in_(site_keys)))
+    settings = {row.key: row.value for row in rows}
     cats = (await db.execute(select(ServiceType).where(ServiceType.is_active.is_(True)).order_by(ServiceType.sort_order))).scalars().all()
     return {
         "siteName": settings.get("site_name", "آفاق‌اپ"),
@@ -315,20 +315,20 @@ async def site_content(db: AsyncSession = Depends(get_db)):
 async def list_posts(
     category: str = "",
     db: AsyncSession = Depends(get_db),
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
 ):
     """فهرست مقالات منتشرشده (جدیدترین اول) — برای صفحه /blog."""
-    rows = (
-        (
-            await db.execute(
-                select(BlogPost)
-                .where(BlogPost.is_published.is_(True))
-                .order_by(BlogPost.published_at.desc().nullslast(), BlogPost.id.desc())
-            )
-        )
-        .scalars()
-        .all()
+    query = (
+        select(BlogPost)
+        .where(BlogPost.is_published.is_(True))
+        .order_by(BlogPost.published_at.desc().nullslast(), BlogPost.id.desc())
     )
-    return [post_dict(p) for p in rows if not category or p.category == category]
+    if category:
+        query = query.where(BlogPost.category == category)
+    if limit is not None:
+        query = query.limit(limit)
+    rows = await db.scalars(query)
+    return [post_dict(post) for post in rows]
 
 
 @router.get("/api/blog/categories")

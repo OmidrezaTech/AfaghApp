@@ -45,11 +45,6 @@ const FEATURES = [
     title: "پیگیری درخواست پشتیبانی",
     body: "اگر درباره روند سفارش مشکلی داشتید، از بخش پشتیبانی درخواست بررسی ثبت کنید.",
   },
-  {
-    icon: "users",
-    title: "اپراتور آزاد و موسسه",
-    body: "می‌توانید مستقل سفارش بگیرید یا در یک موسسه با مدیریت، تقویم حضور و تسویه منظم کار کنید.",
-  },
 ];
 
 const STEPS = [
@@ -152,7 +147,7 @@ export default async function AboutPage() {
               چه چیزی {site.siteName} را متفاوت می‌کند؟
             </h2>
           </header>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-3">
             {FEATURES.map((f) => (
               <div key={f.title} className="card-link space-y-3 p-5">
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">

@@ -3,11 +3,11 @@ import "server-only";
 /** آدرس بک‌اند برای fetch سمت سرور (fetch مستقیم، بدون نیاز به لاگین). */
 const SERVER_API = process.env.API_PROXY_TARGET || "http://backend:8000";
 
-async function get<T>(path: string, fallback: T): Promise<T> {
+async function get<T>(path: string, fallback: T, revalidate = 60): Promise<T> {
   try {
     const res = await fetch(`${SERVER_API}${path}`, {
       // داده کم‌تغییر است؛ ۶۰ ثانیه cache کافی است و به SEO آسیب نمی‌زند
-      next: { revalidate: 60 },
+      next: { revalidate },
     });
     if (!res.ok) return fallback;
     return (await res.json()) as T;
@@ -51,7 +51,7 @@ export const getSite = () =>
     email: "",
     address: "",
     categories: [],
-  });
+  }, 0);
 
 export interface BlogCategory {
   /** null برای دسته‌های قدیمی که فقط روی مقاله‌ها هستند و هنوز رکورد ندارند */
@@ -70,14 +70,19 @@ export interface Announcement {
   link: string | null;
   linkLabel: string | null;
   publishedAt: string | null;
+  startsAt: string | null;
+  deadlineAt: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
 }
 
-export const getPosts = () => get<BlogPost[]>("/api/blog", []);
+export const getPosts = (limit?: number) =>
+  get<BlogPost[]>(limit === undefined ? "/api/blog" : `/api/blog?limit=${limit}`, []);
 export const getPost = (slug: string) => get<BlogPost | null>(`/api/blog/${slug}`, null);
 export const getCategories = () => get<BlogCategory[]>("/api/blog/categories", []);
 export const getPostsByCategory = (name: string) =>
   get<BlogPost[]>(`/api/blog?category=${encodeURIComponent(name)}`, []);
-export const getAnnouncements = () => get<Announcement[]>("/api/content/announcements", []);
+export const getAnnouncements = () => get<Announcement[]>("/api/content/announcements", [], 0);
 
 export interface SiteStats {
   customers: number;

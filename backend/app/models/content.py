@@ -74,6 +74,10 @@ class Announcement(Base, TimestampMixin):
     # فقط برای این نقش‌ها؛ خالی = همه کاربران
     audience: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    starts_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_url: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    source_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     # تاریخ پایان نمایش (اختیاری)
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

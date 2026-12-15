@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_permission
@@ -21,6 +23,11 @@ from app.services import notify
 router = APIRouter(tags=["announcements"])
 
 LEVELS = ("info", "success", "warn", "danger")
+TEHRAN = ZoneInfo("Asia/Tehran")
+
+
+def _utc_datetime(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def announcement_dict(a: Announcement) -> dict:
@@ -35,6 +42,10 @@ def announcement_dict(a: Announcement) -> dict:
         "isPublic": a.is_public,
         "audience": a.audience,
         "publishedAt": a.published_at.isoformat() if a.published_at else None,
+        "startsAt": _utc_datetime(a.starts_at).isoformat() if a.starts_at else None,
+        "deadlineAt": _utc_datetime(a.deadline_at).isoformat() if a.deadline_at else None,
+        "sourceUrl": a.source_url,
+        "sourceName": a.source_name,
         "expiresAt": a.expires_at.isoformat() if a.expires_at else None,
         "createdAt": a.created_at.isoformat() if a.created_at else None,
     }
@@ -49,6 +60,30 @@ def _parse_dt(value: str | None) -> datetime | None:
         return None
 
 
+def _schedule_date(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=TEHRAN)).astimezone(timezone.utc)
+
+
+def _validate_schedule(starts_at: datetime | None, deadline_at: datetime | None) -> None:
+    if starts_at and deadline_at and _utc_datetime(starts_at) >= _utc_datetime(deadline_at):
+        raise HTTPException(400, "پایان مهلت باید بعد از زمان شروع باشد")
+
+
+def _source_url(value: str | None) -> str | None:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = urlsplit(cleaned)
+        if parsed.scheme in ("http", "https") and parsed.hostname:
+            return cleaned
+    except ValueError:
+        pass
+    raise HTTPException(400, "لینک منبع باید یک نشانی وب معتبر باشد")
+
+
 async def broadcast_announcement(a: Announcement) -> None:
     """اطلاعیه را real-time به همه کاربران متصل می‌فرستد."""
     payload = {"announcement": announcement_dict(a)}
@@ -61,7 +96,7 @@ async def broadcast_announcement(a: Announcement) -> None:
 
 @router.get("/api/content/announcements")
 async def public_announcements(db: AsyncSession = Depends(get_db)):
-    """اطلاعیه‌های فعال برای بنر بالای سایت (بدون نیاز به ورود)."""
+    """اطلاعیه‌های منتشرشده برای بازدیدکنندگان عمومی، با زمان‌بندی در صورت وجود."""
     now = datetime.now(timezone.utc)
     rows = (
         (
@@ -70,6 +105,8 @@ async def public_announcements(db: AsyncSession = Depends(get_db)):
                 .where(
                     Announcement.is_published.is_(True),
                     Announcement.is_public.is_(True),
+                    or_(Announcement.audience.is_(None), Announcement.audience == ""),
+                    or_(Announcement.expires_at.is_(None), Announcement.expires_at >= now),
                 )
                 .order_by(Announcement.published_at.desc().nullslast(), Announcement.id.desc())
             )
@@ -77,12 +114,7 @@ async def public_announcements(db: AsyncSession = Depends(get_db)):
         .scalars()
         .all()
     )
-    out = []
-    for a in rows:
-        if a.expires_at is not None and a.expires_at < now:
-            continue
-        out.append(announcement_dict(a))
-    return out
+    return [announcement_dict(a) for a in rows]
 
 
 # ----------------------------- پنل مالک -----------------------------
@@ -108,6 +140,10 @@ class AnnouncementIn(BaseModel):
     isPublic: bool = True
     audience: str | None = None
     expiresAt: str | None = None
+    startsAt: datetime | None = None
+    deadlineAt: datetime | None = None
+    sourceUrl: str | None = Field(default=None, max_length=1000)
+    sourceName: str | None = Field(default=None, max_length=120)
 
 
 class AnnouncementUpdate(BaseModel):
@@ -120,6 +156,10 @@ class AnnouncementUpdate(BaseModel):
     isPublic: bool | None = None
     audience: str | None = None
     expiresAt: str | None = None
+    startsAt: datetime | None = None
+    deadlineAt: datetime | None = None
+    sourceUrl: str | None = Field(default=None, max_length=1000)
+    sourceName: str | None = Field(default=None, max_length=120)
 
 
 @router.post("/api/admin/announcements")
@@ -133,6 +173,9 @@ async def admin_create_announcement(
         raise HTTPException(400, "عنوان اطلاعیه کوتاه است")
     if body.level not in LEVELS:
         raise HTTPException(400, "سطح اطلاعیه نامعتبر است")
+    starts_at = _schedule_date(body.startsAt)
+    deadline_at = _schedule_date(body.deadlineAt)
+    _validate_schedule(starts_at, deadline_at)
 
     a = Announcement(
         title=body.title.strip(),
@@ -145,6 +188,10 @@ async def admin_create_announcement(
         audience=(body.audience or "").strip() or None,
         published_at=datetime.now(timezone.utc) if body.isPublished else None,
         expires_at=_parse_dt(body.expiresAt),
+        starts_at=starts_at,
+        deadline_at=deadline_at,
+        source_url=_source_url(body.sourceUrl),
+        source_name=(body.sourceName or "").strip() or None,
         created_by=admin.id,
     )
     db.add(a)
@@ -168,6 +215,15 @@ async def admin_update_announcement(
         raise HTTPException(404, "اطلاعیه یافت نشد")
 
     data = body.model_dump(exclude_unset=True)
+    if "startsAt" in data or "deadlineAt" in data:
+        starts_at = _schedule_date(body.startsAt) if "startsAt" in data else a.starts_at
+        deadline_at = _schedule_date(body.deadlineAt) if "deadlineAt" in data else a.deadline_at
+        _validate_schedule(starts_at, deadline_at)
+        a.starts_at, a.deadline_at = starts_at, deadline_at
+    if "sourceUrl" in data:
+        a.source_url = _source_url(body.sourceUrl)
+    if "sourceName" in data:
+        a.source_name = (body.sourceName or "").strip() or None
     if data.get("title"):
         a.title = str(data["title"]).strip()
     if "body" in data:

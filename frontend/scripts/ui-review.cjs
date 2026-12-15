@@ -657,7 +657,6 @@ async function main() {
       ["contact", "/contact", null],
       ["services", "/services", null],
       ["service", "/services/service-1", null],
-      ["pricing", "/services/price", null],
       ["blog", "/blog", null],
       ["blog-category", "/blog/category/guide", null],
       ["article", "/blog/online-services", null],

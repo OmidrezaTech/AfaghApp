@@ -81,7 +81,7 @@ export default async function ServicePage({
           {
             "@type": "ListItem",
             position: 2,
-            name: "خدمات",
+            name: "خدمات و تعرفه‌ها",
             item: "/services",
           },
           {
@@ -112,7 +112,7 @@ export default async function ServicePage({
         </Link>
         <Icon name="forward" size={12} />
         <Link href="/services" className="hover:text-ink">
-          خدمات
+          خدمات و تعرفه‌ها
         </Link>
         <Icon name="forward" size={12} />
         <span className="font-bold text-ink">{service.name}</span>
@@ -165,7 +165,8 @@ export default async function ServicePage({
                   {service.items.map((i) => (
                     <tr
                       key={i.id}
-                      className="border-b border-line/50 last:border-0"
+                      id={`service-${i.id}`}
+                      className="scroll-mt-24 border-b border-line/50 last:border-0 target:bg-accent/10"
                     >
                       <td className="p-3 font-bold">{i.name}</td>
                       <td className="p-3 text-xs leading-6 text-muted">

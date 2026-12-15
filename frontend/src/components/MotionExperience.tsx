@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 const REVEALS =
-  ".discovery-card, .journey-grid > li, .home-benefits > div, .home-final-cta, .home-section-heading, .customer-next-card, .customer-quick-links > a, .customer-stats > *, .request-category, .story-stage, .home-document-grid > div, .home-role-grid > article";
+  ".discovery-card, .journey-grid > li, .home-benefits > div, .home-final-cta, .home-section-heading, .customer-next-card, .customer-quick-links > a, .customer-stats > *, .request-category, .home-document-grid > div";
 
 /** Progressive motion: content and navigation still work without animation. */
 export default function MotionExperience() {
@@ -40,6 +40,10 @@ export default function MotionExperience() {
   }, []);
 
   useEffect(() => {
+    if (pathname === "/") {
+      previousPath.current = pathname;
+      return;
+    }
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const seen = new WeakSet<Element>();
     const pending = new Set<HTMLElement>();

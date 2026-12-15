@@ -95,6 +95,10 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
     ("blog_posts", "category", "VARCHAR(40) DEFAULT 'عمومی' NOT NULL", "VARCHAR(40) DEFAULT 'عمومی' NOT NULL"),
     ("blog_posts", "is_published", "BOOLEAN DEFAULT FALSE NOT NULL", "INTEGER DEFAULT 0 NOT NULL"),
     ("blog_posts", "published_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    ("announcements", "starts_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    ("announcements", "deadline_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    ("announcements", "source_url", "VARCHAR(1000)", "VARCHAR(1000)"),
+    ("announcements", "source_name", "VARCHAR(120)", "VARCHAR(120)"),
 ]
 
 

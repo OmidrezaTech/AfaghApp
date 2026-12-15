@@ -4,21 +4,26 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.content import BlogCategory, BlogPost
 from app.models.services import ServiceItem, ServiceType
 from app.models.settings import SystemSetting
+from app.services.public_notices import seed_public_notices
 
 logger = logging.getLogger("afagh.seed")
+
+SUPPORT_PHONE = "09106105620"
 
 DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     ("first_run_setup_complete", "false", "راه‌اندازی اولیه تکمیل شده است", False),
     ("operator_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون اپراتور آزاد", True),
     ("institute_commission_percent", str(settings.COMMISSION_PERCENT), "درصد کمیسیون موسسه", True),
-    ("support_phone", "021-0000000", "تلفن پشتیبانی", True),
+    ("support_phone", SUPPORT_PHONE, "تلفن پشتیبانی", True),
+    ("support_email", "", "ایمیل پشتیبانی", True),
+    ("support_address", "", "نشانی تماس", True),
     ("app_title", "آفاق‌اپ", "عنوان سایت", True),
     # ملی پیامک — پیش‌فرض غیرفعال؛ فقط ادمین می‌بیند و از همین پنل تنظیم می‌شود
     # حالت آزمایشی ورود: تا وقتی پیامک راه‌اندازی نشده، کد ثابت پذیرفته می‌شود.
@@ -187,6 +192,116 @@ SEED_POSTS: list[tuple[str, str, str, str, str]] = [
 ]
 
 
+# راهنماهای محصول برای نصب تازه و نسخه‌هایی که از قبل وبلاگ دارند.
+PUBLIC_GUIDES = [
+    (
+        "چطور مدارک را در بانک مدارک ذخیره و برای سفارش ارسال کنیم؟",
+        "using-document-vault",
+        "راهنما",
+        "اطلاعات و فایل‌های پرکاربرد را یک‌بار در بانک مدارک ثبت کنید و در سفارش درست با کارشناس به اشتراک بگذارید.",
+        """بانک مدارک برای اطلاعاتی است که هنگام ثبت یا پیگیری چند سفارش دوباره لازم می‌شوند. متن و فایل را می‌توانید جدا از گفتگوی سفارش نگه دارید.
+
+## مدرک را قابل پیدا کردن کنید
+از پنل مشتری بانک مدارک را باز کنید. برای هر مورد عنوانی روشن، مثل فرم درخواست یا کد پیگیری، بنویسید. موارد مربوط به یک موضوع را در گروه مشخص بگذارید تا هنگام گفتگو سریع پیدا شوند.
+
+## فقط مدرک مرتبط را برای کارشناس بفرستید
+گفتگوی سفارش را باز کنید و از گزینهٔ ارسال مدارک، موارد مربوط به همان کار را انتخاب کنید. پیش از ارسال بررسی کنید که فایل باز می‌شود و به سفارش درستی پیوست شده است. رمز ورود و کد تأیید پیامکی را در گفتگو نفرستید.
+
+## اگر نسخهٔ تازه‌ای دارید
+برای فایل تازه عنوان متمایز بگذارید و در گفتگو مشخص کنید کدام نسخه باید بررسی شود. کارشناس می‌تواند فایل و پرسش شما را در صفحهٔ همان سفارش کنار هم ببیند.""",
+    ),
+    (
+        "قیمت پایه و مبلغ فاکتور چه فرقی دارند؟",
+        "base-price-and-final-invoice",
+        "پرداخت",
+        "نرخنامه برای برآورد اولیه است. شرح کار و مبلغی که باید بپردازید در فاکتور همان سفارش مشخص می‌شود.",
+        """در صفحهٔ [خدمات و تعرفه‌ها](/services) قیمت پایهٔ هر خدمت نوشته شده است. این عدد برای مقایسهٔ گزینه‌ها پیش از ثبت درخواست به کار می‌آید.
+
+## پیش از ثبت سفارش
+عنوان خدمت و توضیحاتش را بخوانید. اگر کار شما ترکیبی از چند مورد است، آن‌ها را در توضیح سفارش بنویسید تا کارشناس بداند چه نتیجه‌ای می‌خواهید.
+
+## پیش از پرداخت
+وقتی فاکتور در صفحهٔ سفارش آمد، شرح کار، مبلغ و جزئیات را بررسی کنید. اگر موردی مبهم است، پرسش را در گفتگوی همان سفارش مطرح کنید تا پاسخ کنار فاکتور بماند. پس از روشن شدن جزئیات، پرداخت را از گزینهٔ فاکتور انجام دهید.""",
+    ),
+    (
+        "وضعیت سفارش‌ها در پنل آفاق‌اپ چه معنایی دارد؟",
+        "understanding-order-status",
+        "راهنما",
+        "فرق ثبت درخواست، پذیرش، انتظار پرداخت، انجام کار و تحویل نتیجه را بدانید و مرحلهٔ بعد را پیدا کنید.",
+        """برای پیگیری، سفارش موردنظر را از پنل باز کنید. وضعیت بالای صفحه نشان می‌دهد سفارش در کدام مرحله است و پیام‌های کارشناس جزئیات همان مرحله را توضیح می‌دهند.
+
+## ثبت و پذیرش
+پس از ثبت، درخواست برای بررسی در دسترس کارشناسان قرار می‌گیرد. وقتی کارشناس آن را پذیرفت، گفتگو را باز کنید و مدرک یا توضیحات خواسته‌شده را بفرستید.
+
+## فاکتور و انجام کار
+در مرحلهٔ فاکتور، جزئیات و مبلغ را بررسی کنید. پس از پرداخت، وضعیت درخواست را در همان صفحه ببینید. اگر کارشناس مدرک دیگری لازم داشته باشد، پیامش در گفتگو ثبت می‌شود.
+
+## تحویل و تأیید
+فایل و توضیح نتیجه را بررسی کنید. اگر پاسخ با درخواست شما هماهنگ است، تحویل را تأیید کنید. اگر پرسشی باقی مانده، قبل از تأیید در همان سفارش بپرسید.""",
+    ),
+    (
+        "برای ثبت درخواست اداری چه توضیحی بنویسیم؟",
+        "writing-an-admin-request",
+        "معرفی",
+        "با عنوان دقیق، شرح کوتاه و نتیجهٔ مورد انتظار، کارشناس سریع‌تر می‌فهمد برای چه کاری به کمک نیاز دارید.",
+        """از [فهرست خدمات](/services) شروع کنید و دسته‌ای را انتخاب کنید که به موضوع کارتان نزدیک است. بعد از شروع گفتگو، شرح درخواست را در چند جمله بنویسید.
+
+## سه نکته برای شرح درخواست
+- بگویید چه کاری باید انجام شود و چه نتیجه‌ای انتظار دارید.
+- اگر قبلاً اقدامی کرده‌اید، مرحلهٔ فعلی و هر کد پیگیری مرتبط را توضیح دهید.
+- اگر زمان مشخصی دارید، تاریخ را بنویسید و دربارهٔ امکان انجام تا آن زمان از کارشناس بپرسید.
+
+## نمونه برای استعلام مالیاتی
+«می‌خواهم وضعیت پرونده را بررسی کنم. قبلاً درخواست ثبت شده و کد پیگیری دارم. لطفاً بگویید چه مدارکی برای بررسی لازم است.» این شرح، موضوع کار را روشن می‌کند و فرستادن مدارک به درخواست کارشناس موکول می‌شود.""",
+    ),
+    (
+        "از کجا رسید و گردش کیف پول را بررسی کنیم؟",
+        "wallet-and-payment-records",
+        "پرداخت",
+        "برای پیدا کردن سوابق شارژ، مبلغ پرداخت و فاکتور مربوط به درخواست، کیف پول و صفحهٔ سفارش را بررسی کنید.",
+        """کیف پول، سوابق شارژ و پرداخت‌های حساب را نشان می‌دهد. برای دیدن شرح خدمتی که بابت آن پرداخت کرده‌اید، به صفحهٔ همان سفارش بروید.
+
+## شارژ کیف پول و پرداخت فاکتور
+شارژ کیف پول و پرداخت سفارش دو مرحلهٔ جداگانه‌اند. بعد از شارژ، فاکتور سفارش را باز کنید و مبلغ و شرح کار را بررسی کنید. وضعیت پرداخت فاکتور در همان درخواست نمایش داده می‌شود.
+
+## اگر پرداخت را پیدا نکردید
+مبلغ، زمان تراکنش و سفارش مربوط را یادداشت کنید و از پشتیبانی داخل پنل کمک بگیرید. رسید و اطلاعات لازم را در همان مسیر ارسال کنید تا پشتیبانی بتواند مورد درست را بررسی کند.""",
+    ),
+    (
+        "برای پیگیری سفارش از گفتگو استفاده کنیم یا پشتیبانی؟",
+        "order-chat-or-support",
+        "پشتیبانی",
+        "پرسش دربارهٔ مدارک و روند کار را در گفتگوی سفارش مطرح کنید. برای مشکل حساب یا رسیدگی به اختلاف از پشتیبانی کمک بگیرید.",
+        """گفتگوی سفارش برای هماهنگی همان کار است. اگر دربارهٔ مدارک لازم، معنی بخشی از فاکتور یا توضیح نتیجه پرسشی دارید، آن را همان‌جا برای کارشناس بنویسید.
+
+## درخواست پشتیبانی چه زمانی مناسب است؟
+اگر برای ورود به حساب، دیدن تراکنش‌ها یا کار با بخشی از پنل مشکل دارید، از پشتیبانی پیام بفرستید. در توضیحات شماره سفارش مرتبط، مرحله‌ای که در آن گیر کرده‌اید و متن خطا را بنویسید.
+
+## اگر مسئله به نتیجهٔ سفارش مربوط است
+ابتدا در گفتگوی سفارش موضوع را مشخص کنید. اگر مسئله حل نشد و به بررسی رسمی نیاز داشتید، از گزینهٔ شکایت همان سفارش استفاده کنید تا جزئیات برای پشتیبانی قابل پیگیری باشد.""",
+    ),
+]
+
+
+async def seed_public_updates(db: AsyncSession) -> None:
+    marker = "public_guides_and_notices_initialized"
+    if await db.get(SystemSetting, marker) is not None:
+        return
+
+    now = datetime.now(timezone.utc)
+    slugs = [guide[1] for guide in PUBLIC_GUIDES]
+    existing = set(await db.scalars(select(BlogPost.slug).where(BlogPost.slug.in_(slugs))))
+    for index, (title, slug, category, excerpt, body) in enumerate(PUBLIC_GUIDES):
+        if slug not in existing:
+            db.add(BlogPost(
+                title=title, slug=slug, category=category, excerpt=excerpt, body=body,
+                seo_title=title, seo_description=excerpt, author_name="تیم آفاق‌اپ",
+                is_published=True, published_at=now - timedelta(seconds=index),
+            ))
+
+    db.add(SystemSetting(key=marker, value="true", is_public=False))
+
+
 async def seed_defaults(db: AsyncSession) -> None:
     # تنظیمات کارت بانکی قدیمی حذف می‌شوند (جایگزین: جدول کارت‌های واریز)
     stale = await db.scalars(
@@ -207,6 +322,8 @@ async def seed_defaults(db: AsyncSession) -> None:
         existing = await db.scalar(select(SystemSetting).where(SystemSetting.key == key))
         if existing is None:
             db.add(SystemSetting(key=key, value=value, label=label, is_public=is_public))
+        elif key == "support_phone" and existing.value == "021-0000000":
+            existing.value = SUPPORT_PHONE
 
     # Preserve an administrator's existing OTP bodyId when introducing the
     # dedicated OTP setting on an upgraded installation.
@@ -254,15 +371,6 @@ async def seed_defaults(db: AsyncSession) -> None:
             )
         logger.info("دسته‌بندی‌های اولیه وبلاگ ساخته شد")
 
-    # دسته‌هایی که فقط روی مقاله‌ها هستند (داده قدیمی) هم رکورد بگیرند
-    known = set((await db.execute(select(BlogCategory.name))).scalars().all())
-    used = (await db.execute(select(BlogPost.category).distinct())).scalars().all()
-    for name in used:
-        if name and name not in known:
-            db.add(BlogCategory(name=name, slug=category_slug(name), sort_order=len(known), is_active=True))
-            known.add(name)
-            logger.info(f"دسته مقالات قدیمی ساخته شد: {name}")
-
     # مقالات اولیه وبلاگ (فقط یک بار ساخته می‌شوند)
     has_posts = await db.scalar(select(BlogPost).limit(1))
     if has_posts is None:
@@ -283,6 +391,28 @@ async def seed_defaults(db: AsyncSession) -> None:
                 )
             )
         logger.info("مقالات اولیه وبلاگ ساخته شد")
+
+    # Keep the onboarding guides as drafts on both fresh and existing installations.
+    # Record the change once so future edits to their publication state are preserved.
+    retirement_key = "recruitment_guides_unpublished"
+    if await db.get(SystemSetting, retirement_key) is None:
+        await db.execute(
+            update(BlogPost)
+            .where(BlogPost.slug.in_(("operator-vs-institute", "how-to-found-an-institute")))
+            .values(is_published=False)
+        )
+        db.add(SystemSetting(key=retirement_key, value="true", is_public=False))
+
+    await seed_public_updates(db)
+    await seed_public_notices(db)
+
+    # برای دستهٔ مقاله‌های قبلی و راهنماهای جدید فهرست دسته‌بندی را تکمیل کن.
+    known = set(await db.scalars(select(BlogCategory.name)))
+    used = await db.scalars(select(BlogPost.category).distinct())
+    for name in used:
+        if name and name not in known:
+            db.add(BlogCategory(name=name, slug=category_slug(name), sort_order=len(known), is_active=True))
+            known.add(name)
 
     # Encrypt credentials created by older versions without logging their values.
     from app.core.setting_secrets import SECRET_SETTING_KEYS, encrypt_setting

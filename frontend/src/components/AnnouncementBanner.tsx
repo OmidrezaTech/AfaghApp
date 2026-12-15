@@ -16,6 +16,7 @@ export interface Announcement {
   isPublished: boolean;
   isPublic: boolean;
   publishedAt: string | null;
+  sourceUrl?: string | null;
 }
 
 const TONE: Record<string, string> = {
@@ -44,7 +45,7 @@ export default function AnnouncementBanner() {
   useEffect(() => {
     api
       .get<Announcement[]>("/api/content/announcements")
-      .then(setItems)
+      .then((notices) => setItems(notices.filter((notice) => !notice.sourceUrl)))
       .catch(() => setItems([]));
   }, []);
 
@@ -52,7 +53,7 @@ export default function AnnouncementBanner() {
     const socket = getSocket();
     if (!socket) return;
     const onNew = (d: { announcement?: Announcement }) => {
-      if (!d?.announcement) return;
+      if (!d?.announcement || d.announcement.sourceUrl) return;
       setItems((prev) => [
         d.announcement!,
         ...prev.filter((x) => x.id !== d.announcement!.id),
