@@ -45,7 +45,7 @@
   border-radius: 12px;
   font-size: 15px;
   font-weight: 600;
-  box-shadow: 0 5px 12px -8px rgb(24 91 69 / 0.65);
+  box-shadow: 0 5px 12px -8px rgb(var(--brand-rgb) / 0.65);
 }
 .workspace-sidebar-create > svg:last-child {
   margin-inline-start: auto;

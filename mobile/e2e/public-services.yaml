@@ -1,0 +1,11 @@
+appId: ir.afaghapp.android.test
+---
+- launchApp:
+    clearState: true
+- assertVisible: "خدمات آفاق‌اپ"
+- tapOn: "بیشتر"
+- tapOn: "ورود به حساب"
+- assertVisible: "ورود به آفاق‌اپ"
+- assertVisible: "شماره همراه"
+- tapOn: "مشاهدهٔ خدمات"
+- assertVisible: "خدمات آفاق‌اپ"

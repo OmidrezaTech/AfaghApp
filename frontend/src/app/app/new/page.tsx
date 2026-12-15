@@ -20,6 +20,7 @@ export default function NewOrderPage() {
   const router = useRouter();
   const [types, setTypes] = useState<ServiceType[] | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedItemName, setSelectedItemName] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +31,19 @@ export default function NewOrderPage() {
     setTypes(null);
     api
       .get<ServiceType[]>("/api/orders/service-catalog")
-      .then(setTypes)
+      .then((catalog) => {
+        setTypes(catalog);
+        const service = new URLSearchParams(window.location.search).get("service");
+        if (!service || !/^\d{1,10}$/.test(service)) return;
+        for (const type of catalog) {
+          const item = type.items.find((candidate) => String(candidate.id) === service);
+          if (item) {
+            setSelectedId(type.id);
+            setSelectedItemName(item.name);
+            break;
+          }
+        }
+      })
       .catch((event) => {
         setLoadError(event.message);
         setTypes([]);
@@ -46,7 +59,7 @@ export default function NewOrderPage() {
     try {
       const order = await api.post<{ id: number }>("/api/orders", {
         serviceTypeId: selected.id,
-        description: "",
+        description: selectedItemName,
       });
       router.replace(`/app?order=${order.id}`);
     } catch (event: unknown) {
@@ -148,6 +161,7 @@ export default function NewOrderPage() {
                         checked={selectedId === type.id}
                         onChange={() => {
                           setSelectedId(type.id);
+                          if (type.id !== selectedId) setSelectedItemName("");
                           setError("");
                         }}
                         aria-label={type.name}
@@ -159,6 +173,7 @@ export default function NewOrderPage() {
             </fieldset>
           </div>
           <div className="request-submit-actions">
+            {selectedItemName && <p className="text-sm font-bold text-ink">خدمت انتخابی: {selectedItemName}</p>}
             {error && <Alert>{error}</Alert>}
             <button
               type="submit"

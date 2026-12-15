@@ -309,7 +309,7 @@ html {
   padding-bottom: 14px;
 }
 .dock-workspace .instant-chat .message-row.is-mine .message-bubble {
-  background: #185b45;
+  background: rgb(var(--brand-rgb));
   color: #fff;
 }
 .dock-workspace .inbox-row-top > strong {

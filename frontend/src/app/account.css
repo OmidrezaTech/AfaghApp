@@ -904,7 +904,7 @@ body:has(.workspace-floating-action) [aria-label="اعلان‌ها"] {
 .topup-bank-card {
   padding: 22px;
   border-radius: 18px;
-  background: #185b45;
+  background: rgb(var(--brand-rgb));
   color: #fff;
 }
 .topup-bank-card > div {
@@ -936,7 +936,7 @@ body:has(.workspace-floating-action) [aria-label="اعلان‌ها"] {
 .topup-bank-card > small {
   display: block;
   margin-top: 10px;
-  color: #d8eda4;
+  color: #e4ecff;
   font-size: 12px;
 }
 .topup-bank-card > p {

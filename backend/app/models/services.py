@@ -37,6 +37,7 @@ class ServiceItem(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200))
     base_price: Mapped[int] = mapped_column(Integer, default=0)  # تومان
     description: Mapped[str] = mapped_column(String(500), default="")
+    cover_image: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 

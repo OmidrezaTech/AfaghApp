@@ -9,7 +9,7 @@ export default function FirstRunGate() {
   const setupComplete = useRef(false);
   const publicPage =
     pathname === "/" ||
-    ["/about", "/contact", "/announcements"].includes(pathname) ||
+    ["/about", "/contact", "/announcements", "/faq"].includes(pathname) ||
     ["/services", "/blog"].some(
       (path) => pathname === path || pathname.startsWith(`${path}/`),
     );

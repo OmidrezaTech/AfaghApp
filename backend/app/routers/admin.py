@@ -1414,13 +1414,13 @@ async def arbitration_decision(
 
     پول پیش‌تر در صندوق (escrow) است؛ تسویه به‌صورت دو تراکنش انجام می‌شود.
     """
-    complaint = await db.get(Complaint, complaint_id)
+    complaint = await db.get(Complaint, complaint_id, with_for_update=True)
     if complaint is None:
         raise HTTPException(404, "شکایت یافت نشد")
     if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED):
         raise HTTPException(400, "این پرونده قبلاً بسته شده است")
 
-    order = await db.get(Order, complaint.order_id)
+    order = await db.get(Order, complaint.order_id, with_for_update=True)
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
     if order.status != OrderStatus.DISPUTED:
@@ -1553,7 +1553,7 @@ async def arbitration_review(
     db: AsyncSession = Depends(get_db),
 ):
     """بازرس پرونده را «در حال بررسی» می‌کند یا رد می‌کند (بدون صدور رأی مالی)."""
-    complaint = await db.get(Complaint, complaint_id)
+    complaint = await db.get(Complaint, complaint_id, with_for_update=True)
     if complaint is None:
         raise HTTPException(404, "شکایت یافت نشد")
     if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED):

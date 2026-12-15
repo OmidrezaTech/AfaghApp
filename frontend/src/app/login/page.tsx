@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, setToken } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import type { User } from "@/lib/types";
@@ -22,6 +22,13 @@ function mobileInput(value: string) {
   return digits.slice(0, 11);
 }
 
+function customerDestination() {
+  const params = new URLSearchParams(window.location.search);
+  const item = params.get("service");
+  if (item && /^\d{1,10}$/.test(item)) return `/app/new?service=${item}`;
+  return params.get("track") === "1" ? "/app/history" : "/app";
+}
+
 /**
  * ورود بدون انتخاب نقش — سیستم خودش تشخیص می‌دهد کاربر چه نقشی دارد.
  * شماره جدید = مشتری؛ بعد از تایید کد، نام و نام خانوادگی پرسیده می‌شود و مستقیم وارد پنل می‌شود.
@@ -30,6 +37,7 @@ function mobileInput(value: string) {
 export default function LoginPage() {
   const router = useRouter();
   const setAuth = useAuth((s) => s.setAuth);
+  const user = useAuth((s) => s.user);
 
   const [step, setStep] = useState<"phone" | "otp" | "profile">("phone");
   const [phone, setPhone] = useState("");
@@ -44,6 +52,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { remainingSeconds, startCooldown } = useOtpResendCooldown(phone);
+
+  useEffect(() => {
+    const destination = customerDestination();
+    if (user?.role === "customer" && user.status === "active" && destination !== "/app") router.replace(destination);
+  }, [router, user]);
 
   // کارمند به اولین بخشی می‌رود که واقعاً به آن دسترسی دارد؛ اگر هیچ
   // دسترسی‌ای نداشته باشد به پنل کارمندان می‌رود تا پیام روشن ببیند.
@@ -128,7 +141,7 @@ export default function LoginPage() {
       setAuth(r.token, r.user);
       if (r.needsAdminApproval || r.user.status === "pending")
         router.replace(r.user.role === "operator" ? "/operator" : "/pending");
-      else router.replace(homeOf(r.user.role, r.user.permissions));
+      else router.replace(r.user.role === "customer" ? customerDestination() : homeOf(r.user.role, r.user.permissions));
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -152,7 +165,7 @@ export default function LoginPage() {
         ...pending.user,
         fullName: profile.fullName ?? fullName,
       });
-      router.replace("/app");
+      router.replace(customerDestination());
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -220,12 +233,11 @@ export default function LoginPage() {
         <div className="auth-form">
           <div>
             <span className="login-form-symbol">
-              <Icon
-                name={
-                  step === "phone" ? "user" : step === "otp" ? "lock" : "check"
-                }
-                size={24}
-              />
+              {step === "phone" ? (
+                <Image src="/afagh-logo.png" alt="" width={34} height={34} />
+              ) : (
+                <Icon name={step === "otp" ? "lock" : "check"} size={24} />
+              )}
             </span>
             <div
               className="login-step-dots"

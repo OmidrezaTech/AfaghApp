@@ -11,12 +11,11 @@ import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { slug: string };
-}): Promise<Metadata> {
-  const [post, site] = await Promise.all([getPost(params.slug), getSite()]);
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const [post, site] = await Promise.all([getPost(slug), getSite()]);
   if (!post) {
     return { title: `مقاله یافت نشد | ${site.siteName}` };
   }
@@ -36,12 +35,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function BlogPostPage({
-  params,
-}: {
-  params: { slug: string };
-}) {
-  const post = await getPost(params.slug);
+export default async function BlogPostPage({ params }: Props) {
+  const { slug } = await params;
+  const post = await getPost(slug);
   if (!post) notFound();
 
   const [cats, allPosts] = await Promise.all([getCategories(), getPosts()]);

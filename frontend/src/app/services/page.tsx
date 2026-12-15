@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import PublicShell from "@/components/PublicShell";
 import JsonLd from "@/components/marketing/JsonLd";
-import ServiceDirectory from "@/components/marketing/ServiceDirectory";
+import AfCatalog from "@/components/marketing/AfCatalog";
+import AfBreadcrumb, { homeCrumb, servicesCrumb } from "@/components/marketing/AfBreadcrumb";
+import { categoryHref } from "@/lib/landingCatalog";
 import { getServices, getSite } from "@/lib/publicApi";
 import { siteUrl } from "@/lib/siteUrl";
 
@@ -25,9 +27,9 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function ServicesPage({ searchParams }: { searchParams: { q?: string | string[] } }) {
-  const services = await getServices();
-  const initialQuery = typeof searchParams.q === "string" ? searchParams.q : "";
+export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const [services, { q }] = await Promise.all([getServices(), searchParams]);
+  const initialQuery = typeof q === "string" ? q : "";
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -37,14 +39,15 @@ export default async function ServicesPage({ searchParams }: { searchParams: { q
       "@type": "ListItem",
       position: i + 1,
       name: s.name,
-      url: `${siteUrl}/services/${s.slug}`,
+      url: `${siteUrl}${categoryHref(s)}`,
     })),
   };
 
   return (
     <PublicShell>
       <JsonLd value={jsonLd} />
-      <ServiceDirectory key={initialQuery} services={services} initialQuery={initialQuery} />
+      <AfBreadcrumb items={[homeCrumb, servicesCrumb]} />
+      <AfCatalog key={initialQuery} categories={services} title="دسته‌بندی خدمات" text="خدمت موردنیاز را با جستجو یا فیلتر دسته پیدا کنید و تعرفه و جزئیات آن را ببینید." initialQuery={initialQuery} catalogue />
     </PublicShell>
   );
 }

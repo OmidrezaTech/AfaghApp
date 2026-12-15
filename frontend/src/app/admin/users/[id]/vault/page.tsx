@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { Alert, Empty, Spinner } from "@/components/ui";
@@ -34,11 +35,8 @@ interface Payload {
 }
 
 /** مالک: مشاهده بانک مدارک مشتری — فقط خواندنی، برای پشتیبانی و داوری */
-export default function AdminUserVaultPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function AdminUserVaultPage() {
+  const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   // بانک مدارک دو بخش است: متن‌های مهم و فایل‌های مهم
@@ -46,10 +44,10 @@ export default function AdminUserVaultPage({
 
   useEffect(() => {
     api
-      .get<Payload>(`/api/admin/vault/${params.id}`)
+      .get<Payload>(`/api/admin/vault/${id}`)
       .then(setData)
       .catch((e) => setError(e.message));
-  }, [params.id]);
+  }, [id]);
 
   // فقط گروه‌های بخش انتخاب‌شده
   const groups = useMemo(() => {

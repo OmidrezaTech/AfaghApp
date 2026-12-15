@@ -690,7 +690,7 @@
   box-shadow: 0 1px 1px rgb(15 30 60 / 0.015);
 }
 .message-row.is-mine .message-bubble {
-  background: #185b45;
+  background: rgb(var(--brand-rgb));
   border-color: transparent;
   color: #fff;
   border-radius: 16px 16px 4px 16px;

@@ -7,12 +7,15 @@ import { Alert, Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 import { money } from "@/lib/types";
+import { useAuth } from "@/lib/store";
+import LandingImageInput from "@/components/marketing/LandingImageInput";
 
 interface ServiceItem {
   id: number;
   name: string;
   basePrice: number;
   description: string;
+  coverImage?: string | null;
   isActive: boolean;
   sortOrder: number;
 }
@@ -30,6 +33,7 @@ interface ServiceType {
 export default function ServiceItemsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const isOwner = useAuth((state) => state.user?.role === "admin");
   const [t, setT] = useState<ServiceType | null>(null);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -38,6 +42,7 @@ export default function ServiceItemsPage() {
   const [newName, setNewName] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newImage, setNewImage] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
   // ویرایش
@@ -45,6 +50,7 @@ export default function ServiceItemsPage() {
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [editImage, setEditImage] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api
@@ -135,6 +141,7 @@ export default function ServiceItemsPage() {
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
             />
+            {isOwner && <LandingImageInput label="تصویر کارت خدمت" value={newImage} onChange={setNewImage} />}
             <div className="flex gap-2">
               <button
                 className="btn-primary flex-1"
@@ -147,12 +154,14 @@ export default function ServiceItemsPage() {
                         name: newName,
                         basePrice: Number(newPrice) || 0,
                         description: newDesc,
+                        ...(isOwner ? { coverImage: newImage } : {}),
                       }),
                     "زیرخدمت اضافه شد",
                   ).then(() => {
                     setNewName("");
                     setNewPrice("");
                     setNewDesc("");
+                    setNewImage(null);
                     setShowAdd(false);
                   })
                 }
@@ -195,6 +204,7 @@ export default function ServiceItemsPage() {
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                 />
+                {isOwner && <LandingImageInput label="تصویر کارت خدمت" value={editImage} onChange={setEditImage} />}
                 <div className="flex gap-2">
                   <button
                     className="btn-primary flex-1"
@@ -206,6 +216,7 @@ export default function ServiceItemsPage() {
                             name: editName,
                             basePrice: Number(editPrice) || 0,
                             description: editDesc,
+                            ...(isOwner ? { coverImage: editImage } : {}),
                             isActive: it.isActive,
                             sortOrder: it.sortOrder,
                           }),
@@ -253,6 +264,7 @@ export default function ServiceItemsPage() {
                       setEditName(it.name);
                       setEditPrice(String(it.basePrice));
                       setEditDesc(it.description ?? "");
+                      setEditImage(it.coverImage ?? null);
                     }}
                   >
                     <Icon name="pencil" size={15} />

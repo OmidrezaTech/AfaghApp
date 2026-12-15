@@ -7,6 +7,7 @@ import "./dock.css";
 import "./motion.css";
 import "./account.css";
 import "./workspace.css";
+import "./afagh-public.css";
 import MotionExperience from "@/components/MotionExperience";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 import FirstRunGate from "@/components/FirstRunGate";
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f8f7",
+  themeColor: "#f6f8ff",
   width: "device-width",
   initialScale: 1,
 };

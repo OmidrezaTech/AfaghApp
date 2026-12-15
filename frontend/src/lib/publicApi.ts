@@ -101,8 +101,10 @@ export interface SiteStats {
 export interface ServiceItemRow {
   id: number;
   name: string;
+  slug?: string;
   price: number;
   description: string;
+  coverImage?: string | null;
 }
 
 export interface ServiceRow {
@@ -131,3 +133,4 @@ export const getStats = () => get<SiteStats>("/api/content/stats", EMPTY_STATS);
 export const getServices = () => get<ServiceRow[]>("/api/content/services", []);
 export const getService = (slug: string) =>
   get<ServiceRow | null>(`/api/content/services/${slug}`, null);
+export const getLanding = () => get<import("./landingContent").LandingData | null>("/api/content/landing", null, 0);

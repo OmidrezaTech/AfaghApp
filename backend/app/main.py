@@ -48,6 +48,7 @@ from app.routers import (
     notifications,
     mobile_files,
     mobile_sync,
+    landing,
     setup,
 )
 from app.services.seed import seed_defaults
@@ -206,6 +207,7 @@ core_app.include_router(settings_router.router)
 core_app.include_router(notifications.router)
 core_app.include_router(mobile_files.router)
 core_app.include_router(mobile_sync.router)
+core_app.include_router(landing.router)
 core_app.include_router(setup.router)
 
 

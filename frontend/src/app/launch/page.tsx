@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/store";
 import { Spinner } from "@/components/ui";
@@ -33,5 +34,10 @@ export default function PwaLaunchPage() {
     router.replace(HOME_BY_ROLE[user.role] ?? "/login");
   }, [hydrated, token, user, router]);
 
-  return <div className="flex min-h-screen items-center justify-center"><Spinner label="در حال باز کردن آفاق‌اپ..." /></div>;
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-panel">
+      <Image src="/afagh-logo.png" alt="آفاق‌اپ" width={72} height={72} priority />
+      <Spinner label="در حال باز کردن آفاق‌اپ..." />
+    </div>
+  );
 }

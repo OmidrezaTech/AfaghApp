@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "آفاق‌اپ",
+    "slug": "afaghapp",
+    "version": "0.1.0",
+    "scheme": "afaghapp",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#ffffff",
+    "primaryColor": "#2253d7",
+    "icon": "./assets/icon.png",
+    "platforms": ["android"],
+    "android": {
+      "package": "ir.afaghapp.android",
+      "userInterfaceStyle": "light",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1e4dd4"
+      },
+      "versionCode": 1,
+      "allowBackup": false,
+      "predictiveBackGestureEnabled": true
+    },
+    "extra": { "supportsRTL": true, "forcesRTL": true }
+  }
+}

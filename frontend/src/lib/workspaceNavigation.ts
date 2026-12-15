@@ -220,6 +220,7 @@ const NAV: Record<Role, Entry[]> = {
       perm: "content",
       children: [
         { href: "/admin/blog", label: "مدیریت مطالب", icon: "clip" },
+        { href: "/admin/landing", label: "ویرایش لندینگ", icon: "pencil" },
         { href: "/admin/blog/new", label: "مطلب جدید", icon: "plus" },
         { href: "/admin/blog/categories", label: "دسته‌بندی‌ها", icon: "tag" },
         { href: "/admin/announcements", label: "اطلاعیه‌ها", icon: "bell" },

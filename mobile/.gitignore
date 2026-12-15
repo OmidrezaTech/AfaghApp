@@ -1,0 +1,12 @@
+.expo/
+android/
+ios/
+dist/
+coverage/
+node_modules/
+.env*
+!.env.example
+*.keystore
+*.jks
+*google-services.json
+credentials.json

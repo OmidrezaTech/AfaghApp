@@ -19,7 +19,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: payload.body || "یک اعلان جدید دارید.",
     icon: "/afagh-logo.png",
-    badge: "/afagh-logo.png",
+    badge: "/afagh-notification-badge.png",
     dir: "rtl",
     lang: "fa",
     data: { url: payload.url || "/app" },

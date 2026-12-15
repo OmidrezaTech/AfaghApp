@@ -2,6 +2,7 @@
 node_modules/
 .next/
 frontend/.next-review/
+frontend/next-env.d.ts
 __pycache__/
 *.pyc
 *.tsbuildinfo

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import require_permission
 from app.database import get_db
 from app.models.services import ServiceItem, ServiceType
+from app.routers.landing import ImagePath
 
 router = APIRouter(prefix="/api/services", tags=["services"])
 
@@ -40,6 +41,7 @@ async def public_catalog(db: AsyncSession = Depends(get_db)):
                     "name": i.name,
                     "basePrice": i.base_price,
                     "description": i.description,
+                    "coverImage": i.cover_image,
                 }
                 for i in sorted(t.items, key=lambda x: (x.sort_order, x.id))
                 if i.is_active
@@ -82,6 +84,7 @@ async def admin_types(admin=Depends(require_permission("services")), db: AsyncSe
                     "name": i.name,
                     "basePrice": i.base_price,
                     "description": i.description,
+                    "coverImage": i.cover_image,
                     "isActive": i.is_active,
                     "sortOrder": i.sort_order,
                 }
@@ -132,6 +135,7 @@ class ItemIn(BaseModel):
     name: str
     basePrice: int = 0
     description: str = ""
+    coverImage: ImagePath | None = None
     isActive: bool = True
     sortOrder: int = 0
 
@@ -148,6 +152,7 @@ async def create_item(body: ItemIn, admin=Depends(require_permission("services")
         name=body.name.strip(),
         base_price=body.basePrice,
         description=body.description,
+        cover_image=body.coverImage,
         is_active=body.isActive,
         sort_order=body.sortOrder,
     )
@@ -168,6 +173,8 @@ async def update_item(item_id: int, body: ItemIn, admin=Depends(require_permissi
     item.name = body.name.strip()
     item.base_price = body.basePrice
     item.description = body.description
+    if "coverImage" in body.model_fields_set:
+        item.cover_image = body.coverImage
     item.is_active = body.isActive
     item.sort_order = body.sortOrder
     await db.commit()

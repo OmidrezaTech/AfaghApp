@@ -212,13 +212,13 @@ async def public_services(db: AsyncSession = Depends(get_db)):
     types = (
         (
             await db.execute(
-                select(ServiceType).where(ServiceType.is_active.is_(True)).order_by(ServiceType.sort_order)
+                select(ServiceType).where(ServiceType.is_active.is_(True)).order_by(ServiceType.sort_order, ServiceType.id)
             )
         )
         .scalars()
         .all()
     )
-    items = (await db.execute(select(ServiceItem).order_by(ServiceItem.sort_order))).scalars().all()
+    items = (await db.scalars(select(ServiceItem).where(ServiceItem.is_active.is_(True)).order_by(ServiceItem.sort_order, ServiceItem.id))).all()
     by_type: dict[int, list[ServiceItem]] = {}
     for it in items:
         by_type.setdefault(it.service_type_id, []).append(it)
@@ -230,12 +230,19 @@ async def public_services(db: AsyncSession = Depends(get_db)):
             "slug": service_slug(t.name),
             "description": t.description or "",
             "items": [
-                {"id": i.id, "name": i.name, "price": i.base_price, "description": i.description or ""}
+                service_item_row(i)
                 for i in by_type.get(t.id, [])
             ],
         }
         for t in types
     ]
+
+
+def service_item_row(item: ServiceItem):
+    return {
+        "id": item.id, "name": item.name, "slug": service_slug(item.name), "price": item.base_price,
+        "description": item.description or "", "coverImage": item.cover_image,
+    }
 
 
 @router.get("/api/content/services/{slug}")
@@ -255,8 +262,8 @@ async def public_service(slug: str, db: AsyncSession = Depends(get_db)):
                 (
                     await db.execute(
                         select(ServiceItem)
-                        .where(ServiceItem.service_type_id == t.id)
-                        .order_by(ServiceItem.sort_order)
+                        .where(ServiceItem.service_type_id == t.id, ServiceItem.is_active.is_(True))
+                        .order_by(ServiceItem.sort_order, ServiceItem.id)
                     )
                 )
                 .scalars()
@@ -268,7 +275,7 @@ async def public_service(slug: str, db: AsyncSession = Depends(get_db)):
                 "slug": slug,
                 "description": t.description or "",
                 "items": [
-                    {"id": i.id, "name": i.name, "price": i.base_price, "description": i.description or ""}
+                    service_item_row(i)
                     for i in items
                 ],
                 # شمارنده سفارش‌های واقعی این دسته (برای اعتمادسازی صادقانه)

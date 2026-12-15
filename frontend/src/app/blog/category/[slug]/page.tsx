@@ -10,9 +10,12 @@ import { siteUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
   const [categories, site] = await Promise.all([getCategories(), getSite()]);
-  const category = categories.find(({ slug }) => slug === params.slug);
+  const category = categories.find((entry) => entry.slug === slug);
   if (!category) return { title: `دسته یافت نشد | ${site.siteName}` };
 
   const description = category.description || `مطالب آموزشی دستهٔ ${category.name} در وبلاگ ${site.siteName}.`;
@@ -26,9 +29,10 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default async function BlogCategoryPage({ params }: { params: { slug: string } }) {
+export default async function BlogCategoryPage({ params }: Props) {
+  const { slug } = await params;
   const categories = await getCategories();
-  const category = categories.find(({ slug }) => slug === params.slug);
+  const category = categories.find((entry) => entry.slug === slug);
   if (!category) notFound();
   const posts = await getPostsByCategory(category.name);
 

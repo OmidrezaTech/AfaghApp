@@ -56,7 +56,7 @@ function notifyBrowser(title: string, body: string, url: string) {
         registration.showNotification(title, {
           body,
           icon: "/afagh-logo.png",
-          badge: "/afagh-logo.png",
+          badge: "/afagh-notification-badge.png",
           dir: "rtl",
           lang: "fa",
           data: { url },

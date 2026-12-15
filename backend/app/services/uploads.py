@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from contextlib import suppress
 
 import aiofiles
 from fastapi import HTTPException, UploadFile
@@ -51,13 +52,19 @@ async def save_upload(f: UploadFile, subdir: str = "misc") -> str:
     path = os.path.join(settings.UPLOAD_DIR, subdir, fname)
 
     size = 0
-    async with aiofiles.open(path, "wb") as out:
-        while chunk := await f.read(1024 * 256):
-            size += len(chunk)
-            if size > max_bytes:
-                out.close()
+    created = False
+    try:
+        async with aiofiles.open(path, "xb") as out:
+            created = True
+            while chunk := await f.read(1024 * 256):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise HTTPException(status_code=400, detail="حجم فایل بیش از حد مجاز است")
+                await out.write(chunk)
+    except BaseException:
+        if created:
+            with suppress(FileNotFoundError):
                 os.remove(path)
-                raise HTTPException(status_code=400, detail="حجم فایل بیش از حد مجاز است")
-            await out.write(chunk)
+        raise
 
     return f"/uploads/{subdir}/{fname}"

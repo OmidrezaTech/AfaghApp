@@ -130,7 +130,7 @@ async def cancel_charge(
     تأیید یا رد کرد، دیگر قابل ابطال نیست. درخواست ابطال‌شده دیگر در صف
     پنل مالک نمی‌آید تا کاربر بتواند درخواست درست را دوباره ثبت کند.
     """
-    ch = await db.get(WalletCharge, charge_id)
+    ch = await db.get(WalletCharge, charge_id, with_for_update=True)
     if ch is None or ch.user_id != user.id:
         raise HTTPException(404, "درخواست شارژ یافت نشد")
     if ch.status != "pending":
@@ -203,7 +203,7 @@ async def edit_charge_amount(
 
     فقط در وضعیت «در انتظار بررسی» ممکن است؛ پس از تایید/رد، مبلغ نهایی است.
     """
-    ch = await db.get(WalletCharge, charge_id)
+    ch = await db.get(WalletCharge, charge_id, with_for_update=True)
     if ch is None:
         raise HTTPException(404, "درخواست شارژ یافت نشد")
     if ch.status != "pending":
@@ -237,7 +237,7 @@ async def review_charge(
     admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
-    ch = await db.get(WalletCharge, charge_id)
+    ch = await db.get(WalletCharge, charge_id, with_for_update=True)
     if ch is None:
         raise HTTPException(404, "درخواست شارژ یافت نشد")
     if ch.status != "pending":
@@ -418,13 +418,14 @@ async def review_settlement(
     admin: User = Depends(require_permission("finance")),
     db: AsyncSession = Depends(get_db),
 ):
-    s = await db.get(Settlement, settlement_id)
+    s = await db.get(Settlement, settlement_id, with_for_update=True)
     if s is None:
         raise HTTPException(404, "درخواست یافت نشد")
     if s.status != "pending":
         raise HTTPException(400, "قبلاً بررسی شده")
 
     if body.approve:
+        await db.get(User, s.user_id, with_for_update=True)
         balance = await wallet.wallet_balance(db, s.user_id)
         if s.amount > balance:
             raise HTTPException(400, "موجودی کافی نیست")
