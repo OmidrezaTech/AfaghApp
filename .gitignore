@@ -28,6 +28,7 @@ frontend/.ui-review/
 /tmp/
 
 # Local IDE state and development databases (kept on the device)
+/.local-data/
 .idea/
 .freebuff/
 backend/*.db

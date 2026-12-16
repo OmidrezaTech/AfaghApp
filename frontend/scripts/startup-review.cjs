@@ -73,7 +73,7 @@ const output = path.resolve(__dirname, "../.ui-review");
       "public-content-during-setup-check",
       "/",
       async ({ page, release }) => {
-        const hero = page.locator(".home-hero h1");
+        const hero = page.locator(baseline ? ".home-hero h1" : ".af-hero h1");
         await hero.waitFor();
         const uncovered = await hero.evaluate((node) => {
           const rect = node.getBoundingClientRect();
@@ -98,11 +98,9 @@ const output = path.resolve(__dirname, "../.ui-review");
         await page
           .getByLabel("در حال آماده‌سازی آفاق", { exact: true })
           .waitFor({ state: "detached" });
-        await page.locator("#faq summary").first().click();
-        assert.equal(
-          await page.locator("#faq details").first().getAttribute("open"),
-          "",
-        );
+        const question = page.locator("#faq details").nth(1);
+        await question.locator("summary").click();
+        assert.equal(await question.getAttribute("open"), "");
       },
     );
     if (!baseline) {
@@ -138,25 +136,20 @@ const output = path.resolve(__dirname, "../.ui-review");
         await serverPage.goto(base + "/", { waitUntil: "domcontentloaded" });
         await serverPage
           .getByRole("heading", {
-            name: "پیگیری کنید، بدون سردرگمی.",
+            name: "از ثبت سفارش تا نتیجه",
             exact: true,
           })
           .waitFor();
-        assert.equal(
-          await serverPage.locator(".home-role-grid article").count(),
-          3,
-        );
+        await serverPage.locator(".af-popular-rail article").first().waitFor();
         assert.equal(
           await serverPage
             .getByLabel("در حال آماده‌سازی آفاق", { exact: true })
             .count(),
           0,
         );
-        await serverPage.locator("#faq summary").first().click();
-        assert.equal(
-          await serverPage.locator("#faq details").first().getAttribute("open"),
-          "",
-        );
+        const question = serverPage.locator("#faq details").nth(1);
+        await question.locator("summary").click();
+        assert.equal(await question.getAttribute("open"), "");
         results.push({
           name: "static-content-without-client-javascript",
           passed: true,

@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./experience.css";
-import "./landing-home.css";
 import "./messenger.css";
 import "./dock.css";
 import "./motion.css";

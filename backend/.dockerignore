@@ -10,5 +10,4 @@ secrets
 wheelhouse
 .wheelhouse.*
 sql
-smoke_new_features.py
 dev*.bat

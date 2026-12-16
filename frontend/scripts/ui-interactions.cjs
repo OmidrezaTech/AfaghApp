@@ -248,39 +248,32 @@ async function main() {
       null,
       "/",
       async ({ page }) => {
-        await page.getByLabel("جستجوی خدمات", { exact: true }).fill("هويتي");
-        assert.equal(await page.locator(".discovery-card").count(), 1);
-        await page
-          .getByRole("button", { name: "جستجو در خدمات", exact: true })
-          .click();
-        await page
-          .getByLabel("جستجوی خدمات", { exact: true })
-          .fill("no-service-1234");
-        await page
-          .getByRole("heading", {
-            name: "خدمتی با این عبارت پیدا نشد",
-            exact: true,
-          })
-          .waitFor();
-        await page
-          .getByRole("button", { name: "پاک کردن جستجو", exact: true })
-          .click();
-        assert.equal(await page.locator(".discovery-card").count(), 4);
+        const directory = page.locator("#services");
+        const titles = directory.locator(".af-service-card h3");
+        const title = await titles.first().innerText();
+        const total = await titles.count();
+        const search = directory.getByRole("searchbox", { name: "جستجوی خدمت" });
+        await search.fill(title);
+        await directory.getByRole("heading", { name: title, exact: true }).waitFor();
+        assert.ok(await titles.count() <= total);
+        await search.fill("no-service-1234");
+        await directory.getByText("خدمتی با این فیلترها پیدا نشد.", { exact: true }).waitFor();
+        await directory.getByRole("button", { name: "نمایش همه خدمات", exact: true }).click();
+        assert.equal(await titles.count(), total);
       },
       { width: 390 },
     );
     await scenario("service-directory", null, "/services", async ({ page }) => {
-      await page
-        .getByRole("button", { name: "امور مالیاتی", exact: true })
-        .click();
-      assert.equal(await page.locator(".directory-card").count(), 1);
-      await page
-        .getByLabel("جستجوی خدمات", { exact: true })
-        .fill("no-service-1234");
-      await page
-        .getByRole("button", { name: "نمایش همهٔ خدمات", exact: true })
-        .click();
-      assert.equal(await page.locator(".directory-card").count(), 4);
+      const categories = page.locator(".af-category-tile");
+      const total = await categories.count();
+      assert.ok(total > 0);
+      const filter = page.locator(".af-filter-tags button").nth(1);
+      await filter.click();
+      assert.equal(await filter.getAttribute("aria-pressed"), "true");
+      await page.locator(".af-service-card").first().waitFor();
+      await page.getByRole("searchbox", { name: "جستجوی خدمت" }).fill("no-service-1234");
+      await page.getByRole("button", { name: "نمایش همه خدمات", exact: true }).click();
+      assert.equal(await categories.count(), total);
     });
     await scenario(
       "customer-overview-search",
@@ -1335,57 +1328,22 @@ async function main() {
       null,
       "/",
       async ({ page }) => {
-        assert.equal(
-          await page
-            .locator(".home-hero h1")
-            .evaluate((node) => getComputedStyle(node).animationName),
-          "afagh-reveal",
-        );
-        await page
-          .locator(".home-hero .preview-window")
-          .evaluate(async (node) =>
-            Promise.all(
-              node
-                .getAnimations()
-                .map((animation) => animation.finished.catch(() => {})),
-            ),
-          );
-        await page.locator(".discovery-card").first().scrollIntoViewIfNeeded();
-        await page.waitForFunction(
-          () =>
-            getComputedStyle(document.querySelector(".discovery-card"))
-              .opacity === "1",
-        );
-        await page.waitForTimeout(180);
-        await page.waitForFunction(
-          () => document.querySelectorAll(".motion-await").length > 0,
-        );
+        const journey = page.locator("#order-process");
+        const panel = journey.locator(".af-order-panel");
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await journey.locator('[aria-live="off"]').waitFor();
+        assert.equal(await panel.evaluate((node) => getComputedStyle(node).animationName), "af-order-appear");
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.waitForFunction(
-          () => document.querySelectorAll(".motion-await").length === 0,
-        );
-        assert.equal(
-          await page
-            .locator(".home-hero h1")
-            .evaluate((node) => getComputedStyle(node).animationName),
-          "none",
-        );
-        await page
-          .getByRole("button", { name: "باز کردن منو", exact: true })
-          .click();
-        await page
-          .locator("#site-mobile-menu")
-          .getByRole("navigation", { name: "منوی سایت", exact: true })
-          .getByRole("button", { name: "زیرمنوی خدمات", exact: true })
-          .click();
-        await page
-          .locator("#site-mobile-menu")
-          .getByRole("link", { name: "همهٔ خدمات", exact: true })
-          .click();
+        await journey.locator('[aria-live="polite"]').waitFor();
+        assert.equal(await panel.evaluate((node) => getComputedStyle(node).animationName), "none");
+        const menu = page.locator(".af-mobile-nav");
+        await menu.locator(":scope > summary").click();
+        await menu.locator(".af-megamenu > summary").click();
+        await menu.getByRole("link", { name: "فهرست کامل", exact: true }).click();
         await page.waitForURL("**/services");
-        await page.locator(".directory-card").first().waitFor();
+        await page.locator(".af-category-tile").first().waitFor();
       },
-      { width: 390, motion: true },
+      { width: 390 },
     );
     await scenario(
       "wide-touch-tablet",
@@ -1679,45 +1637,33 @@ async function main() {
     await scenario("landing-header", null, "/", async ({ page }) => {
       assert.equal(await page.locator(".site-sidebar").count(), 0);
       assert.equal(await page.locator(".bottom-dock").count(), 0);
-      const header = page.locator(".site-navigation");
+      const header = page.locator(".af-header");
       const box = await header.boundingBox();
       assert.ok(box && box.height < 100 && box.width >= 1400);
-      assert.equal(await header.getByRole("button", { name: /زیرمنو/ }).count(), 0);
-      assert.equal(await header.getByRole("link", { name: "وبلاگ", exact: true }).getAttribute("href"), "/blog");
-      assert.equal(await header.getByRole("link", { name: "اطلاعیه‌ها", exact: true }).getAttribute("href"), "/announcements");
-      await header
-        .getByRole("link", { name: "خدمات", exact: true })
-        .click();
+      const nav = header.getByRole("navigation", { name: "منوی سایت", exact: true });
+      assert.equal(await nav.getByRole("link", { name: "آموزش و وبلاگ", exact: true }).getAttribute("href"), "/blog");
+      assert.equal(await nav.getByRole("link", { name: "اطلاعیه‌ها", exact: true }).getAttribute("href"), "/announcements");
+      await nav.locator(".af-megamenu > summary").click();
+      await nav.getByRole("link", { name: "فهرست کامل", exact: true }).click();
       await page.waitForURL("**/services");
-      await page.locator(".directory-card").first().waitFor();
+      await page.locator(".af-category-tile").first().waitFor();
     });
     await scenario(
-      "landing-tablet-sidebar",
+      "landing-tablet-navigation",
       null,
       "/",
       async ({ page }) => {
         assert.equal(await page.locator(".bottom-dock").count(), 0);
-        await page
-          .getByRole("button", { name: "باز کردن منو", exact: true })
-          .click();
-        const dialog = page.getByRole("dialog");
-        const box = await dialog.boundingBox();
-        assert.ok(
-          box && box.width <= 361 && box.height >= 890 && box.x >= 650,
-          "Tablet navigation opens as a right-side drawer",
-        );
-        assert.equal(await dialog.getByRole("button", { name: /زیرمنو/ }).count(), 0);
-        assert.equal(await dialog.getByRole("link", { name: "وبلاگ", exact: true }).getAttribute("href"), "/blog");
-        await page.keyboard.press("Escape");
-        await dialog.waitFor({ state: "detached" });
-        assert.equal(
-          await page
-            .getByRole("button", { name: "باز کردن منو", exact: true })
-            .evaluate((node) => node === document.activeElement),
-          true,
-        );
+        const menu = page.locator(".af-mobile-nav");
+        const toggle = menu.locator(":scope > summary");
+        await toggle.click();
+        const blog = menu.getByRole("link", { name: "آموزش و وبلاگ", exact: true });
+        await blog.waitFor();
+        assert.equal(await blog.getAttribute("href"), "/blog");
+        await toggle.click();
+        await blog.waitFor({ state: "hidden" });
       },
-      { width: 1024, touch: true },
+      { width: 720, touch: true },
     );
     await scenario(
       "vault-section-switch",
@@ -1893,12 +1839,10 @@ async function main() {
       null,
       "/",
       async ({ page }) => {
-        const photo = page.locator(".landing-image");
-        await photo.getByRole("img").waitFor();
-        await page.getByText("کار شما، مرحله به مرحله روشن است.", { exact: true }).waitFor();
+        const photo = page.locator(".af-hero-photo");
+        await photo.getByRole("img").evaluate((image) => image.decode());
         assert.equal(await photo.getByRole("button").count(), 0);
-        assert.equal(await page.locator(".story-stage").count(), 0);
-        assert.equal(await page.locator(".site-brand img").count(), 0);
+        assert.equal(await page.locator(".af-header .af-brand img").count(), 1);
       },
       { width: 1440 },
     );

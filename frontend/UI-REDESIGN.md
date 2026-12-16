@@ -82,17 +82,13 @@ The attached Appllama design skill informed navigation and motion behavior. Its 
 
 ## Landing explanation
 
-The homepage includes a four-stage interactive walkthrough for service selection, operator chat, invoices and delivery. Each chapter can be selected directly. Playback advances only while the scene is visible and the document is active, stops after one cycle, and has a nearby pause/replay control. Reduced-motion preference disables automatic playback and spatial effects. Scene transitions animate opacity and translation; financial data in the actual app never animates as illustration.
-
-Additional sections explain reusable documents and the separate customer, operator and institute workflows. Their illustrations use semantic colors and existing SVG icons. No image or animation runtime dependency was added.
+The homepage includes an order walkthrough with selectable stages. Automatic playback advances every five seconds and returns to the first stage after the last one. Reduced-motion preference disables automatic playback and the stage transition. The homepage also presents featured services, service search, notices, guides, and common questions.
 
 ## Startup and client bundle
 
-Static benefits, document/role explanations, statistics and FAQ are rendered by server components (`HomeSections` and `HomeDetails`) and passed into the interactive homepage as children. Search and the four-stage walkthrough remain client components. The static sections and native FAQ remain readable with client JavaScript disabled.
+The homepage renders its content blocks from `AfBlocks`. The initial directory, walkthrough and native FAQ are readable with JavaScript disabled.
 
 Public marketing content is no longer covered by the installation-check spinner while `/api/setup/status` is pending. Login/account routes still wait, and an unfinished installation still redirects to setup. A route change aborts the obsolete check. `scripts/startup-review.cjs` holds setup responses to verify these paths and also checks server-rendered content with JavaScript disabled; all API writes are intercepted.
-
-In the same production build configuration, the unique root-layout plus homepage JavaScript assets decreased from 391,686 to 381,859 raw bytes (117,251 to 115,403 gzip bytes). This measures initial JavaScript size, not a page-load latency percentage. The production build/typecheck, four startup cases and seven focused landing/navigation/login/motion scenarios passed after this change.
 
 ## Message previews
 
@@ -108,7 +104,7 @@ Wallet balance helpers each issue one aggregate query. Institute proceeds resolv
 
 ## Verification
 
-The production Docker build and TypeScript validation passed. The latest revision passed 150 layout checks. All 51 interaction scenarios were verified across the full and focused runs, including header back navigation, receipt amount preservation, unified public menus and the homepage walkthrough. Its 12-second full-motion recording was inspected, and automatic playback, pause/replay and reduced-motion behavior passed. Browser suites cover desktop, tablet and phone layouts, light/dark samples, public navigation, role-filtered navigation, staff search/drawer controls, reduced motion, chart metric switching and keyboard details, vault tabs, receipt validation/retry and existing order workflows. Fixture-driven browser checks intercept mutations and never submit payments or messages to a live backend. Separate read-only browser/API checks exercise all five actual local accounts and capture the screenshots used in the nine-page Persian guide.
+Browser suites cover desktop, tablet and phone layouts, public navigation, role-filtered navigation, staff controls, reduced motion, charts, vault tabs, and existing order and receipt workflows. Fixture-driven browser checks intercept API mutations. Separate browser and API checks exercise the five local demo accounts.
 
 The four-service production-mode demo uses a separate PostgreSQL database and volumes, with SMS disabled. API and authenticated Socket.IO transport are proxied through the frontend. The layout script owns a temporary fixture server for server-rendered public content; point a separate review frontend's `API_PROXY_TARGET` at that fixture server.
 
