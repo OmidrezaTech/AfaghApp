@@ -132,11 +132,8 @@
 .af-catalog-sidebar nav > a:last-child { border-bottom: 0; }
 .af-catalog-sidebar nav > a:hover, .af-catalog-sidebar nav > a[aria-current] { color: var(--af-blue); background: #eef3ff; font-weight: 850; }
 .af-catalog-sidebar nav > a span { color: var(--af-muted); }
-.af-filter-family, .af-filter-tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.af-filter-family { margin-bottom: 10px; }
-.af-filter-family button, .af-filter-tags button { border-radius: 8px; border: 1px solid var(--af-line); min-height: 37px; padding: 5px 12px; color: #3f4a61; font-size: .8rem; font-weight: 750; background: #fff; }
-.af-filter-family button[aria-pressed=true] { color: #fff; border-color: var(--af-blue); background: var(--af-blue); }
-.af-filter-tags button { border-radius: 99px; padding: 5px 10px; min-height: 32px; }
+.af-filter-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.af-filter-tags button { border-radius: 99px; border: 1px solid var(--af-line); min-height: 32px; padding: 5px 10px; color: #3f4a61; font-size: .8rem; font-weight: 750; background: #fff; }
 .af-filter-tags button[aria-pressed=true] { border-color: #b7c8fc; color: var(--af-blue-deep); background: var(--af-tint); }
 .af-result-count { font-size: .77rem; color: var(--af-muted); margin: 11px 0 8px; }
 .af-service-grid, .af-category-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -161,8 +158,7 @@
 .af-step-number { display: grid; place-items: center; width: 33px; height: 33px; flex: none; background: #edf2ff; color: var(--af-blue); border-radius: 50%; font-weight: 850; }
 .af-steps button[aria-pressed=true] .af-step-number { background: var(--af-blue); color: #fff; }
 .af-order-demo { background: #fff; border: 1px solid #cfdaf7; border-radius: 16px; box-shadow: 0 18px 45px -35px #0c2e9caa; overflow: hidden; }
-.af-order-top { background: #e1e9fa; color: #50617f; padding: 7px 13px; display: flex; justify-content: space-between; align-items: center; font-size: .78rem; }
-.af-order-top i { display: inline-block; width: 6px; height: 6px; background: #9daece; margin-inline-end: 4px; border-radius: 50%; }
+.af-order-top { background: #e1e9fa; color: #50617f; padding: 7px 13px; font-size: .78rem; }
 .af-order-panel { padding: 17px 22px 20px; display: grid; gap: 8px; min-height: 239px; align-content: center; animation: af-order-appear .28s ease both; }
 .af-order-panel > strong { font-size: 1.08rem; }
 .af-order-panel > p { font-size: .85rem; color: var(--af-muted); }

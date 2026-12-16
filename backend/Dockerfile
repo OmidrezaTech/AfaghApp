@@ -4,7 +4,7 @@ WORKDIR /build
 COPY requirements.txt requirements.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --disable-pip-version-check -r requirements.lock
+    PIP_DEFAULT_TIMEOUT=90 /opt/venv/bin/pip install --disable-pip-version-check -r requirements.lock
 
 FROM ${PYTHON_IMAGE} AS runner
 WORKDIR /app

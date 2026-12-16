@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import type { Step } from "@/lib/landingContent";
 import { numberFa } from "@/lib/landingCatalog";
 
 const icons = ["edit", "chat", "card", "check"];
+const stepDelay = 5000;
 
 export default function AfJourney({
   title,
@@ -18,7 +19,27 @@ export default function AfJourney({
   steps: Step[];
 }) {
   const [selected, setSelected] = useState(0);
-  const active = steps[Math.min(selected, steps.length - 1)];
+  const [isPlaying, setIsPlaying] = useState(false);
+  const stepCount = steps.length;
+  const activeIndex = selected < stepCount ? selected : 0;
+  const active = steps[activeIndex];
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncPlayback = () => setIsPlaying(!preference.matches);
+    syncPlayback();
+    preference.addEventListener("change", syncPlayback);
+    return () => preference.removeEventListener("change", syncPlayback);
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying || stepCount < 2) return;
+    const timer = window.setTimeout(() => {
+      setSelected((activeIndex + 1) % stepCount);
+    }, stepDelay);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, isPlaying, stepCount]);
+
   if (!active) return null;
   return (
     <section id="order-process" className="af-journey af-section">
@@ -32,7 +53,7 @@ export default function AfJourney({
               <li key={index}>
                 <button
                   type="button"
-                  aria-pressed={selected === index}
+                  aria-pressed={activeIndex === index}
                   onClick={() => setSelected(index)}
                 >
                   <span className="af-step-number">{numberFa(index + 1)}</span>
@@ -45,28 +66,25 @@ export default function AfJourney({
               </li>
             ))}
           </ol>
-          <div className="af-order-demo" aria-live="polite">
+          <div className="af-order-demo">
             <div className="af-order-top">
-              <span>
-                <i />
-                <i />
-                <i />
-              </span>
               <span>پنل سفارش آفاق</span>
             </div>
-            <div className="af-order-panel" key={selected}>
-              <div className="af-order-tag">
-                مرحله {numberFa(selected + 1)} از {numberFa(steps.length)}
-              </div>
-              <span className="af-order-icon">
-                <Icon name={icons[selected % icons.length]} size={36} />
-              </span>
-              <strong>{active.title}</strong>
-              <p>{active.text}</p>
-              <div className="af-progress" aria-hidden="true">
-                {steps.map((_, index) => (
-                  <i key={index} data-done={index <= selected} />
-                ))}
+            <div aria-live={isPlaying ? "off" : "polite"}>
+              <div className="af-order-panel" key={activeIndex}>
+                <div className="af-order-tag">
+                  مرحله {numberFa(activeIndex + 1)} از {numberFa(stepCount)}
+                </div>
+                <span className="af-order-icon">
+                  <Icon name={icons[activeIndex % icons.length]} size={36} />
+                </span>
+                <strong>{active.title}</strong>
+                <p>{active.text}</p>
+                <div className="af-progress" aria-hidden="true">
+                  {steps.map((_, index) => (
+                    <i key={index} data-done={index <= activeIndex} />
+                  ))}
+                </div>
               </div>
             </div>
           </div>

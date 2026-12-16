@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import {
   artFor,
@@ -89,6 +89,27 @@ export function ServiceCard({
   );
 }
 
+const slideDelay = 4000;
+
+function movePopularRail(rail: HTMLDivElement, direction: -1 | 1) {
+  const end = rail.clientWidth - rail.scrollWidth;
+  const [first, second] = rail.children;
+  if (end >= -1 || !second) return;
+
+  if (direction === -1 && rail.scrollLeft <= end + 1) {
+    rail.scrollTo({ left: 0, behavior: "instant" });
+    return;
+  }
+  if (direction === 1 && rail.scrollLeft >= -1) {
+    rail.scrollTo({ left: end, behavior: "instant" });
+    return;
+  }
+
+  const distance = Math.abs(first.getBoundingClientRect().left - second.getBoundingClientRect().left);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rail.scrollBy({ left: direction * distance, behavior: reduced ? "instant" : "smooth" });
+}
+
 export function PopularCarousel({
   title,
   entries,
@@ -96,23 +117,46 @@ export function PopularCarousel({
   title: string;
   entries: CatalogEntry[];
 }) {
+  const section = useRef<HTMLElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const id = useId();
-  function move(direction: number) {
-    if (!rail.current) return;
-    const distance =
-      rail.current.firstElementChild?.getBoundingClientRect().width ?? 220;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    rail.current.scrollBy({
-      left: direction * (distance + 14),
-      behavior: reduced ? "instant" : "smooth",
+
+  useEffect(() => {
+    const container = section.current;
+    const scroller = rail.current;
+    if (!container || !scroller || entries.length < 2) return;
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const canHover = window.matchMedia("(hover: hover)");
+    let timer: number | undefined;
+    const observer = new IntersectionObserver(([visibility]) => {
+      window.clearInterval(timer);
+      if (!visibility.isIntersecting) return;
+
+      timer = window.setInterval(() => {
+        if (
+          !document.hidden && !reduced.matches &&
+          !container.matches(":focus-within") &&
+          !(canHover.matches && container.matches(":hover"))
+        ) {
+          movePopularRail(scroller, -1);
+        }
+      }, slideDelay);
     });
+    observer.observe(scroller);
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+    };
+  }, [entries.length]);
+
+  function move(direction: -1 | 1) {
+    if (rail.current) movePopularRail(rail.current, direction);
   }
+
   if (!entries.length) return null;
   return (
-    <section className="af-popular" aria-labelledby={id}>
+    <section className="af-popular" aria-labelledby={id} ref={section}>
       <div className="af-wrap">
         <div className="af-popular-head">
           <div>
@@ -123,14 +167,14 @@ export function PopularCarousel({
             <button
               onClick={() => move(-1)}
               type="button"
-              aria-label="اسلاید قبلی"
+              aria-label="اسلاید بعدی"
             >
               ‹
             </button>
             <button
               onClick={() => move(1)}
               type="button"
-              aria-label="اسلاید بعدی"
+              aria-label="اسلاید قبلی"
             >
               ›
             </button>
@@ -139,7 +183,7 @@ export function PopularCarousel({
         <div
           className="af-popular-rail"
           ref={rail}
-          dir="ltr"
+          dir="rtl"
           tabIndex={0}
           aria-label={title}
           onKeyDown={(event) => {
@@ -230,14 +274,12 @@ export default function AfCatalog({
   initialQuery?: string;
   catalogue?: boolean;
 }) {
-  const [family, setFamily] = useState("all");
   const [group, setGroup] = useState("all");
   const [query, setQuery] = useState(initialQuery);
   const input = useId();
   const groups = catalogGroups.filter(
     (candidate) =>
-      (!catalogue || candidate.key !== "registration") &&
-      (family === "all" || candidate.family === family) &&
+      candidate.key !== "registration" &&
       categories.some(
         (category) => catalogGroup(category).key === candidate.key,
       ),
@@ -245,14 +287,12 @@ export default function AfCatalog({
   const needle = normalizeSearch(query);
   const results = catalogEntries(categories).filter(
     (entry) =>
-      (family === "all" || entry.group.family === family) &&
       (group === "all" || entry.group.key === group) &&
       normalizeSearch(
         `${entry.name} ${entry.description} ${entry.category.name} ${entry.group.label}`,
       ).includes(needle),
   );
-  const categoryCards =
-    catalogue && !needle && family === "all" && group === "all";
+  const categoryCards = catalogue && !needle && group === "all";
   const h = catalogue ? <h1>{title}</h1> : <h2>{title}</h2>;
   return (
     <section
@@ -285,27 +325,6 @@ export default function AfCatalog({
       <div className="af-catalog-layout">
         {catalogue && <CatalogSidebar categories={categories} />}
         <div className="af-catalog-results">
-          {!catalogue && (
-            <div className="af-filter-family" aria-label="نوع خدمات">
-              {[
-                { key: "all", label: "همه خدمات" },
-                { key: "admin", label: "ثبت‌نام و امور اداری" },
-                { key: "specialist", label: "خدمات تخصصی" },
-              ].map((choice) => (
-                <button
-                  key={choice.key}
-                  type="button"
-                  aria-pressed={family === choice.key}
-                  onClick={() => {
-                    setFamily(choice.key);
-                    setGroup("all");
-                  }}
-                >
-                  {choice.label}
-                </button>
-              ))}
-            </div>
-          )}
           <div className="af-filter-tags" aria-label="فیلتر دسته">
             <button
               type="button"
@@ -356,7 +375,6 @@ export default function AfCatalog({
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    setFamily("all");
                     setGroup("all");
                   }}
                 >
