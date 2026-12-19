@@ -1,16 +1,12 @@
-import { Stack } from "expo-router";
+import { Stack, useGlobalSearchParams, usePathname } from "expo-router";
+import { workspaceLogin } from "@/auth/continuation";
 import { Guard } from "@/auth/guard";
-import { fonts } from "@/design-system/theme";
+import { WorkspaceChrome } from "@/features/workspace/chrome";
 
 export default function WorkspaceLayout() {
-  return <Guard><Stack screenOptions={{ headerTitleStyle: { fontFamily: fonts.strong } }}>
-    <Stack.Screen name="account" options={{ title: "حساب کاربری" }} />
-    <Stack.Screen name="outbox" options={{ title: "صف ارسال" }} />
-    <Stack.Screen name="customer" options={{ headerShown: false }} />
-    <Stack.Screen name="profile" options={{ title: "پروفایل" }} />
-    <Stack.Screen name="support-center" options={{ headerShown: false }} />
-    <Stack.Screen name="operator" options={{ headerShown: false }} />
-    <Stack.Screen name="institute" options={{ headerShown: false }} />
-    <Stack.Screen name="office" options={{ headerShown: false }} />
-  </Stack></Guard>;
+  const pathname = usePathname();
+  const params = useGlobalSearchParams<{ service?: string; item?: string }>();
+  return <Guard login={workspaceLogin(pathname, params)}>
+    <WorkspaceChrome><Stack screenOptions={{ headerShown: false }} /></WorkspaceChrome>
+  </Guard>;
 }

@@ -85,6 +85,8 @@ def run_contract(temp: Path) -> None:
         def otp(phone: str, role: str):
             send = client.post("/api/auth/request-otp", json={"phone": phone})
             assert send.status_code == 200 and send.json()["resendAfter"] > 0, send.status_code
+            resent = client.post("/api/auth/request-otp", json={"phone": phone})
+            assert resent.status_code == 429 and 0 < int(resent.headers["Retry-After"]) <= send.json()["resendAfter"]
             check = client.post("/api/auth/verify-otp", json={"phone": phone, "code": send.json()["devCode"]})
             assert check.status_code == 200, check.status_code
             header = {"Authorization": "Bearer " + check.json()["token"]}
@@ -103,6 +105,12 @@ def run_contract(temp: Path) -> None:
             manager = otp("09100004005", "institute_manager")
             for path in ("/api/content/site", "/api/content/services", "/api/content/announcements", "/api/blog", "/api/blog/categories"):
                 assert client.get(path).status_code == 200, path
+            public = client.get("/api/content/services").json()
+            category = next(row for row in public if row["items"])
+            selected = category["items"][0]
+            assert {"id", "name", "slug", "description", "price", "coverImage"} <= selected.keys()
+            detail = client.get("/api/content/services/" + category["slug"])
+            assert detail.status_code == 200 and selected in detail.json()["items"]
             assert client.get("/api/admin/dashboard", headers=staff).status_code == 403
             assert client.get("/api/support/requests", headers=staff).status_code == 200
             assert client.get("/api/admin/dashboard", headers=owner).status_code == 200
@@ -138,12 +146,13 @@ def run_contract(temp: Path) -> None:
             profile = client.patch("/api/users/me", headers=customer, json={"fullName": "Mobile Contract Customer", "nationalId": "0000000011"})
             assert profile.status_code == 200, profile.status_code
             catalog = client.get("/api/orders/service-catalog").json()
-            service = next(item for item in catalog if item["items"])
+            service = next(row for row in catalog if row["id"] == category["id"])
+            assert next(row for row in service["items"] if row["id"] == selected["id"])["basePrice"] == selected["price"]
             assert client.get("/api/mobile/outbox").status_code == 401
             assert client.get("/api/mobile/outbox", headers=customer).json() == {"version": 1}
             outbox_headers = {**customer, "Idempotency-Key": str(uuid4())}
             mobile_order_path = "/api/mobile/outbox/orders"
-            payload = {"serviceTypeId": service["id"], "description": "Queued offline order"}
+            payload = {"serviceTypeId": service["id"], "description": "خدمت انتخابی: " + selected["name"]}
             failed = client.post(mobile_order_path, json={**payload, "serviceTypeId": 999999999}, headers=outbox_headers)
             assert failed.status_code == 400
             first = client.post(mobile_order_path, json=payload, headers=outbox_headers)
@@ -158,16 +167,20 @@ def run_contract(temp: Path) -> None:
                 concurrent = list(pool.map(lambda _: client.post(mobile_order_path, json=concurrent_payload, headers=concurrent_headers), range(2)))
             assert sorted(value.status_code for value in concurrent) == [200, 201]
             assert concurrent[0].json() == concurrent[1].json()
-            order = client.post("/api/orders", headers=customer, json={"serviceTypeId": service["id"], "description": "Android contract"})
-            assert order.status_code == 200, order.status_code
-            path = f"/api/orders/{order.json()['id']}"
+            legacy_order = client.post("/api/orders", headers=customer, json={"serviceTypeId": service["id"], "description": "Android contract"})
+            assert legacy_order.status_code == 200, legacy_order.status_code
+            order_id = first.json()["entityId"]
+            path = f"/api/orders/{order_id}"
+            details = client.get(path, headers=customer).json()
+            assert details["id"] == order_id and details["serviceTypeId"] == category["id"]
+            assert details["description"] == payload["description"] and details["status"] == "created"
             assert client.post(path + "/accept", headers=customer, json={"accept": True}).status_code == 403
             accepted = client.post(path + "/accept", headers=operator, json={"accept": True})
             assert accepted.status_code == 200, accepted.status_code
             message = client.post(path + "/chat", headers=customer, data={"body": "Android text"})
             assert message.status_code == 200, message.status_code
             outbox_headers = {**customer, "Idempotency-Key": str(uuid4())}
-            mobile_chat_path = "/api/mobile/outbox/orders/" + str(order.json()["id"]) + "/messages"
+            mobile_chat_path = f"/api/mobile/outbox/orders/{order_id}/messages"
             text = {"body": "Queued offline message"}
             assert client.post(mobile_chat_path, json=text, headers={**staff, "Idempotency-Key": str(uuid4())}).status_code == 403
             first = client.post(mobile_chat_path, json=text, headers=outbox_headers)
@@ -176,7 +189,7 @@ def run_contract(temp: Path) -> None:
             messages = client.get(path + "/chat", headers=operator)
             assert messages.status_code == 200 and any(row["id"] == message.json()["id"] for row in messages.json())
             assert sum(row["body"] == text["body"] for row in messages.json()) == 1
-            item = service["items"][0]
+            item = next(row for row in service["items"] if row["id"] == selected["id"])
             invoice = client.post(path + "/invoice", headers=operator, json={"items": [{"serviceItemId": item["id"], "quantity": 1}]})
             assert invoice.status_code == 200, invoice.status_code
             assert client.get(path + "/invoice", headers=customer).status_code == 200

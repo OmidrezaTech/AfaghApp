@@ -1,25 +1,27 @@
 # Feature Parity Matrix
 
-مبنا شاخه `main` در `e2bd9b4` به‌همراه تغییرات محلی هنگام شروع کار است. فهرست با `page.tsx` و مسیرهای فنی مستخرج از `frontend/src/app` تطبیق داده شد. ستون مسیر موبایل برای ردیف‌های «در انتظار» مقصد برنامه‌ریزی‌شده است.
+مبنا شاخهٔ `main` در `77038e6` و فهرست `page.tsx`های `frontend/src/app` است. ستون مسیر موبایل برای ردیف‌های «در انتظار» مقصد برنامه‌ریزی‌شده است.
 
-از ۴۹ مسیر کاربری، ۴۸ مسیر کد بومی دارند (۹۸٪ پوشش مسیر). ۹ مسیر قابلیت محوری و ۳۹ مسیر پیاده‌سازی جزئی دارند. ثبت‌نام اپراتور باقی مانده است. پذیرش معادل‌بودن کامل روی گوشی در گزارش آزمون مشخص شده است.
+از ۵۱ مسیر کاربری، ۴۹ مسیر صفحهٔ بومی متناظر دارند (۹۶٫۱٪ پوشش مسیر). این شمارش جزئیات ریزخدمت را که از پارامتر `item` در مسیر بومی دسته باز می‌شود دربرمی‌گیرد. هم‌ارزی قابلیت‌های هر مسیر و پذیرش روی گوشی جداگانه در ردیف‌ها و گزارش آزمون ثبت شده‌اند.
 
 | Web Route | Mobile Route | Feature | API Endpoint | User Role | Required Permission | Offline Capability | Implementation Status | Test Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/services` | `/services` | کاتالوگ، جست‌وجو، تعرفه | /api/content/services | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
-| `/services/[slug]` | `/services/[slug]` | جزئیات خدمت، تعرفه | /api/content/services/{slug} | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
+| `/services/[slug]` | `/services/[slug]` | جزئیات دسته و ریزخدمت، تصویر، تعرفه و شروع ثبت سفارش | /api/content/services/{slug} | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد زنده و ایزوله بررسی شد |
+| `/services/[slug]/[item]` | `/services/[slug]?item={id}` | جزئیات ریزخدمت، تعرفه و ادامهٔ انتخاب بعد از OTP | /api/content/services/{slug} | عمومی | — | OFFLINE_READ | صفحهٔ بومی داخلی. پیوند HTTPS هم‌ساخت با وب در انتظار | آزمون رابط و قرارداد زنده و ایزوله موفق |
 | `/blog` | `/blog` | فهرست مقاله و دسته‌ها | /api/blog، /api/blog/categories | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/blog/[slug]` | `/blog/[slug]` | متن و لینک مقاله، نوشته‌های مرتبط | /api/blog/{slug}، /api/blog | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/blog/category/[slug]` | `/blog/category/[slug]` | فهرست مقاله دسته | /api/blog/categories، /api/blog?category={name} | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/announcements` | `/announcements` | اطلاعیه، زمان‌بندی و لینک منبع | /api/content/announcements | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/about` | `/about` | درباره پلتفرم | /api/content/site، /api/content/stats | عمومی | — | OFFLINE_READ | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/contact` | `/contact` | کانال‌های تماس | /api/content/site | عمومی | — | OFFLINE_READ | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
+| `/faq` | `/faq` | سؤال‌های متداول دربارهٔ ثبت و پیگیری | /api/content/landing و محتوای پیش‌فرض وب | عمومی | — | — | در انتظار. در بررسی زنده، انتشار API مقدار `null` داشت و وب محتوای داخلی خود را نمایش داد | API فقط خواندنی بررسی شد |
 | `/login` | `/login` | ورود OTP، احراز نقش | /api/auth/request-otp، /api/auth/verify-otp، /api/auth/me | مهمان | — | ONLINE_ONLY | قابلیت محوری در کد | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/register-operator` | `/register-operator` | فرم عضویت اپراتور و ارسال مدارک | /api/auth/request-otp، /api/auth/verify-otp، /api/auth/register-operator | مهمان/دارنده توکن OTP | بدون نمایش در منوی عمومی | ONLINE_ONLY | در انتظار | اندروید اجرا نشده |
 | `/pending` | `/pending` | وضعیت بررسی حساب | /api/auth/me | دارنده نشست | حساب pending یا rejected | ONLINE_ONLY | قابلیت محوری در کد | اندروید اجرا نشده |
 | `/profile` | `/profile` | مشاهده، ویرایش پروفایل، مدارک، دعوت مؤسسه و اعلان | /api/users/me، /api/users/my-institute، /api/users/institute/invites، /api/users/me/avatar، /api/users/institute/join، /api/users/institute، /api/users/institute/invites/{id}/respond?accept={id}، /api/notifications/push-subscriptions، /api/users/me/stats، /api/users/me/documents | کاربر | حساب جاری | ONLINE_ONLY | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/app` | `/customer` | داشبورد، درخواست جاری و گفتگو | /api/orders/mine | مشتری | مالک سفارش | OFFLINE_READ | جزئی | اندروید اجرا نشده |
-| `/app/new` | `/customer/new` | انتخاب خدمت، ثبت سفارش و پیش‌نویس | /api/orders/service-catalog، POST /api/orders، POST /api/orders/with-file | مشتری | حساب فعال و پروفایل کامل برای ثبت | OFFLINE_DRAFT / OFFLINE_WRITE_QUEUE | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
+| `/app/new` | `/customer/new` | ادامهٔ همان خدمت پس از OTP، تکمیل پروفایل، ثبت بدون پیوست، پیش‌نویس و باز کردن سفارش تأییدشده | /api/orders/service-catalog، PATCH /api/users/me، POST /api/mobile/outbox/orders | مشتری | حساب فعال و پروفایل کامل برای ثبت | OFFLINE_DRAFT / OFFLINE_WRITE_QUEUE | جریان بدون پیوست پیاده شده | قرارداد ایزوله بررسی شد |
 | `/app/history` | `/customer/history` | تاریخچه و وضعیت | /api/orders/mine | مشتری | مالک سفارش | OFFLINE_READ | جزئی | اندروید اجرا نشده |
 | `/app/orders/[id]` | `/customer/orders/[id]` | جزئیات، طرفین، گفتگو، پیوست، فاکتور، پرداخت، تحویل، امتیاز، شکایت | /api/orders/{id}، /api/orders/{id}/chat، /invoice، /pay-from-wallet، /complete، /cancel، /review، /complaint، /api/vault/share | مشتری | طرف سفارش؛ محدودیت هر تغییر در سرور | OFFLINE_READ / OFFLINE_DRAFT / OFFLINE_WRITE_QUEUE / ONLINE_ONLY | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/app/wallet` | `/customer/wallet` | موجودی و تراکنش، رسیدهای در انتظار | /api/wallet، /api/wallet/charges، /api/wallet/charges/{id} | مشتری | کیف پول خود | ONLINE_ONLY | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
@@ -55,6 +57,7 @@
 | `/admin/users/[id]/vault` | `/office/admin/users/[id]/vault` | بازرسی بانک مدارک | /api/admin/vault/{id} | مالک/کارمند | users | ONLINE_ONLY | جزئی | اندروید اجرا نشده |
 | `/support` | `/office/support` | صف و گفتگو با کاربران | /api/support/requests، /api/support/requests/{id}/messages | مالک/کارمند | chats | ONLINE_ONLY | جزئی | قرارداد منتخب روی میزبان؛ اندروید اجرا نشده |
 | `/support/complaints` | `/office/support/complaints` | فهرست پرونده‌های پشتیبانی | /api/support/complaints | مالک/کارمند | complaints | ONLINE_ONLY | جزئی | اندروید اجرا نشده |
+| `/admin/landing` | — | ویرایش و انتشار لندینگ وب | PUT /api/admin/landing، POST /api/admin/landing/image | مالک | admin | — | خارج از محدودهٔ اپ | — |
 | `/` | — | لندینگ Next.js | — | وب | — | — | خارج از محدوده | — |
 | `/launch` | — | راه‌انداز PWA | — | وب | — | — | خارج از محدوده | — |
 | `/setup` | — | نصب اولیه سرور | /api/setup/request-otp، /api/setup/complete | وب | — | — | خارج از محدوده | — |
@@ -63,4 +66,4 @@
 | `/robots.txt` | — | ربات‌ها | — | وب | — | — | خارج از محدوده | — |
 | `/manifest.webmanifest` | — | مانیفست وب | — | وب | — | — | خارج از محدوده | — |
 
-۵۲ فایل صفحه شامل ۴۹ مسیر کاربری و سه صفحهٔ ویژهٔ وب است. ریدایرکت ۳۰۸ تعرفه، robots، sitemap و manifest به‌عنوان مسیرهای فنی جداگانه اضافه شده‌اند. پوشش قابلیت‌های درون هر مسیر از جمله فرم‌ها، آپلود، مالی و داوری در پذیرش دستگاه باید جداگانه بررسی شود.
+۵۵ فایل صفحه شامل ۵۱ مسیر کاربری و چهار صفحهٔ ویژهٔ وب است. ریدایرکت ۳۰۸ تعرفه، robots، sitemap و manifest در کنار صفحه‌ها ثبت شده‌اند. پوشش قابلیت‌های درون هر مسیر از جمله فرم‌ها، آپلود، مالی و داوری در پذیرش دستگاه باید جداگانه بررسی شود.

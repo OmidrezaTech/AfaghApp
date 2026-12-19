@@ -8,6 +8,7 @@ const light = {
   onBrand: "#FFFFFF",
   text: "#18243D",
   muted: "#52607D",
+  placeholder: "#7F8DA6",
   border: "#DAE2F5",
   danger: "#A02932",
   warning: "#774C08",
@@ -15,6 +16,12 @@ const light = {
 };
 
 export const fonts = { body: "Vazirmatn_400Regular", strong: "Vazirmatn_700Bold" };
+
+// React Native 0.85's Android Text renderer treats left and right as paragraph start and end.
+export const persianTextAlignment = { start: "left", end: "right" } as const;
+
+// Android TextInput uses native gravity and needs a physical right edge.
+export const persianInputStyle = { direction: "rtl", writingDirection: "rtl", textAlign: "right" } as const;
 
 export function useColors() {
   return light;

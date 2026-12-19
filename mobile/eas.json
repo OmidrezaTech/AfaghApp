@@ -12,7 +12,10 @@
     },
     "production": {
       "android": { "buildType": "app-bundle" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "production" }
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "production",
+        "EXPO_PUBLIC_API_URL": "https://afaghapp.ir"
+      }
     }
   }
 }

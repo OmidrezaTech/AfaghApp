@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { io } from "socket.io-client";
 import { apiOrigin } from "@/api/config";
 import { enforceOfflineLease, networkUnavailable, realtimeToken, recheckSession, useSession } from "@/auth/session";
-import { updateConnectivity } from "@/core/network";
+import { updateConnectivity, useConnectivity } from "@/core/network";
 import { beginOutbox } from "@/offline/outbox-runtime";
 
 export function beginLifecycle(client: QueryClient) {
@@ -12,10 +12,11 @@ export function beginLifecycle(client: QueryClient) {
   void recheckSession();
   const unsubscribe = NetInfo.addEventListener((state) => {
     const available = state.isConnected === false || state.isInternetReachable === false ? false : state.isConnected;
+    const previous = useConnectivity.getState().available;
     updateConnectivity(available);
     onlineManager.setOnline(available !== false);
     if (available === false) networkUnavailable();
-    if (available === true && useSession.getState().status !== "loading") {
+    if (available === true && previous !== true && useSession.getState().status !== "loading") {
       void recheckSession().then(() => client.invalidateQueries());
     }
   });

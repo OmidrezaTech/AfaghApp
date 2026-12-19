@@ -4,20 +4,20 @@ import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-  type TextInputProps, type TextProps,
+  type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from "react-native";
 import { date } from "@/core/format";
-import { fonts, useColors } from "@/design-system/theme";
+import { fonts, persianInputStyle, persianTextAlignment, useColors } from "@/design-system/theme";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
-export function BrandMark() {
+export function BrandMark({ size = 52 }: { size?: number }) {
   return (
     <Image
       source={require("../../assets/logo.png")}
       contentFit="contain"
       accessible={false}
-      style={styles.brandMark}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
     />
   );
 }
@@ -35,15 +35,15 @@ export function Heading({ title, summary }: { title: string; summary?: string })
   </View>;
 }
 
-export function Page({ children, refresh, refreshing = false, footer }: {
-  children: ReactNode; refresh?: () => void; refreshing?: boolean; footer?: ReactNode;
+export function Page({ children, refresh, refreshing = false, footer, contentStyle }: {
+  children: ReactNode; refresh?: () => void; refreshing?: boolean; footer?: ReactNode; contentStyle?: ViewStyle;
 }) {
   const colors = useColors();
   return <View style={[styles.screen, { backgroundColor: colors.background }]}>
     <ScrollView
       style={styles.screen}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, contentStyle]}
       refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.brand]} /> : undefined}
     >
       {children}
@@ -52,9 +52,9 @@ export function Page({ children, refresh, refreshing = false, footer }: {
   </View>;
 }
 
-export function Panel({ children, accent = false }: { children: ReactNode; accent?: boolean }) {
+export function Panel({ children, accent = false, style }: { children: ReactNode; accent?: boolean; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
-  return <View style={[styles.panel, { backgroundColor: accent ? colors.alt : colors.surface, borderColor: colors.border }]}>{children}</View>;
+  return <View style={[styles.panel, { backgroundColor: accent ? colors.alt : colors.surface, borderColor: colors.border }, style]}>{children}</View>;
 }
 
 export function Action({ label, onPress, icon, variant = "primary", disabled = false, pending = false }: {
@@ -110,10 +110,10 @@ export function Item({ title, summary, meta, icon, onPress }: {
   >{body}</Pressable>;
 }
 
-export function Field({ label, ltr, style, ...props }: TextInputProps & { label: string; ltr?: boolean }) {
+export function Field({ label, displayLabel, ltr, style, ...props }: TextInputProps & { label: string; displayLabel?: string; ltr?: boolean }) {
   const colors = useColors();
   return <View style={styles.group}>
-    <Copy variant="heading">{label}</Copy>
+    <Copy variant="small" style={styles.fieldLabel}>{displayLabel ?? label}</Copy>
     <TextInput
       {...props}
       accessibilityLabel={label}
@@ -127,6 +127,18 @@ export function Field({ label, ltr, style, ...props }: TextInputProps & { label:
         style,
       ]}
     />
+  </View>;
+}
+
+export function SearchField({ label, value, onChangeText, placeholder }: {
+  label: string; value: string; onChangeText: (value: string) => void; placeholder?: string;
+}) {
+  const colors = useColors();
+  return <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <Ionicons name="search-outline" size={17} color={colors.muted} />
+    <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder ?? label}
+      placeholderTextColor={colors.placeholder} selectionColor={colors.brand} returnKeyType="search"
+      style={[styles.searchInput, { color: colors.text }]} />
   </View>;
 }
 
@@ -167,29 +179,26 @@ export function LoadState({ error, retry }: { error: Error | null; retry: () => 
 }
 
 const styles = StyleSheet.create({
-  brandMark: {
-    alignSelf: "flex-start",
-    width: 58,
-    height: 58,
-    borderRadius: 16,
-  },
-  screen: { flex: 1 },
-  content: { flexGrow: 1, gap: 14, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 28 },
-  copy: { fontFamily: fonts.body, writingDirection: "rtl", textAlign: "right" },
-  body: { fontSize: 16, lineHeight: 28 },
-  small: { fontSize: 13, lineHeight: 23 },
-  title: { fontFamily: fonts.strong, fontSize: 29, lineHeight: 43 },
-  heading: { fontFamily: fonts.strong, fontSize: 17, lineHeight: 28 },
-  group: { gap: 6 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  screen: { flex: 1, direction: "rtl" },
+  content: { direction: "rtl", flexGrow: 1, gap: 14, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 24 },
+  copy: { fontFamily: fonts.body, direction: "rtl", writingDirection: "rtl", textAlign: persianTextAlignment.start },
+  body: { fontSize: 14, lineHeight: 25 },
+  small: { fontSize: 12, lineHeight: 21 },
+  title: { fontFamily: fonts.strong, fontSize: 22, lineHeight: 34 },
+  heading: { fontFamily: fonts.strong, fontSize: 16, lineHeight: 26 },
+  group: { direction: "rtl", gap: 6 },
+  row: { direction: "rtl", flexDirection: "row", alignItems: "center", gap: 12 },
   itemText: { flex: 1 },
   itemIcon: { width: 43, height: 43, alignItems: "center", justifyContent: "center", borderRadius: 13 },
-  panel: { padding: 14, borderRadius: 18, borderWidth: 1, gap: 8 },
-  action: { paddingHorizontal: 14, paddingVertical: 9, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 13, borderWidth: 1 },
+  panel: { direction: "rtl", padding: 16, borderRadius: 16, borderWidth: 1, gap: 8 },
+  action: { direction: "rtl", paddingHorizontal: 14, paddingVertical: 9, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 11, borderWidth: 1 },
   actionLabel: { fontFamily: fonts.strong, textAlign: "center", flexShrink: 1 },
-  input: { fontFamily: fonts.body, paddingHorizontal: 14, paddingVertical: 9, minHeight: 52, borderRadius: 12, borderWidth: 1, fontSize: 16, textAlign: "right" },
+  fieldLabel: { fontFamily: fonts.strong },
+  input: { ...persianInputStyle, fontFamily: fonts.body, paddingHorizontal: 14, paddingVertical: 9, minHeight: 48, borderRadius: 11, borderWidth: 1, fontSize: 15 },
+  search: { direction: "rtl", flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 11, borderWidth: 1, paddingHorizontal: 12, minHeight: 46 },
+  searchInput: { ...persianInputStyle, flex: 1, fontFamily: fonts.body, fontSize: 14, paddingVertical: 8, paddingHorizontal: 0 },
   multiline: { minHeight: 110, textAlignVertical: "top" },
-  ltr: { writingDirection: "ltr", textAlign: "left" },
-  notice: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 42, borderRadius: 12, padding: 10 },
+  ltr: { direction: "ltr", writingDirection: "ltr", textAlign: "left" },
+  notice: { direction: "rtl", flexDirection: "row", alignItems: "center", gap: 8, minHeight: 42, borderRadius: 12, padding: 10 },
   skeletonBar: { height: 61, borderRadius: 14 },
 });

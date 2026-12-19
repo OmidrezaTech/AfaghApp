@@ -41,4 +41,4 @@ APK آزمایشی `AfaghApp Mobile/output/AfaghApp-test-arm64.apk` برای `ar
 
 ### AAB و انتشار
 
-`eas.json` پروفایل مستقل `production` با خروجی App Bundle دارد. گزینهٔ محلی `:app:bundleRelease` پس از ساخت پیکربندی `production`، تنظیم origin HTTPS و امضای مجاز قابل استفاده است. شناسهٔ پیشنهادی `ir.afaghapp.android` پیش از انتشار باید با مالک پروژه و مارکت تثبیت شود. اطلاعات حساب مارکت، کلید امضا، متن حریم خصوصی و بررسی سیاست مالی پیش‌نیاز انتشارند.
+`eas.json` پروفایل `production` با خروجی App Bundle و مبدأ `https://afaghapp.ir` دارد. ساخت محلی انتشار با `:app:bundleRelease`، پیکربندی `production` و کلید امضای مجاز مالک انجام می‌شود. APK آزمایشی متصل به دامنه با پروفایل `test` و `EXPO_PUBLIC_API_URL=https://afaghapp.ir` ساخته می‌شود. آزمون ثبت اطلاعات از بک‌اند محلی ایزوله استفاده می‌کند.

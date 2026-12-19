@@ -26,7 +26,10 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function receive<T>(
+  path: string, options: RequestOptions, accept: string,
+  read: (response: Response) => Promise<T>, fetcher: typeof fetch = fetch,
+): Promise<T> {
   if (!apiOrigin) throw new Error("نشانی سرور برای این نسخه تنظیم نشده است.");
   if (!path.startsWith("/api/")) throw new Error("مسیر سرویس نامعتبر است.");
 
@@ -35,7 +38,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new Error("مسیر سرویس نامعتبر است.");
   }
 
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: accept };
   if (options.operationId) headers["Idempotency-Key"] = options.operationId;
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   let body: string | FormData | undefined;
@@ -53,20 +56,20 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   options.signal?.addEventListener("abort", abort);
   try {
     let response: Response;
-    let payload: unknown;
     try {
-      response = await fetch(url.href, {
+      response = await fetcher(url.href, {
         method: options.method ?? "GET",
         headers,
         body,
         signal: controller.signal,
+        redirect: "error",
       });
-      if (response.status !== 204) payload = await response.json().catch(() => undefined);
     } catch {
       throw new ConnectionError();
     }
 
     if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => undefined);
       const detail = payload && typeof payload === "object" && "detail" in payload ? payload.detail : null;
       const retryAfter = Number(response.headers.get("Retry-After"));
       const message = response.status >= 500
@@ -74,10 +77,48 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         : typeof detail === "string" ? detail.slice(0, 300) : "سرور درخواست را نپذیرفت.";
       throw new ApiError(response.status, message, retryAfter > 0 && Number.isFinite(retryAfter) ? retryAfter : null);
     }
-    if (payload === undefined && response.status !== 204) throw new Error("پاسخ سرور نامعتبر بود.");
-    return payload as T;
+    return await read(response);
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abort);
   }
+}
+
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return receive(path, options, "application/json", async (response) => {
+    if (response.status === 204) return undefined as T;
+    return response.json().catch(() => { throw new Error("پاسخ سرور نامعتبر بود."); }) as Promise<T>;
+  });
+}
+
+const privateImageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const maxPrivateImageBytes = 20 * 1024 * 1024;
+
+export async function requestPrivateImage(path: string, token: string, signal?: AbortSignal) {
+  if (!path.startsWith("/api/mobile/files/")) throw new Error("مسیر فایل نامعتبر است.");
+  const { fetch: nativeFetch } = await import("expo/fetch");
+  return receive(path, { token, signal }, "image/*", async (response) => {
+    const mimeType = response.headers.get("Content-Type")?.split(";")[0] ?? "";
+    if (!privateImageTypes.has(mimeType)) throw new Error("قالب تصویر پشتیبانی نمی‌شود.");
+    const length = Number(response.headers.get("Content-Length"));
+    if (length > maxPrivateImageBytes) throw new Error("فایل برای ذخیره در برنامه بزرگ است.");
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("فایل در دسترس نیست.");
+    const chunks: string[] = [];
+    let received = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > maxPrivateImageBytes) throw new Error("فایل برای ذخیره در برنامه بزرگ است.");
+        for (let offset = 0; offset < value.length; offset += 8192) {
+          chunks.push(String.fromCharCode(...value.subarray(offset, offset + 8192)));
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    return { mimeType, base64: globalThis.btoa(chunks.join("")) };
+  }, nativeFetch);
 }

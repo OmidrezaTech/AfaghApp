@@ -2,7 +2,7 @@ import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { z } from "zod";
-import { ApiError, ConnectionError, request } from "@/api/client";
+import { ApiError, ConnectionError, request, requestPrivateImage } from "@/api/client";
 import { apiOrigin } from "@/api/config";
 import { purgeAccount } from "@/database/storage";
 import { leaseValid, personSchema, type Person } from "./access";
@@ -35,7 +35,7 @@ let actions = Promise.resolve();
 
 function serialized(task: () => Promise<void>): Promise<void> {
   const run = actions.then(task);
-  actions = run.catch(() => undefined);
+  actions = run.then(() => undefined, () => undefined);
   return run;
 }
 
@@ -66,9 +66,10 @@ async function store(entry: Stored) {
 
 async function clear(status: "guest" | "expired" | "blocked") {
   const former = current;
+  if (status === "guest") await SecureStore.deleteItemAsync(sessionKey, storeOptions);
   current = null;
   useSession.setState({ status, user: null, scope: null });
-  await SecureStore.deleteItemAsync(sessionKey, storeOptions);
+  if (status !== "guest") await SecureStore.deleteItemAsync(sessionKey, storeOptions);
   if (former) await purgeAccount(scopeOf(former)).catch(() => undefined);
 }
 
@@ -147,17 +148,13 @@ export function signOut() {
   return serialized(() => clear("guest"));
 }
 
-export async function authenticatedRequest<T>(
-  scope: string,
-  path: string,
-  options?: Parameters<typeof request>[1],
-): Promise<T> {
+async function withAccount<T>(scope: string, load: (token: string) => Promise<T>): Promise<T> {
   const entry = current;
   if (!entry || scopeOf(entry) !== scope || useSession.getState().scope !== scope) {
     throw new ApiError(401, "ابتدا وارد حساب شوید.");
   }
   try {
-    const data = await request<T>(path, { ...options, token: entry.token });
+    const data = await load(entry.token);
     if (current?.generation !== entry.generation || useSession.getState().scope !== scope) {
       throw new ApiError(401, "حساب کاربری تغییر کرده است.");
     }
@@ -173,6 +170,14 @@ export async function authenticatedRequest<T>(
     }
     throw error;
   }
+}
+
+export function authenticatedRequest<T>(scope: string, path: string, options?: Parameters<typeof request>[1]): Promise<T> {
+  return withAccount(scope, (token) => request<T>(path, { ...options, token }));
+}
+
+export function authenticatedImage(scope: string, path: string, signal?: AbortSignal) {
+  return withAccount(scope, (token) => requestPrivateImage(path, token, signal));
 }
 
 export function realtimeToken(scope: string) {

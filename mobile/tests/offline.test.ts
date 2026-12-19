@@ -17,7 +17,7 @@ test("cold offline read uses the retained snapshot without contacting the server
   const snapshot = { value: ["stored"], savedAt: 27, cached: true };
   jest.mocked(readSnapshot).mockResolvedValue(snapshot);
   const load = jest.fn();
-  await expect(offlineRead("public", "/services", 100, load)).resolves.toEqual(snapshot);
+  await expect(offlineRead("public", "/api/orders/service-catalog", 100, load)).resolves.toEqual(snapshot);
   expect(load).not.toHaveBeenCalled();
 });
 

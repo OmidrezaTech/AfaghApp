@@ -23,6 +23,7 @@ export default function AppLayout() {
   }));
   const status = useSession((state) => state.status);
   const scope = useSession((state) => state.scope);
+  const active = useSession((state) => state.user?.status === "active");
   const theme = useNavigationTheme();
 
   useEffect(() => beginLifecycle(client), [client]);
@@ -40,13 +41,14 @@ export default function AppLayout() {
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerTitleStyle: { fontFamily: fonts.strong }, headerBackButtonDisplayMode: "minimal" }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="(public)" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
+          <Stack.Protected guard={status === "loading" || active}>
+            <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
+          </Stack.Protected>
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>
   </GestureHandlerRootView>;
 }
 
-const styles = StyleSheet.create({ root: { flex: 1 } });
+const styles = StyleSheet.create({ root: { flex: 1, direction: "rtl" } });

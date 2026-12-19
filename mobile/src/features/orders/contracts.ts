@@ -9,6 +9,9 @@ export type Order = {
   createdAt: string | null;
   operatorName?: string | null;
   customerName?: string | null;
+  operatorOnline?: boolean;
+  customerOnline?: boolean;
+  operatorAmount?: number | null;
   serviceTypeId?: number | null;
 };
 

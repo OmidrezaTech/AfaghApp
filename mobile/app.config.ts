@@ -19,6 +19,7 @@ export default function configure({ config }: ConfigContext): ExpoConfig {
     plugins: [
       "expo-router",
       "expo-localization",
+      "./plugins/with-persian-rtl.cjs",
       "expo-font",
       "expo-system-ui",
       ["expo-splash-screen", {

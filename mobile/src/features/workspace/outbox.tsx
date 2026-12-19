@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect } from "react";
+import { z } from "zod";
 import { useSession } from "@/auth/session";
 import { date, number } from "@/core/format";
 import { wakeOutbox } from "@/offline/outbox-runtime";
@@ -15,6 +17,7 @@ const states = {
 
 export default function OutboxScreen() {
   const router = useRouter();
+  const { orderOperation } = useLocalSearchParams<{ orderOperation?: string }>();
   const { scope, status, user } = useSession();
   const client = useQueryClient();
   const key = ["account", scope, "outbox"];
@@ -32,9 +35,18 @@ export default function OutboxScreen() {
       wakeOutbox();
     },
   });
+  const tracked = z.uuid().safeParse(orderOperation);
+  const receipt = tracked.success ? pending.data?.find((row) => row.kind === "order" && row.operation_id === tracked.data) : undefined;
+  const confirmedOrder = receipt?.status === "applied" && user?.role === "customer" ? receipt.entity_id : null;
+  useEffect(() => {
+    if (confirmedOrder && scope === useSession.getState().scope) {
+      router.replace({ pathname: "/customer/orders/[id]", params: { id: String(confirmedOrder) } });
+    }
+  }, [confirmedOrder, router, scope]);
   return <Page refresh={() => { void pending.refetch(); wakeOutbox(); }} refreshing={pending.isRefetching}>
     <Heading title="صف ارسال" summary="درخواست‌ها و پیام‌ها پس از اتصال، با تأیید سرور ثبت می‌شوند." />
     {status === "offline" ? <Notice message="آفلاین · عملیات در صف این حساب می‌مانند." /> : null}
+    {receipt?.status === "pending" ? <Notice message="پس از تأیید سرور، جزئیات این درخواست باز می‌شود." /> : null}
     {action.error ? <Notice message={action.error.message} warning /> : null}
     {!pending.data ? <LoadState error={pending.error} retry={() => void pending.refetch()} /> : pending.data.length === 0
       ? <State title="عملیاتی در صف نیست" icon="cloud-done-outline" />

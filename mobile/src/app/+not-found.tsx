@@ -1,10 +1,5 @@
-import { useRouter } from "expo-router";
-import { Action, Page, State } from "@/ui/native";
+import { Redirect } from "expo-router";
 
 export default function NotFound() {
-  const router = useRouter();
-  return <Page>
-    <State title="صفحه پیدا نشد" />
-    <Action label="نمایش خدمات" onPress={() => router.replace("/services")} />
-  </Page>;
+  return <Redirect href="/" />;
 }

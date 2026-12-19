@@ -19,18 +19,3 @@ export const apiOrigin = resolveApiOrigin(
   process.env.EXPO_PUBLIC_API_URL,
   process.env.EXPO_PUBLIC_APP_VARIANT || "development",
 );
-
-export function publicLink(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const base = apiOrigin ?? undefined;
-    const url = new URL(value, base);
-    if (url.username || url.password) return null;
-    if (url.protocol === "https:" || (url.protocol === "http:" && url.origin === base)) {
-      return url.href;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
