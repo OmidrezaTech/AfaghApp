@@ -42,6 +42,17 @@ export default function AdminUsers() {
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<"newest" | "name" | "rating">("newest");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    phone: "",
+    fullName: "",
+    role: "operator",
+    nationalId: "",
+    sheba: "",
+  });
+  const [createError, setCreateError] = useState("");
+  const [createOk, setCreateOk] = useState("");
+  const [creating, setCreating] = useState(false);
   const requestId = useRef(0);
 
   const load = (q = search) => {
@@ -61,6 +72,36 @@ export default function AdminUsers() {
         if (id !== requestId.current) return;
         setError(e.message);
         setRows([]);
+      });
+  };
+
+  const createUser = async () => {
+    setCreateError("");
+    setCreateOk("");
+    if (!createForm.phone.trim() || !createForm.fullName.trim()) {
+      setCreateError("شماره موبایل و نام الزامی است.");
+      return;
+    }
+    setCreating(true);
+    api
+      .post("/api/admin/users", {
+        phone: createForm.phone.trim(),
+        fullName: createForm.fullName.trim(),
+        role: createForm.role,
+        nationalId: createForm.nationalId.trim() || null,
+        sheba: createForm.sheba.trim() || null,
+      })
+      .then(() => {
+        setCreateOk("حساب کاربر با موفقیت ساخته شد.");
+        setCreateForm({ phone: "", fullName: "", role: "operator", nationalId: "", sheba: "" });
+        setShowCreate(false);
+        load();
+      })
+      .catch((e) => {
+        setCreateError(e.message);
+      })
+      .finally(() => {
+        setCreating(false);
       });
   };
 
@@ -113,12 +154,115 @@ export default function AdminUsers() {
         title="کاربران"
         description="حساب‌ها، نقش‌ها و وضعیت دسترسی کاربران آفاق را مدیریت کنید."
         actions={
-          <Link href="/admin/staff" className="btn-ghost btn-sm">
-            <Icon name="briefcase" size={15} />
-            حساب‌های کارمندی
-          </Link>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-primary btn-sm"
+              onClick={() => setShowCreate(true)}
+            >
+              <Icon name="add" size={15} />
+              افزودن اپراتور/کاربر
+            </button>
+            <Link href="/admin/staff" className="btn-ghost btn-sm">
+              <Icon name="briefcase" size={15} />
+              حساب‌های کارمندی
+            </Link>
+          </div>
         }
       />
+      {showCreate && (
+        <div className="card space-y-4 border-2 border-primary/30 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold">ایجاد دستی حساب کاربر یا اپراتور</h3>
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => setShowCreate(false)}
+            >
+              انصراف
+            </button>
+          </div>
+          {createError && <Alert>{createError}</Alert>}
+          {createOk && <Alert>{createOk}</Alert>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-sm font-medium">شماره موبایل</label>
+              <input
+                className="input mt-1 w-full"
+                placeholder="09123456789"
+                value={createForm.phone}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, phone: e.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">نام و نام خانوادگی</label>
+              <input
+                className="input mt-1 w-full"
+                placeholder="نام متخصص یا کاربر"
+                value={createForm.fullName}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, fullName: e.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">نقش کاربر</label>
+              <select
+                className="input mt-1 w-full"
+                value={createForm.role}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, role: e.target.value })
+                }
+              >
+                <option value="operator">اپراتور (متخصص)</option>
+                <option value="institute_manager">مدیر مؤسسه</option>
+                <option value="customer">مشتری</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium">کد ملی (اختیاری)</label>
+              <input
+                className="input mt-1 w-full"
+                placeholder="۱۰ رقم"
+                value={createForm.nationalId}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, nationalId: e.target.value })
+                }
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-sm font-medium">شماره شبا (اختیاری)</label>
+              <input
+                className="input mt-1 w-full"
+                placeholder="IR..."
+                value={createForm.sheba}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, sheba: e.target.value })
+                }
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setShowCreate(false)}
+            >
+              بستن
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={creating}
+              onClick={createUser}
+            >
+              {creating ? "در حال ایجاد..." : "ثبت و ایجاد حساب"}
+            </button>
+          </div>
+        </div>
+      )}
       <FilterTabs
         value={role}
         onChange={setRole}

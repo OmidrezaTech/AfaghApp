@@ -450,6 +450,59 @@ async def edit_user(
     return {"ok": True}
 
 
+class CreateUser(BaseModel):
+    phone: str
+    fullName: str
+    role: str = "operator"  # customer | operator | institute_manager
+    nationalId: str | None = None
+    sheba: str | None = None
+
+
+@router.post("/users")
+async def create_user(
+    body: CreateUser,
+    admin: User = Depends(require_permission("users")),
+    db: AsyncSession = Depends(get_db),
+):
+    """ایجاد دستی کاربر (اپراتور، مدیر مؤسسه یا مشتری) توسط ادمین."""
+    if body.role not in ("customer", "operator", "institute_manager"):
+        raise HTTPException(400, "نقش کاربر باید مشتری، اپراتور یا مدیر مؤسسه باشد")
+    from app.routers.auth import normalize_phone
+
+    phone = normalize_phone(body.phone)
+    dup = await db.scalar(select(User).where(User.phone == phone))
+    if dup:
+        raise HTTPException(400, "این شماره موبایل قبلاً ثبت شده است")
+
+    user = User(
+        phone=phone,
+        full_name=body.fullName.strip() or "کاربر",
+        role=UserRole(body.role),
+        status=AccountStatus.ACTIVE,
+    )
+    if body.nationalId and body.nationalId.strip():
+        nid = body.nationalId.strip()
+        if len(nid) != 10 or not nid.isdigit():
+            raise HTTPException(400, "کد ملی باید ۱۰ رقم باشد")
+        dup_nid = await db.scalar(select(User).where(User.national_id == nid))
+        if dup_nid:
+            raise HTTPException(400, "یک حساب دیگر این کد ملی را دارد")
+        user.national_id = nid
+
+    if body.sheba and body.sheba.strip():
+        s = body.sheba.replace(" ", "").replace("-", "").upper()
+        if len(s) != 26 or not s.startswith("IR"):
+            raise HTTPException(400, "شماره شبا معتبر نیست")
+        user.sheba = s
+
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+    logger.info("👤 حساب کاربر جدید ساخته شد: %s (%s - نقش: %s) توسط %s", user.full_name, phone, user.role.value, admin.full_name)
+    return {"ok": True, "userId": user.id, "phone": user.phone, "role": user.role.value}
+
+
 class SetUserStatus(BaseModel):
     status: str  # active | suspended | rejected
 
