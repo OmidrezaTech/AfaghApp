@@ -23,6 +23,17 @@ export default function FirstRunSetupPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    fetch("/api/setup/status")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && data.setupRequired === false) {
+          window.location.replace("/login");
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (remaining <= 0) return;
     const timer = window.setTimeout(() => setRemaining((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);
