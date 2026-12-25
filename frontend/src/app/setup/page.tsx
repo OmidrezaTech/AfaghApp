@@ -11,6 +11,7 @@ export default function FirstRunSetupPage() {
   const [phone, setPhone] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [password, setPassword] = useState("");
   const [smsUser, setSmsUser] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
   const [sender, setSender] = useState("");
@@ -79,7 +80,7 @@ export default function FirstRunSetupPage() {
       const response = await fetch("/api/setup/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, code, firstName, lastName }),
+        body: JSON.stringify({ phone, code, firstName, lastName, password }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "تکمیل راه‌اندازی انجام نشد");
@@ -121,6 +122,7 @@ export default function FirstRunSetupPage() {
                     <label className="space-y-2 text-sm font-semibold">نام خانوادگی مالک<input className={field} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /></label>
                   </div>
                   <label className="block space-y-2 text-sm font-semibold">شماره همراه مالک<input className={field} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(normalizeDigits(e.target.value))} placeholder="0912…" required /></label>
+                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="حداقل ۶ کاراکتر" required /></label>
 
                   <fieldset className="space-y-3 rounded-xl border border-line p-4">
                     <legend className="px-1 text-sm font-bold">روش ارسال OTP</legend>

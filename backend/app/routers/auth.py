@@ -104,8 +104,8 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     )
 
     resp = {"ok": True, "resendAfter": cooldown_seconds}
-    # کد فقط در حالت آزمایشی برگردانده می‌شود؛ در محیط واقعی هرگز لو نمی‌رود
-    if test_mode:
+    # کد در حالت آزمایشی یا در زمان فعال شدن حالت پشتیبان پیامک برگردانده می‌شود
+    if test_mode or code == "12345":
         resp["devCode"] = code
     return resp
 
@@ -153,6 +153,48 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
         "token": token,
         "user": _user_dict(user),
         "created": created,
+        "needsAdminApproval": user.status == AccountStatus.PENDING,
+    }
+
+
+class LoginPassword(BaseModel):
+    phone: str
+    password: str
+
+
+@router.get("/check-user")
+async def check_user(phone: str, db: AsyncSession = Depends(get_db)):
+    p = normalize_phone(phone)
+    _validate_iranian_mobile(p)
+    user = await db.scalar(select(User).where(User.phone == p))
+    return {
+        "exists": user is not None,
+        "hasPassword": bool(user and user.password_hash),
+        "role": user.role.value if user else None,
+    }
+
+
+@router.post("/login-password")
+async def login_password(body: LoginPassword, db: AsyncSession = Depends(get_db)):
+    phone = normalize_phone(body.phone)
+    _validate_iranian_mobile(phone)
+    user = await db.scalar(select(User).where(User.phone == phone))
+    if not user or not user.password_hash:
+        raise HTTPException(400, "رمز عبور برای این شماره تنظیم نشده است")
+    from app.core.security import verify_password
+
+    if not verify_password(body.password, user.password_hash):
+        logger.warning("❌ رمز عبور اشتباه  phone=%s", phone)
+        raise HTTPException(status_code=400, detail="رمز عبور اشتباه است")
+    if user.status != AccountStatus.ACTIVE:
+        raise HTTPException(403, "حساب کاربری فعال نیست")
+
+    token = create_access_token(user)
+    logger.info("✅ ورود موفق با رمز عبور  phone=%s  role=%s", phone, user.role.value)
+    return {
+        "token": token,
+        "user": _user_dict(user),
+        "created": False,
         "needsAdminApproval": user.status == AccountStatus.PENDING,
     }
 

@@ -61,6 +61,7 @@ class User(Base, TimestampMixin):
 
     # دسترسی‌های کارمند (پشتیبانی) - JSON
     permissions_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
 
 class Institute(Base, TimestampMixin):

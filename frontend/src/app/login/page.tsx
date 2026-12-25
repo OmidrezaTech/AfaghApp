@@ -39,10 +39,11 @@ export default function LoginPage() {
   const setAuth = useAuth((s) => s.setAuth);
   const user = useAuth((s) => s.user);
 
-  const [step, setStep] = useState<"phone" | "otp" | "profile">("phone");
+  const [step, setStep] = useState<"phone" | "password" | "otp" | "profile">("phone");
   const [phone, setPhone] = useState("");
   const phoneValid = /^09\d{9}$/.test(phone);
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -94,6 +95,43 @@ export default function LoginPage() {
       return first ? STAFF_HOME[first] : "/admin";
     }
     return (role && ROLE_HOME_MAP[role]) || "/app";
+  };
+
+  const handlePhoneSubmit = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await api.get<{ exists: boolean; hasPassword: boolean; role?: string }>(`/api/auth/check-user?phone=${phone}`);
+      if (res.hasPassword) {
+        setStep("password");
+      } else {
+        await sendOtp();
+      }
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loginWithPassword = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const r = await api.post<{
+        token: string;
+        user: User;
+        created: boolean;
+        needsAdminApproval: boolean;
+      }>("/api/auth/login-password", { phone, password });
+      setToken(r.token);
+      setAuth(r.token, r.user);
+      router.replace(r.user.role === "customer" ? customerDestination() : homeOf(r.user.role, r.user.permissions));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const sendOtp = async () => {
@@ -279,7 +317,8 @@ export default function LoginPage() {
             onSubmit={(event) => {
               event.preventDefault();
               if (loading) return;
-              if (step === "phone" && phoneValid) sendOtp();
+              if (step === "phone" && phoneValid) handlePhoneSubmit();
+              else if (step === "password" && password) loginWithPassword();
               else if (step === "otp" && code.length >= 5) verify();
               else if (step === "profile") finishSignup();
             }}
@@ -319,7 +358,60 @@ export default function LoginPage() {
                   disabled={loading || !phoneValid}
                   type="submit"
                 >
-                  {loading ? "در حال ارسال..." : "دریافت کد تایید"}
+                  {loading ? "در حال بررسی..." : "ادامه"}
+                </button>
+              </div>
+            )}
+
+            {/* ---------- رمز عبور مدیریت ---------- */}
+            {step === "password" && (
+              <div className="space-y-4">
+                <div>
+                  <label className="field">
+                    <span className="label">رمز عبور حساب مدیریت ({phone})</span>
+                    <input
+                      className="input text-center tracking-widest"
+                      dir="ltr"
+                      type="password"
+                      autoComplete="current-password"
+                      autoFocus
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </label>
+                  <p className="mt-2 text-[13px] leading-6 text-muted">
+                    برای این شماره رمز عبور تنظیم شده است. می‌توانید با رمز وارد شوید یا در صورت تمایل کد پیامکی دریافت کنید.
+                  </p>
+                </div>
+                {error && <Alert>{error}</Alert>}
+                <button
+                  className="btn-primary w-full !py-3"
+                  disabled={loading || !password}
+                  type="button"
+                  onClick={loginWithPassword}
+                >
+                  {loading ? "در حال ورود..." : "ورود با رمز عبور"}
+                </button>
+                <button
+                  className="btn-ghost w-full text-sm"
+                  disabled={loading}
+                  type="button"
+                  onClick={() => sendOtp()}
+                >
+                  ارسال کد تایید پیامکی (OTP) به جای رمز
+                </button>
+                <button
+                  className="w-full text-xs text-muted underline text-center block mt-2"
+                  type="button"
+                  onClick={() => {
+                    setStep("phone");
+                    setPassword("");
+                    setError("");
+                  }}
+                >
+                  تغییر شماره همراه
                 </button>
               </div>
             )}

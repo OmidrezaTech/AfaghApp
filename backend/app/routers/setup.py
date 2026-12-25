@@ -41,6 +41,7 @@ class CompleteSetup(BaseModel):
     code: str
     firstName: str
     lastName: str
+    password: str | None = None
 
 
 async def _setup_required(db: AsyncSession) -> bool:
@@ -188,13 +189,18 @@ async def complete_setup(
     for old_admin in existing_admins:
         if user is None or old_admin.id != user.id:
             old_admin.role = UserRole.CUSTOMER
+    from app.core.security import hash_password
     if user is None:
         user = User(phone=phone, full_name=owner_full_name, role=UserRole.ADMIN, status=AccountStatus.ACTIVE)
+        if body.password and body.password.strip():
+            user.password_hash = hash_password(body.password.strip())
         db.add(user)
     else:
         user.full_name = owner_full_name
         user.role = UserRole.ADMIN
         user.status = AccountStatus.ACTIVE
+        if body.password and body.password.strip():
+            user.password_hash = hash_password(body.password.strip())
     await _setting(db, "first_run_setup_complete", "true")
     if await is_melipayamak_active(db):
         await _setting(db, "sms_debug_mode", "false")
