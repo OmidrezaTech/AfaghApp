@@ -3,12 +3,18 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "development" }
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "development",
+        "EXPO_PUBLIC_API_URL": "https://afaghapp.ir"
+      }
     },
     "test": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "test" }
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "test",
+        "EXPO_PUBLIC_API_URL": "https://afaghapp.ir"
+      }
     },
     "production": {
       "android": { "buildType": "app-bundle" },
