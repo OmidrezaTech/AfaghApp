@@ -46,10 +46,21 @@ echo "[3/7] PostgreSQL, Redis and complete backend test suite"
 echo "[4/7] Frontend Typecheck (exact package lock)"
 "${compose[@]}" run --rm --no-deps -T frontend-typecheck
 echo "[5/7] Real Compose startup and HTTP smoke"
-"${compose[@]}" up -d --wait --wait-timeout 240 backend frontend
+"${compose[@]}" up -d --wait --wait-timeout 240 backend frontend caddy
 base="http://127.0.0.1:$port"
 curl --noproxy '*' -fsS "$base/api/health" | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"] == "ok"; print("PASS: backend via frontend proxy")'
-curl --noproxy '*' -fsS "$base/api/setup/status" | python3 -c 'import sys,json; assert json.load(sys.stdin)["setupRequired"] is False; print("PASS: setup state persisted")'
+# The host-side request arrives via the Docker bridge, not the approved
+# loopback peer of the gateway. A spoofed X-Forwarded-For/internal header
+# must not enable setup; an actual loopback request inside the proxy may.
+curl --noproxy '*' -fsS "$base/api/setup/status" | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["setupRequired"] is False and s["setupAccessAllowed"] is False; print("PASS: setup state persisted; public access denied")'
+"${compose[@]}" exec -T caddy sh -ec 'wget -qO- --header="X-Forwarded-For: 127.0.0.1" http://127.0.0.1:3000/api/setup/status' | python3 -c 'import sys,json; assert json.load(sys.stdin)["setupAccessAllowed"] is True; print("PASS: approved proxy peer needs no browser token")'
+# Even a correct disposable QA proxy secret supplied by the browser must be
+# removed. Pipe it to curl so it never appears in process arguments or logs.
+qa_proxy_secret="$(sed -n 's/^QA_SETUP_TOKEN=//p' "$env_file")"
+printf 'header = "X-Setup-Proxy-Secret: %s"\nheader = "X-Setup-Token: %s"\n' "$qa_proxy_secret" "$qa_proxy_secret" | \
+  curl --noproxy '*' -fsS --config - -H 'X-Forwarded-For: 127.0.0.1' "$base/api/setup/status" | \
+  python3 -c 'import sys,json; assert json.load(sys.stdin)["setupAccessAllowed"] is False; print("PASS: forged forwarding and even correct browser-supplied proxy credential rejected")'
+unset qa_proxy_secret
 # Recreate only the disposable backend to verify the real secret volume.
 "${compose[@]}" up -d --force-recreate --no-deps --wait --wait-timeout 180 backend
 "${compose[@]}" exec -T backend python -c 'import asyncio; from app.database import AsyncSessionLocal; from app.services.sms import _melipayamak_config

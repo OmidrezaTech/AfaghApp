@@ -9,8 +9,8 @@ type Step = "credentials" | "otp" | "done";
 export default function FirstRunSetupPage() {
   const [step, setStep] = useState<Step>("credentials");
   const [phone, setPhone] = useState("");
-  const [setupToken, setSetupToken] = useState("");
-  const [tokenRequired, setTokenRequired] = useState(false);
+  const [production, setProduction] = useState(false);
+  const [setupAccessAllowed, setSetupAccessAllowed] = useState(false);
   const [testModeAllowed, setTestModeAllowed] = useState(false);
   const [statusReady, setStatusReady] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -41,7 +41,11 @@ export default function FirstRunSetupPage() {
           return;
         }
         if (data?.setupRequired !== true) throw new Error("وضعیت راه‌اندازی نامعتبر است");
-        setTokenRequired(data.setupTokenRequired === true);
+        setProduction(data.production === true);
+        setSetupAccessAllowed(data.setupAccessAllowed === true);
+        if (data.setupAccessAllowed !== true) {
+          setError("راه‌اندازی فقط از آی‌پی تأییدشدهٔ مدیر مجاز است. از مدیر سرور بخواهید آی‌پی اتصال شما را مجاز کند.");
+        }
         setTestModeAllowed(data.testModeAllowed === true);
         setStatusReady(true);
       })
@@ -56,13 +60,13 @@ export default function FirstRunSetupPage() {
 
   async function requestOtp(event?: FormEvent) {
     event?.preventDefault();
-    if (!statusReady || busy) return;
+    if (!statusReady || !setupAccessAllowed || busy) return;
     setError("");
     setBusy(true);
     try {
       const response = await fetch("/api/setup/request-otp", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(tokenRequired ? { "X-Setup-Token": setupToken.trim() } : {}) },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone, firstName, lastName, smsApiMode, smsUser: smsApiMode === "legacy" ? smsUser.trim() : "", smsApiKey: smsApiKey.trim(),
           smsSender: sender, otpBodyId: bodyId, testMode,
@@ -88,19 +92,18 @@ export default function FirstRunSetupPage() {
 
   async function finish(event: FormEvent) {
     event.preventDefault();
-    if (!statusReady || busy) return;
+    if (!statusReady || !setupAccessAllowed || busy) return;
     setError("");
     setBusy(true);
     try {
       const response = await fetch("/api/setup/complete", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(tokenRequired ? { "X-Setup-Token": setupToken.trim() } : {}) },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, code, firstName, lastName, password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.ok !== true) throw new Error(typeof data.detail === "string" ? data.detail : "تکمیل راه‌اندازی انجام نشد");
       setSmsApiKey("");
-      setSetupToken("");
       setPassword("");
       setCode("");
       setDevCode("");
@@ -135,16 +138,14 @@ export default function FirstRunSetupPage() {
           ) : (
             <>
               {error && <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{error}</div>}
-              {step === "credentials" ? (
+              {!statusReady ? (!error && <p className="text-sm text-muted" role="status">بررسی وضعیت راه‌اندازی…</p>) : !setupAccessAllowed ? null : step === "credentials" ? (
                 <form className="space-y-4" onSubmit={requestOtp}>
-                  {!statusReady && !error && <p className="text-sm text-muted" role="status">بررسی وضعیت راه‌اندازی…</p>}
-                  {tokenRequired && <label className="block space-y-2 text-sm font-semibold">توکن خصوصی راه‌اندازی<input className={field} type="password" dir="ltr" autoComplete="off" maxLength={256} value={setupToken} onChange={(e) => setSetupToken(e.target.value)} required /><small className="block text-muted">توکن SETUP_TOKEN را از فایل خصوصی runtime.conf سرور دریافت کنید؛ این توکن با API Key پیامک متفاوت است.</small></label>}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="space-y-2 text-sm font-semibold">نام مالک<input className={field} autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required /></label>
                     <label className="space-y-2 text-sm font-semibold">نام خانوادگی مالک<input className={field} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /></label>
                   </div>
                   <label className="block space-y-2 text-sm font-semibold">شماره همراه مالک<input className={field} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(normalizeDigits(e.target.value))} placeholder="0912…" required /></label>
-                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={tokenRequired ? "حداقل ۱۲ کاراکتر" : "حداقل ۶ کاراکتر"} minLength={tokenRequired ? 12 : 6} required /></label>
+                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={production ? "حداقل ۱۲ کاراکتر" : "حداقل ۶ کاراکتر"} minLength={production ? 12 : 6} required /></label>
 
                   <fieldset className="space-y-3 rounded-xl border border-line p-4">
                     <legend className="px-1 text-sm font-bold">روش ارسال OTP</legend>
@@ -170,7 +171,7 @@ export default function FirstRunSetupPage() {
                       <label className="space-y-2 text-sm">شناسه الگوی OTP<input className={field} inputMode="numeric" value={bodyId} onChange={(e) => setBodyId(normalizeDigits(e.target.value))} required /></label>
                     </div>
                   </div>}
-                  <button className="btn-primary w-full" disabled={!statusReady || busy || remaining > 0}>{busy ? "در حال ارسال…" : remaining > 0 ? `ارسال مجدد تا ${formatOtpCountdown(remaining)}` : testMode ? "ادامه و دریافت کد تست" : "ارسال کد OTP"}</button>
+                  <button className="btn-primary w-full" disabled={!statusReady || !setupAccessAllowed || busy || remaining > 0}>{busy ? "در حال ارسال…" : remaining > 0 ? `ارسال مجدد تا ${formatOtpCountdown(remaining)}` : testMode ? "ادامه و دریافت کد تست" : "ارسال کد OTP"}</button>
                 </form>
               ) : (
                 <form className="space-y-4" onSubmit={finish}>

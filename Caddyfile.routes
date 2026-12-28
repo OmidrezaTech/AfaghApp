@@ -1,0 +1,34 @@
+# Shared by production and the isolated QA reverse proxy.
+(app_routes) {
+	encode zstd gzip
+
+	# Use the actual TCP peer, not client-supplied forwarding headers. With no
+	# explicitly approved address, 0.0.0.0 matches no routable client.
+	@approved_setup {
+		path /api/setup /api/setup/*
+		remote_ip {$SETUP_ALLOWED_IP:0.0.0.0}
+	}
+	@setup path /api/setup /api/setup/*
+	@backend path /socket.io /socket.io/* /docs /docs/* /openapi.json
+
+	route {
+		# Erase both current and obsolete browser-supplied credentials before
+		# any routing, including alternative paths rewritten by Next.js.
+		request_header -X-Setup-Proxy-Secret
+		request_header -X-Setup-Token
+		handle @approved_setup {
+			reverse_proxy backend:8000 {
+				header_up X-Setup-Proxy-Secret {$SETUP_TOKEN}
+			}
+		}
+		handle @setup {
+			reverse_proxy backend:8000
+		}
+		handle @backend {
+			reverse_proxy backend:8000
+		}
+		handle {
+			reverse_proxy frontend:3000
+		}
+	}
+}

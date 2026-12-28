@@ -100,7 +100,7 @@ DEBUG=true
 DEBUG_FIXED_OTP=12345
 ```
 
-`start.sh` اجرای کانتینر را با `DEBUG=false` آغاز می‌کند. در Production حالت OTP ثابت همیشه ممنوع است. برای تست محلی از `start-demo.sh` (محیط جدا با `ALLOW_TEST_OTP=true`) استفاده کنید. در نصب سرور، توکن `SETUP_TOKEN` به‌صورت خصوصی توسط `deploy-server.sh` ساخته می‌شود؛ راهنمای DEPLOY-UBUNTU.md را ببینید.
+`start.sh` اجرای کانتینر را با `DEBUG=false` آغاز می‌کند. در Production حالت OTP ثابت همیشه ممنوع است. برای تست محلی از `start-demo.sh` (محیط جدا با `ALLOW_TEST_OTP=true`) استفاده کنید. برای نصب اولیه بدون توکن در فرم، `bash deploy-server.sh --manual --setup-ip YOUR_CLIENT_IPV4` را روی سرور اجرا کنید. پس از ساخت مالک، با `--setup-ip none` دسترسی را ببندید. کلید داخلی پروکسی خودکار است و نباید در مرورگر وارد شود؛ راهنمای DEPLOY-UBUNTU.md را ببینید.
 
 درگاه پیامک فعال شود، OTP واقعی از الگوی خدماتی ملی‌پیامک فرستاده می‌شود. برای استقرار عمومی، از HTTPS و محدودیت شبکه/فایروال متناسب با سرور استفاده کنید.
 

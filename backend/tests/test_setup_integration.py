@@ -34,7 +34,7 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
         fake_key = "qa-rest+credential/="
         phone = "09000000001"
         password = "QA-owner-password"
-        origin = {"Origin": "http://localhost:3000", "X-Setup-Token": settings.SETUP_TOKEN.get_secret_value()}
+        origin = {"Origin": "http://localhost:3000", "X-Setup-Proxy-Secret": settings.SETUP_TOKEN.get_secret_value()}
         sent_codes = []
 
         def provider(request):
@@ -78,10 +78,19 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
                 )):
                     status = await client.get("/api/setup/status")
                     self.assertTrue(status.json()["setupRequired"], "QA requires a fresh database")
-                    self.assertTrue(status.json()["setupTokenRequired"])
+                    self.assertTrue(status.json()["production"])
+                    self.assertTrue(status.json()["setupAccessAllowed"])
+                    self.assertNotIn("setupTokenRequired", status.json())
+                    self.assertIn("no-store", status.headers["Cache-Control"])
                     self.assertFalse(status.json()["testModeAllowed"])
                     self.assertNotIn(settings.SETUP_TOKEN.get_secret_value(), status.text)
-                    self.assertEqual((await client.post("/api/setup/request-otp", json=body, headers={"X-Setup-Token": ""})).status_code, 403)
+                    self.assertEqual((await client.post("/api/setup/request-otp", json=body, headers={"X-Setup-Proxy-Secret": ""})).status_code, 403)
+                    # An old browser token and forwarded IP cannot authorize setup.
+                    spoofed = {"X-Setup-Proxy-Secret": "", "X-Setup-Token": settings.SETUP_TOKEN.get_secret_value(), "X-Forwarded-For": "127.0.0.1"}
+                    denied_status = await client.get("/api/setup/status", headers=spoofed)
+                    self.assertFalse(denied_status.json()["setupAccessAllowed"])
+                    self.assertEqual((await client.post("/api/setup/request-otp", json=body, headers=spoofed)).status_code, 403)
+                    self.assertEqual((await client.post("/api/setup/complete", json={"phone": phone, "code": "12345", "firstName": "QA", "lastName": "Owner", "password": password}, headers=spoofed)).status_code, 403)
                     self.assertEqual((await client.post("/api/setup/request-otp", json={**body, "testMode": True})).status_code, 403)
 
                     invalid_origin = await client.post("/api/setup/request-otp", json=body, headers={"Origin": "https://untrusted.invalid"})

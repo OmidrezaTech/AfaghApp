@@ -10,6 +10,7 @@ secret_file="$state_dir/runtime.conf"
 domain="${DOMAIN:-}"
 email="${ACME_EMAIL:-}"
 server_ip=""
+setup_ip=""
 mode=deploy
 install_packages=true
 
@@ -20,7 +21,7 @@ usage() {
 استقرار آفاق‌اپ با Docker و HTTPS خودکار روی سرور Ubuntu
 
   bash deploy-server.sh [--manual] [--domain afaghapp.ir] [--email OmidrezaTech@gmail.com]
-                        [--server-ip YOUR_SERVER_IPV4]
+                        [--server-ip YOUR_SERVER_IPV4] [--setup-ip YOUR_CLIENT_IPV4|none]
   bash deploy-server.sh --manual             استقرار با Docker و ابزارهای نصب‌شده
   bash deploy-server.sh --check              بررسی بدون نصب یا اجرای سرویس‌ها
   bash deploy-server.sh -- ps                وضعیت سرویس‌ها
@@ -30,6 +31,7 @@ usage() {
 پیش از استقرار: رکورد A دامنه و www را به IP سرور وصل کنید، رکورد AAAA
 نامعتبر را حذف کنید و پورت‌های 80/tcp و 443/tcp را در پنل میزبان باز کنید.
 --server-ip تطبیق رکوردهای IPv4 را هم بررسی می‌کند؛ 443/udp برای HTTP/3 اختیاری است.
+--setup-ip آی‌پی عمومی دستگاه مدیر برای Setup بدون توکن؛ none دسترسی را می‌بندد.
 در اجرای عادی، Docker در صورت نبودن از مخزن رسمی روی Ubuntu نصب می‌شود.
 در حالت --manual، Docker Compose، curl، openssl، getent و ss باید آماده باشند.
 کلیدها در ~/.local/state/afaghapp/runtime.conf باقی می‌مانند؛ آن را حذف نکنید.
@@ -38,12 +40,13 @@ EOF
 
 while (($#)); do
   case "$1" in
-    --domain|--email|--server-ip)
+    --domain|--email|--server-ip|--setup-ip)
       (($# >= 2)) || die "مقدار $1 وارد نشده است."
       case "$1" in
         --domain) domain="$2" ;;
         --email) email="$2" ;;
         --server-ip) server_ip="$2" ;;
+        --setup-ip) setup_ip="$2" ;;
       esac
       shift 2 ;;
     --manual) install_packages=false; shift ;;
@@ -82,9 +85,20 @@ if [[ -n "$server_ip" ]]; then
     ((10#$octet <= 255)) || die "IPv4 معتبر نیست."
   done
 fi
+setup_ip="${setup_ip:-$(stored_value SETUP_ALLOWED_IP)}"
+setup_ip="${setup_ip:-0.0.0.0}"
+[[ "$setup_ip" != none ]] || setup_ip="0.0.0.0"
+[[ "$setup_ip" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || die "--setup-ip فقط یک IPv4 مشخص یا none می‌پذیرد؛ شبکه/CIDR مجاز نیست."
+IFS='.' read -ra setup_octets <<< "$setup_ip"
+for octet in "${setup_octets[@]}"; do
+  ((10#$octet <= 255)) || die "--setup-ip معتبر نیست."
+done
+if [[ "$setup_ip" != 0.0.0.0 ]]; then
+  ((10#${setup_octets[0]} > 0 && 10#${setup_octets[0]} < 224)) || die "--setup-ip باید نشانی unicast مشخص باشد."
+fi
 export DOMAIN="$domain" ACME_EMAIL="$email"
 # The persisted credentials, rather than unrelated shell variables, own this stack.
-unset POSTGRES_PASSWORD JWT_SECRET DOCS_PASSWORD SETUP_TOKEN
+unset POSTGRES_PASSWORD JWT_SECRET DOCS_PASSWORD SETUP_TOKEN SETUP_ALLOWED_IP
 
 root_cmd=()
 as_root() {
@@ -201,8 +215,8 @@ if [[ "$mode" == check ]]; then
   (
     check_config="$(mktemp)"
     trap 'rm -f -- "$check_config"' EXIT
-    printf 'POSTGRES_PASSWORD=check-only\nJWT_SECRET=check-only\nSETUP_TOKEN=check-only\nDOMAIN=%s\nACME_EMAIL=%s\n' \
-      "$domain" "$email" > "$check_config"
+    printf 'POSTGRES_PASSWORD=check-only\nJWT_SECRET=check-only\nSETUP_TOKEN=check-only\nSETUP_ALLOWED_IP=%s\nDOMAIN=%s\nACME_EMAIL=%s\n' \
+      "$setup_ip" "$domain" "$email" > "$check_config"
     "${docker_cmd[@]}" compose --project-name afaghapp --env-file "$check_config" \
       -f "$project_dir/docker-compose.production.yml" config --quiet
   )
@@ -236,8 +250,8 @@ fi
 mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 temporary_config="$(mktemp "$state_dir/.runtime.XXXXXX")"
-printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOCS_PASSWORD=%s\nSETUP_TOKEN=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
-  "$postgres_password" "$jwt_secret" "$docs_password" "$setup_token" "$domain" "$email" "$domain" > "$temporary_config"
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOCS_PASSWORD=%s\nSETUP_TOKEN=%s\nSETUP_ALLOWED_IP=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
+  "$postgres_password" "$jwt_secret" "$docs_password" "$setup_token" "$setup_ip" "$domain" "$email" "$domain" > "$temporary_config"
 chmod 600 "$temporary_config"
 mv -f "$temporary_config" "$secret_file"
 unset postgres_password jwt_secret docs_password setup_token
@@ -292,6 +306,11 @@ while ((SECONDS < deadline)); do
       --connect-timeout 3 --max-time 8 "https://www.$domain/" >/dev/null 2>&1; then
     info "آفاق‌اپ آماده است: https://$domain"
     printf 'نصب اولیهٔ مالک: https://%s/setup\nایمیل SSL: %s\nکلیدهای اجرا: %s\n' "$domain" "$email" "$secret_file"
+    if [[ "$setup_ip" == 0.0.0.0 ]]; then
+      info "Setup عمومی بسته است. برای نصب اولیه بدون توکن، deploy را با --setup-ip YOUR_CLIENT_IPV4 اجرا کنید."
+    else
+      info "Setup بدون ورود توکن فقط از آی‌پی $setup_ip مجاز است؛ پس از ثبت مالک آن را با --setup-ip none ببندید."
+    fi
     exit 0
   fi
   sleep 3

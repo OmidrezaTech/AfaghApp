@@ -19,7 +19,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ["MOCK_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd(),
-        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD", "SETUP_TOKEN"))}) + "\n")
+        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD", "SETUP_TOKEN", "SETUP_ALLOWED_IP"))}) + "\n")
 if tool == "docker":
     if args[:2] == ["volume", "inspect"]:
         sys.exit(0 if os.environ.get("MOCK_EXISTING_DATABASE") else 1)
@@ -87,6 +87,7 @@ class DeploymentTests(unittest.TestCase):
             POSTGRES_PASSWORD="unrelated-shell-password",
             DOCS_PASSWORD="unrelated-shell-docs-password",
             SETUP_TOKEN="unrelated-shell-setup-token",
+            SETUP_ALLOWED_IP="203.0.113.99",
         )
 
     def run_script(self, *arguments, success=True, **environment):
@@ -137,6 +138,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len(first["JWT_SECRET"]), 96)
         self.assertRegex(first["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
         self.assertRegex(first["SETUP_TOKEN"], r"^[0-9a-f]{64}$")
+        self.assertEqual(first["SETUP_ALLOWED_IP"], "0.0.0.0")
         self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o700)
         self.run_script(MOCK_EXISTING_DATABASE="1", MOCK_WEB_CONTAINER="own-caddy")
@@ -147,6 +149,22 @@ class DeploymentTests(unittest.TestCase):
         tls = [call for call in calls if call["tool"] == "curl"]
         self.assertEqual(len(tls), 4)
         self.assertTrue(all("--resolve" in call["args"] and "-k" not in call["args"] for call in tls))
+
+    def test_setup_ip_is_explicit_persisted_and_can_be_closed(self):
+        self.run_script("--setup-ip", "198.51.100.42")
+        first = self.values()
+        self.assertEqual(first["SETUP_ALLOWED_IP"], "198.51.100.42")
+        self.run_script()
+        self.assertEqual(self.values(), first)
+        self.run_script("--setup-ip", "none")
+        self.assertEqual(self.values(), first | {"SETUP_ALLOWED_IP": "0.0.0.0"})
+
+    def test_setup_ip_rejects_ranges_and_invalid_caddy_input(self):
+        for invalid in ("0.0.0.0/0", "198.51.100.0/24", "1.2.3.999", "198.51.100.01", "224.0.0.1", "198.51.100.1 198.51.100.2", "198.51.100.1\nheader_up X-Evil yes"):
+            with self.subTest(invalid=invalid):
+                self.run_script("--setup-ip", invalid, success=False)
+                self.assertFalse(self.state.exists())
+                self.assertEqual(self.calls(), [])
 
     def test_invalid_setup_token_does_not_replace_existing_runtime(self):
         self.state.mkdir()

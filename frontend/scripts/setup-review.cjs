@@ -13,15 +13,16 @@ async function main() {
     page.on("pageerror", (error) => errors.push(error.message));
     let requestCount = 0;
     let demo = false;
-    const setupToken = "synthetic-setup-token-not-real-000000000";
+    let setupAccessAllowed = true;
     await page.route("**/api/**", async (route) => {
       const pathname = new URL(route.request().url()).pathname;
       const respond = (json, status = 200) => route.fulfill({ status, json });
-      if (pathname === "/api/setup/status") return respond({ setupRequired: true, setupTokenRequired: !demo, testModeAllowed: demo });
+      if (pathname === "/api/setup/status") return respond({ setupRequired: true, production: !demo, setupAccessAllowed, testModeAllowed: demo });
       if (pathname === "/api/setup/request-otp") {
         const body = route.request().postDataJSON();
         requestCount++;
-        assert.equal(route.request().headers()["x-setup-token"], demo ? undefined : setupToken);
+        assert.equal(route.request().headers()["x-setup-token"], undefined);
+        assert.equal(route.request().headers()["x-setup-proxy-secret"], undefined);
         if (requestCount === 3) {
           assert.equal(body.testMode, true);
           return respond({ ok: true, resendAfter: 180, testMode: true, devCode: "12345" });
@@ -48,7 +49,8 @@ async function main() {
         const body = route.request().postDataJSON();
         assert.equal(body.code, "12345");
         assert.equal(body.password, "QA-password-long");
-        assert.equal(route.request().headers()["x-setup-token"], setupToken);
+        assert.equal(route.request().headers()["x-setup-token"], undefined);
+        assert.equal(route.request().headers()["x-setup-proxy-secret"], undefined);
         assert.equal("smsApiKey" in body, false);
         return respond({ ok: true });
       }
@@ -60,7 +62,8 @@ async function main() {
     await page.getByLabel("نوع API").selectOption("console");
     assert.equal(await page.getByLabel("نام کاربری پنل").count(), 0);
     async function fillOwner() {
-      if (!demo) await page.getByLabel(/توکن خصوصی راه‌اندازی/).fill(setupToken);
+      assert.equal(await page.getByLabel(/توکن خصوصی راه‌اندازی/).count(), 0);
+      assert.equal(await page.getByLabel(/رمز عبور پنل مدیریت/).getAttribute("minlength"), demo ? "6" : "12");
       await page.getByLabel("نام مالک", { exact: true }).fill("QA");
       await page.getByLabel("نام خانوادگی مالک").fill("Owner");
       await page.getByLabel("شماره همراه مالک").fill("۰۹۰۰۰۰۰۰۰۰۱");
@@ -103,6 +106,12 @@ async function main() {
     await page.getByRole("button", { name: "ارسال کد OTP" }).click();
     await page.getByRole("alert").filter({ hasText: "صبر کنید" }).waitFor();
     assert.equal(await page.getByRole("button", { name: /ارسال مجدد تا/ }).isDisabled(), true);
+    assert.equal(requestCount, 4);
+    setupAccessAllowed = false;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("alert").filter({ hasText: "آی‌پی تأییدشدهٔ مدیر" }).waitFor();
+    assert.equal(await page.getByLabel("API Key ملی‌پیامک", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "ارسال کد OTP" }).count(), 0);
     assert.equal(requestCount, 4);
     assert.deepEqual(errors, []);
     console.log("PASS: setup console/legacy selector, credential masking, provider rejection/retry, Persian digits, OTP, completion, test mode and HTTP 429");

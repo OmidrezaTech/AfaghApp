@@ -2,18 +2,7 @@
 	email {$ACME_EMAIL:OmidrezaTech@gmail.com}
 }
 
-(app_routes) {
-	encode zstd gzip
-
-	@backend path /socket.io /socket.io/* /docs /docs/* /openapi.json
-	handle @backend {
-		reverse_proxy backend:8000
-	}
-
-	handle {
-		reverse_proxy frontend:3000
-	}
-}
+import /etc/caddy/Caddyfile.routes
 
 {$DOMAIN:afaghapp.ir} {
 	import app_routes

@@ -113,12 +113,15 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-afaghapp.ir}
       ACME_EMAIL: ${ACME_EMAIL:-OmidrezaTech@gmail.com}
+      SETUP_ALLOWED_IP: ${SETUP_ALLOWED_IP:-0.0.0.0}
+      SETUP_TOKEN: ${SETUP_TOKEN:?Run ./deploy-server.sh}
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.routes:/etc/caddy/Caddyfile.routes:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

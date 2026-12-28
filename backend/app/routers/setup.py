@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,9 +66,18 @@ async def _setting(db: AsyncSession, key: str, value: str) -> None:
         row.value = value
 
 
-async def _authorize(db: AsyncSession, origin: str | None, token: str | None = None) -> None:
-    if settings.PRODUCTION and not valid_setup_token(token, settings.SETUP_TOKEN.get_secret_value()):
-        raise HTTPException(403, "توکن راه‌اندازی معتبر نیست")
+def _setup_access_allowed(request: Request) -> bool:
+    # Only the trusted reverse proxy inserts this internal header; never accept
+    # a credential supplied by the browser. The public proxy strips it.
+    return not settings.PRODUCTION or valid_setup_token(
+        request.headers.get("x-setup-proxy-secret"), settings.SETUP_TOKEN.get_secret_value()
+    )
+
+
+async def _authorize(db: AsyncSession, request: Request) -> None:
+    if not _setup_access_allowed(request):
+        raise HTTPException(403, "راه‌اندازی فقط از آی‌پی تأییدشدهٔ مدیر مجاز است")
+    origin = request.headers.get("origin")
     if not await _setup_required(db):
         raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
 
@@ -95,9 +104,10 @@ def _normalize_phone(phone: str) -> str:
 
 
 @router.get("/status")
-async def setup_status(db: AsyncSession = Depends(get_db)):
+async def setup_status(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
     required = await _setup_required(db)
-    return {"setupRequired": required, "setupTokenRequired": settings.PRODUCTION, "testModeAllowed": not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)}
+    return {"setupRequired": required, "production": settings.PRODUCTION, "setupAccessAllowed": _setup_access_allowed(request), "testModeAllowed": not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)}
 
 
 @router.post("/request-otp")
@@ -106,7 +116,7 @@ async def request_setup_otp(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request.headers.get("origin"), request.headers.get("x-setup-token"))
+    await _authorize(db, request)
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
@@ -190,7 +200,7 @@ async def complete_setup(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request.headers.get("origin"), request.headers.get("x-setup-token"))
+    await _authorize(db, request)
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")

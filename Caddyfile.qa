@@ -1,0 +1,8 @@
+# Disposable HTTP-only gateway used by QA, never by production.
+{
+	auto_https off
+}
+import /etc/caddy/Caddyfile.routes
+:3000 {
+	import app_routes
+}
