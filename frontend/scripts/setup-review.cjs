@@ -21,6 +21,7 @@ async function main() {
       if (pathname === "/api/setup/request-otp") {
         const body = route.request().postDataJSON();
         requestCount++;
+        assert.equal(body.password, "QA-password-long");
         assert.equal(route.request().headers()["x-setup-token"], undefined);
         assert.equal(route.request().headers()["x-setup-proxy-secret"], undefined);
         if (requestCount === 3) {
@@ -109,7 +110,7 @@ async function main() {
     assert.equal(requestCount, 4);
     setupAccessAllowed = false;
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("alert").filter({ hasText: "آی‌پی تأییدشدهٔ مدیر" }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "رمز مدیر را در ترمینال سرور" }).waitFor();
     assert.equal(await page.getByLabel("API Key ملی‌پیامک", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "ارسال کد OTP" }).count(), 0);
     assert.equal(requestCount, 4);

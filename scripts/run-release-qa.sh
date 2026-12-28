@@ -23,8 +23,11 @@ project="afaghapp-qa-$(openssl rand -hex 6)"
 env_file="$(mktemp)"
 port="${QA_PORT:-3101}"
 [[ "$port" =~ ^[0-9]+$ ]] || { echo "Invalid QA_PORT"; rm -f "$env_file"; exit 2; }
-printf 'QA_DB_PASSWORD=%s\nQA_JWT_SECRET=%s\nQA_SETUP_TOKEN=%s\nQA_PORT=%s\n' \
-  "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" "$(openssl rand -hex 32)" "$port" > "$env_file"
+qa_owner_hash="$(PYTHONPATH="$root/backend" python3 -c 'from app.setup_protocol import create_owner_password_hash; print(create_owner_password_hash("QA-owner-password"))')"
+printf 'QA_DB_PASSWORD=%s\nQA_JWT_SECRET=%s\nQA_SETUP_OWNER_PASSWORD_HASH=%s\nQA_PORT=%s\n' \
+  "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" \
+  "$qa_owner_hash" "$port" > "$env_file"
+unset qa_owner_hash
 compose=(docker compose --project-name "$project" --env-file "$env_file" -f docker-compose.qa.yml)
 cleanup() {
   # Only remove resources created by our unique, randomized QA project.
@@ -49,18 +52,10 @@ echo "[5/7] Real Compose startup and HTTP smoke"
 "${compose[@]}" up -d --wait --wait-timeout 240 backend frontend caddy
 base="http://127.0.0.1:$port"
 curl --noproxy '*' -fsS "$base/api/health" | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"] == "ok"; print("PASS: backend via frontend proxy")'
-# The host-side request arrives via the Docker bridge, not the approved
-# loopback peer of the gateway. A spoofed X-Forwarded-For/internal header
-# must not enable setup; an actual loopback request inside the proxy may.
-curl --noproxy '*' -fsS "$base/api/setup/status" | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["setupRequired"] is False and s["setupAccessAllowed"] is False; print("PASS: setup state persisted; public access denied")'
-"${compose[@]}" exec -T caddy sh -ec 'wget -qO- --header="X-Forwarded-For: 127.0.0.1" http://127.0.0.1:3000/api/setup/status' | python3 -c 'import sys,json; assert json.load(sys.stdin)["setupAccessAllowed"] is True; print("PASS: approved proxy peer needs no browser token")'
-# Even a correct disposable QA proxy secret supplied by the browser must be
-# removed. Pipe it to curl so it never appears in process arguments or logs.
-qa_proxy_secret="$(sed -n 's/^QA_SETUP_TOKEN=//p' "$env_file")"
-printf 'header = "X-Setup-Proxy-Secret: %s"\nheader = "X-Setup-Token: %s"\n' "$qa_proxy_secret" "$qa_proxy_secret" | \
-  curl --noproxy '*' -fsS --config - -H 'X-Forwarded-For: 127.0.0.1' "$base/api/setup/status" | \
-  python3 -c 'import sys,json; assert json.load(sys.stdin)["setupAccessAllowed"] is False; print("PASS: forged forwarding and even correct browser-supplied proxy credential rejected")'
-unset qa_proxy_secret
+# No setup token or IP whitelist remains: status is closed permanently after
+# setup, regardless of the connection or forwarded headers.
+curl --noproxy '*' -fsS "$base/api/setup/status" | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["setupRequired"] is False and s["setupAccessAllowed"] is False; assert "setupTokenRequired" not in s; print("PASS: completed setup remains closed")'
+curl --noproxy '*' -fsS -H 'X-Forwarded-For: 203.0.113.12' -H 'X-Setup-Token: fake' "$base/api/setup/status" | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["setupRequired"] is False and s["setupAccessAllowed"] is False; print("PASS: changing IP or legacy headers cannot reopen setup")'
 # Recreate only the disposable backend to verify the real secret volume.
 "${compose[@]}" up -d --force-recreate --no-deps --wait --wait-timeout 180 backend
 "${compose[@]}" exec -T backend python -c 'import asyncio; from app.database import AsyncSessionLocal; from app.services.sms import _melipayamak_config

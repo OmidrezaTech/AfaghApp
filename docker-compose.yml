@@ -39,7 +39,7 @@ services:
       # سرویس پیامک از پنل فعال شود. با فعال‌شدن پیامک خودکار خاموش می‌شود.
       DEBUG: "false"
       PRODUCTION: "true"
-      SETUP_TOKEN: ${SETUP_TOKEN:?Generate a private setup token or run ./deploy-server.sh}
+      SETUP_OWNER_PASSWORD_HASH: ${SETUP_OWNER_PASSWORD_HASH:-}
       DEBUG_FIXED_OTP: "12345"
       SMS_API_KEY: ""
       SMS_SENDER: ""
@@ -113,8 +113,6 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-afaghapp.ir}
       ACME_EMAIL: ${ACME_EMAIL:-OmidrezaTech@gmail.com}
-      SETUP_ALLOWED_IP: ${SETUP_ALLOWED_IP:-0.0.0.0}
-      SETUP_TOKEN: ${SETUP_TOKEN:?Run ./deploy-server.sh}
     ports:
       - "80:80"
       - "443:443"

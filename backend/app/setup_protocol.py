@@ -1,6 +1,9 @@
-"""Pure origin validation for the initial setup request."""
+"""Dependency-free origin and owner password checks for first-run setup."""
 from urllib.parse import urlsplit
-from secrets import compare_digest
+import hashlib
+import re
+
+from app.passwords import hash_password, verify_password
 
 
 def _origin_key(value: str) -> tuple[str, str, int] | None:
@@ -40,8 +43,26 @@ def trusted_setup_origin(origin: str | None, configured_origins: str, *, allow_l
     )
 
 
-def valid_setup_token(provided: str | None, expected: str) -> bool:
-    """Check a high-entropy server-owned token without revealing it."""
-    if not provided or len(provided) > 256 or len(expected) < 32:
+# Colon separator avoids Docker Compose dotenv interpolation of `$`.
+_OWNER_HASH = re.compile(r"pbkdf2_sha256:600000:[a-f0-9]{32}:[a-f0-9]{64}")
+
+
+def valid_owner_password_hash(configured: str) -> bool:
+    return isinstance(configured, str) and _OWNER_HASH.fullmatch(configured) is not None
+
+
+def create_owner_password_hash(password: str) -> str:
+    if len(password) < 12 or not password.strip() or len(password.encode("utf-8")) > 1024:
+        raise ValueError("Owner password must have at least 12 characters and at most 1024 UTF-8 bytes")
+    return hash_password(password).replace("$", ":")
+
+
+def verify_owner_password(password: str | None, configured: str) -> bool:
+    if not valid_owner_password_hash(configured) or not password or len(password) < 12:
         return False
-    return compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+    return verify_password(password, configured.replace(":", "$"))
+
+
+def owner_password_version(configured: str) -> str:
+    """Bind staged OTP to the currently authorized verifier (not the password)."""
+    return hashlib.sha256(configured.encode("ascii")).hexdigest() if valid_owner_password_hash(configured) else ""

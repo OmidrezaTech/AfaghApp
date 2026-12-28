@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.sms_protocol import valid_body_id
-from app.setup_protocol import trusted_setup_origin, valid_setup_token
+from app.setup_protocol import (
+    trusted_setup_origin, valid_owner_password_hash, verify_owner_password, owner_password_version,
+)
 from app.auth_protocol import make_challenge, read_challenge, verify_challenge
 from app.database import get_db
 from app.core.setting_secrets import encrypt_setting
@@ -39,6 +41,7 @@ class BeginSetup(BaseModel):
     smsSender: str = Field(default="", max_length=32)
     otpBodyId: str = Field(default="378438", max_length=10)
     testMode: bool = False
+    password: str | None = Field(default=None, max_length=1024, repr=False)
 
 
 class CompleteSetup(BaseModel):
@@ -66,29 +69,30 @@ async def _setting(db: AsyncSession, key: str, value: str) -> None:
         row.value = value
 
 
-def _setup_access_allowed(request: Request) -> bool:
-    # Only the trusted reverse proxy inserts this internal header; never accept
-    # a credential supplied by the browser. The public proxy strips it.
-    return not settings.PRODUCTION or valid_setup_token(
-        request.headers.get("x-setup-proxy-secret"), settings.SETUP_TOKEN.get_secret_value()
-    )
+def _configured_owner_hash() -> str:
+    return settings.SETUP_OWNER_PASSWORD_HASH.get_secret_value()
 
 
-async def _authorize(db: AsyncSession, request: Request) -> None:
-    if not _setup_access_allowed(request):
-        raise HTTPException(403, "راه‌اندازی فقط از آی‌پی تأییدشدهٔ مدیر مجاز است")
-    origin = request.headers.get("origin")
+def _setup_access_allowed() -> bool:
+    return not settings.PRODUCTION or valid_owner_password_hash(_configured_owner_hash())
+
+
+async def _authorize(db: AsyncSession, request: Request, password: str | None) -> None:
     if not await _setup_required(db):
         raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
-
-    # Allow first-run setup from the configured HTTPS site as well as local
-    # development. Do not trust Host/X-Forwarded-Host: compare the browser's
-    # Origin against the explicit CORS allowlist instead.
-    if not trusted_setup_origin(origin, settings.CORS_ORIGINS, allow_local=not settings.PRODUCTION):
-        raise HTTPException(
-            403,
-            "برای راه‌اندازی اولیه از نشانی امن و اصلی سامانه (https) استفاده کنید",
-        )
+    if not trusted_setup_origin(request.headers.get("origin"), settings.CORS_ORIGINS, allow_local=not settings.PRODUCTION):
+        raise HTTPException(403, "برای راه‌اندازی اولیه از نشانی امن و اصلی سامانه (https) استفاده کنید")
+    if not settings.PRODUCTION:
+        return
+    if not _setup_access_allowed():
+        raise HTTPException(403, "رمز مدیر هنوز روی سرور تعیین نشده است؛ راه‌اندازی را از ترمینال سرور آماده کنید")
+    await db.rollback()  # do not occupy a DB connection during password hashing
+    # Bound expensive password verification and brute-force attempts globally;
+    # no fixed client IP, forwarded header or browser setup token is trusted.
+    if await cache.incr("setup-owner-auth:global", ttl=60) > 30:
+        raise HTTPException(429, "تعداد تلاش‌های راه‌اندازی بیش از حد مجاز است", headers={"Retry-After": "60"})
+    if not await asyncio.to_thread(verify_owner_password, password, _configured_owner_hash()):
+        raise HTTPException(403, "رمز عبور پنل مدیریت باید با رمزی که هنگام استقرار روی سرور تعیین کردید یکسان باشد")
 
 
 def _normalize_phone(phone: str) -> str:
@@ -104,10 +108,10 @@ def _normalize_phone(phone: str) -> str:
 
 
 @router.get("/status")
-async def setup_status(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+async def setup_status(response: Response, db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
     required = await _setup_required(db)
-    return {"setupRequired": required, "production": settings.PRODUCTION, "setupAccessAllowed": _setup_access_allowed(request), "testModeAllowed": not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)}
+    return {"setupRequired": required, "production": settings.PRODUCTION, "setupAccessAllowed": required and _setup_access_allowed(), "testModeAllowed": not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)}
 
 
 @router.post("/request-otp")
@@ -116,7 +120,7 @@ async def request_setup_otp(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request)
+    await _authorize(db, request, body.password)
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
@@ -183,8 +187,8 @@ async def request_setup_otp(
             await cache.delete(cooldown_key)
             raise HTTPException(502, f"ارسال OTP انجام نشد: {message}")
     await cache.set(
-        f"setup-challenge-v2:{phone}",
-        make_challenge(settings.JWT_SECRET, "setup", phone, code, config=config_values),
+        f"setup-challenge-v3:{phone}",
+        make_challenge(settings.JWT_SECRET, "setup", phone, code, config=config_values, owner_version=owner_password_version(_configured_owner_hash())),
         ttl=settings.OTP_EXPIRE_SECONDS,
     )
     response = {"ok": True, "resendAfter": cooldown_seconds, "testMode": body.testMode}
@@ -200,7 +204,7 @@ async def complete_setup(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request)
+    await _authorize(db, request, body.password)
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
@@ -211,10 +215,10 @@ async def complete_setup(
     if body.password is not None and (len(body.password) < minimum or len(body.password.encode("utf-8")) > 1024 or not body.password.strip()):
         raise HTTPException(400, f"رمز عبور باید حداقل {minimum} کاراکتر و حداکثر ۱۰۲۴ بایت باشد")
     code = body.code.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
-    challenge_key = f"setup-challenge-v2:{phone}"
+    challenge_key = f"setup-challenge-v3:{phone}"
     raw = await cache.get(challenge_key)
     challenge = read_challenge(raw)
-    if not challenge:
+    if not challenge or (settings.PRODUCTION and challenge.get("owner_version") != owner_password_version(_configured_owner_hash())):
         raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
     attempts_key = f"setup-attempts:{phone}:{challenge['nonce']}"
     if await cache.incr(attempts_key, ttl=settings.OTP_EXPIRE_SECONDS) > 5:

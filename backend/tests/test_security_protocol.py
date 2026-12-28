@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from app.auth_protocol import make_challenge, read_challenge, verify_challenge
-from app.setup_protocol import valid_setup_token, trusted_setup_origin
+from app.setup_protocol import (create_owner_password_hash, valid_owner_password_hash,
+                                verify_owner_password, owner_password_version, trusted_setup_origin)
 from app.passwords import DUMMY_PASSWORD_HASH, verify_password
 from app.order_access import can_read_order, can_type_in_order
 
@@ -17,11 +18,27 @@ PHONE = "09000000001"
 
 
 class SecurityProtocolTests(unittest.TestCase):
-    def test_setup_token_is_required_and_exact(self):
-        for invalid in (None, "", "wrong", SECRET + " ", "x" * 257):
-            self.assertFalse(valid_setup_token(invalid, SECRET))
-        self.assertTrue(valid_setup_token(SECRET, SECRET))
-        self.assertFalse(valid_setup_token("short", "short"))
+    def test_setup_password_is_required_and_matches_without_token_or_ip(self):
+        configured = create_owner_password_hash("QA-owner-password")
+        self.assertTrue(valid_owner_password_hash(configured))
+        self.assertNotIn("QA-owner-password", configured)
+        self.assertNotIn("$", configured)
+        self.assertTrue(verify_owner_password("QA-owner-password", configured))
+        for invalid in (None, "", "short", "QA-owner-password ", "different-password"):
+            self.assertFalse(verify_owner_password(invalid, configured))
+        self.assertFalse(verify_owner_password("QA-owner-password", ""))
+        self.assertFalse(verify_owner_password("QA-owner-password", "invalid"))
+
+    def test_setup_verifier_is_salted_and_rotation_changes_otp_version(self):
+        first = create_owner_password_hash("QA-owner-password")
+        second = create_owner_password_hash("QA-owner-password")
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(owner_password_version(first), owner_password_version(second))
+        self.assertEqual(owner_password_version(""), "")
+        self.assertFalse(valid_owner_password_hash(first + "\n"))
+        for invalid in ("short", " " * 12, "x" * 1025):
+            with self.assertRaises(ValueError):
+                create_owner_password_hash(invalid)
 
     def test_production_rejects_spoofed_local_origin(self):
         self.assertFalse(trusted_setup_origin("http://localhost:9999", "https://afaghapp.ir", allow_local=False))

@@ -19,7 +19,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ["MOCK_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd(),
-        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD", "SETUP_TOKEN", "SETUP_ALLOWED_IP"))}) + "\n")
+        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD", "SETUP_TOKEN", "SETUP_ALLOWED_IP", "SETUP_OWNER_PASSWORD_HASH"))}) + "\n")
 if tool == "docker":
     if args[:2] == ["volume", "inspect"]:
         sys.exit(0 if os.environ.get("MOCK_EXISTING_DATABASE") else 1)
@@ -88,6 +88,7 @@ class DeploymentTests(unittest.TestCase):
             DOCS_PASSWORD="unrelated-shell-docs-password",
             SETUP_TOKEN="unrelated-shell-setup-token",
             SETUP_ALLOWED_IP="203.0.113.99",
+            SETUP_OWNER_PASSWORD_HASH="unrelated-shell-hash",
         )
 
     def run_script(self, *arguments, success=True, **environment):
@@ -95,7 +96,7 @@ class DeploymentTests(unittest.TestCase):
             ["bash", str(SCRIPT), *arguments],
             cwd=self.directory,
             env=self.environment | environment,
-            capture_output=True, text=True, timeout=15,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
         )
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -137,8 +138,9 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len(first["POSTGRES_PASSWORD"]), 64)
         self.assertEqual(len(first["JWT_SECRET"]), 96)
         self.assertRegex(first["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
-        self.assertRegex(first["SETUP_TOKEN"], r"^[0-9a-f]{64}$")
-        self.assertEqual(first["SETUP_ALLOWED_IP"], "0.0.0.0")
+        self.assertEqual(first["SETUP_OWNER_PASSWORD_HASH"], "")
+        self.assertNotIn("SETUP_TOKEN", first)
+        self.assertNotIn("SETUP_ALLOWED_IP", first)
         self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o700)
         self.run_script(MOCK_EXISTING_DATABASE="1", MOCK_WEB_CONTAINER="own-caddy")
@@ -150,25 +152,25 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len(tls), 4)
         self.assertTrue(all("--resolve" in call["args"] and "-k" not in call["args"] for call in tls))
 
-    def test_setup_ip_is_explicit_persisted_and_can_be_closed(self):
-        self.run_script("--setup-ip", "198.51.100.42")
-        first = self.values()
-        self.assertEqual(first["SETUP_ALLOWED_IP"], "198.51.100.42")
+    def test_owner_verifier_persisted_and_can_be_closed_without_changing_keys(self):
         self.run_script()
+        first = self.values()
+        verifier = f"pbkdf2_sha256:600000:{'a' * 32}:{'b' * 64}"
+        self.config.write_text(self.config.read_text().replace("SETUP_OWNER_PASSWORD_HASH=\n", f"SETUP_OWNER_PASSWORD_HASH={verifier}\n"))
+        self.run_script()
+        self.assertEqual(self.values(), first | {"SETUP_OWNER_PASSWORD_HASH": verifier})
+        self.run_script("--close-setup")
         self.assertEqual(self.values(), first)
-        self.run_script("--setup-ip", "none")
-        self.assertEqual(self.values(), first | {"SETUP_ALLOWED_IP": "0.0.0.0"})
 
-    def test_setup_ip_rejects_ranges_and_invalid_caddy_input(self):
-        for invalid in ("0.0.0.0/0", "198.51.100.0/24", "1.2.3.999", "198.51.100.01", "224.0.0.1", "198.51.100.1 198.51.100.2", "198.51.100.1\nheader_up X-Evil yes"):
-            with self.subTest(invalid=invalid):
-                self.run_script("--setup-ip", invalid, success=False)
-                self.assertFalse(self.state.exists())
-                self.assertEqual(self.calls(), [])
+    def test_setup_owner_requires_hidden_interactive_input_and_preserves_state(self):
+        self.run_script()
+        before = self.config.read_bytes()
+        self.run_script("--setup-owner", success=False)
+        self.assertEqual(self.config.read_bytes(), before)
 
-    def test_invalid_setup_token_does_not_replace_existing_runtime(self):
+    def test_invalid_owner_verifier_does_not_replace_existing_runtime(self):
         self.state.mkdir()
-        original = f"POSTGRES_PASSWORD={'a' * 64}\nJWT_SECRET={'b' * 96}\nSETUP_TOKEN=invalid\n"
+        original = f"POSTGRES_PASSWORD={'a' * 64}\nJWT_SECRET={'b' * 96}\nSETUP_OWNER_PASSWORD_HASH=invalid\n"
         self.config.write_text(original)
         self.run_script(success=False)
         self.assertEqual(self.config.read_text(), original)
@@ -218,13 +220,15 @@ class DeploymentTests(unittest.TestCase):
         marker = self.directory / "must-not-exist"
         self.config.write_text(
             f"POSTGRES_PASSWORD={'a' * 64}\nJWT_SECRET={'b' * 96}\n"
-            f"DOMAIN=afaghapp.ir\nSERVER_IP=192.0.2.1\ntouch '{marker}'\n"
+            f"DOMAIN=afaghapp.ir\nSETUP_TOKEN=invalid-legacy-token\nSETUP_ALLOWED_IP=198.51.100.10\nSERVER_IP=192.0.2.1\ntouch '{marker}'\n"
         )
         self.run_script(MOCK_EXISTING_DATABASE="1")
         self.assertEqual(self.values()["JWT_SECRET"], "b" * 96)
         self.assertEqual(self.values()["POSTGRES_PASSWORD"], "a" * 64)
         self.assertRegex(self.values()["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
-        self.assertRegex(self.values()["SETUP_TOKEN"], r"^[0-9a-f]{64}$")
+        self.assertEqual(self.values()["SETUP_OWNER_PASSWORD_HASH"], "")
+        self.assertNotIn("SETUP_TOKEN", self.values())
+        self.assertNotIn("SETUP_ALLOWED_IP", self.values())
         self.assertNotIn("SERVER_IP", self.values())
         self.assertFalse(marker.exists())
 

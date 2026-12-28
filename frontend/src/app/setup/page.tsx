@@ -44,7 +44,7 @@ export default function FirstRunSetupPage() {
         setProduction(data.production === true);
         setSetupAccessAllowed(data.setupAccessAllowed === true);
         if (data.setupAccessAllowed !== true) {
-          setError("راه‌اندازی فقط از آی‌پی تأییدشدهٔ مدیر مجاز است. از مدیر سرور بخواهید آی‌پی اتصال شما را مجاز کند.");
+          setError("ابتدا رمز مدیر را در ترمینال سرور تعیین کنید، سپس این صفحه را دوباره بارگذاری کنید.");
         }
         setTestModeAllowed(data.testModeAllowed === true);
         setStatusReady(true);
@@ -69,7 +69,7 @@ export default function FirstRunSetupPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone, firstName, lastName, smsApiMode, smsUser: smsApiMode === "legacy" ? smsUser.trim() : "", smsApiKey: smsApiKey.trim(),
-          smsSender: sender, otpBodyId: bodyId, testMode,
+          smsSender: sender, otpBodyId: bodyId, testMode, password,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -145,7 +145,7 @@ export default function FirstRunSetupPage() {
                     <label className="space-y-2 text-sm font-semibold">نام خانوادگی مالک<input className={field} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /></label>
                   </div>
                   <label className="block space-y-2 text-sm font-semibold">شماره همراه مالک<input className={field} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(normalizeDigits(e.target.value))} placeholder="0912…" required /></label>
-                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={production ? "حداقل ۱۲ کاراکتر" : "حداقل ۶ کاراکتر"} minLength={production ? 12 : 6} required /></label>
+                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={production ? "رمز تعیین‌شده روی سرور" : "حداقل ۶ کاراکتر"} minLength={production ? 12 : 6} required />{production && <small className="block text-muted">همان رمز عبوری را وارد کنید که هنگام استقرار روی سرور برای حساب مدیر تعیین کردید.</small>}</label>
 
                   <fieldset className="space-y-3 rounded-xl border border-line p-4">
                     <legend className="px-1 text-sm font-bold">روش ارسال OTP</legend>

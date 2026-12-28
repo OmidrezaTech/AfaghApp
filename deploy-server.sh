@@ -10,7 +10,7 @@ secret_file="$state_dir/runtime.conf"
 domain="${DOMAIN:-}"
 email="${ACME_EMAIL:-}"
 server_ip=""
-setup_ip=""
+setup_action=none
 mode=deploy
 install_packages=true
 
@@ -21,7 +21,7 @@ usage() {
 استقرار آفاق‌اپ با Docker و HTTPS خودکار روی سرور Ubuntu
 
   bash deploy-server.sh [--manual] [--domain afaghapp.ir] [--email OmidrezaTech@gmail.com]
-                        [--server-ip YOUR_SERVER_IPV4] [--setup-ip YOUR_CLIENT_IPV4|none]
+                        [--server-ip YOUR_SERVER_IPV4] [--setup-owner|--close-setup]
   bash deploy-server.sh --manual             استقرار با Docker و ابزارهای نصب‌شده
   bash deploy-server.sh --check              بررسی بدون نصب یا اجرای سرویس‌ها
   bash deploy-server.sh -- ps                وضعیت سرویس‌ها
@@ -31,7 +31,8 @@ usage() {
 پیش از استقرار: رکورد A دامنه و www را به IP سرور وصل کنید، رکورد AAAA
 نامعتبر را حذف کنید و پورت‌های 80/tcp و 443/tcp را در پنل میزبان باز کنید.
 --server-ip تطبیق رکوردهای IPv4 را هم بررسی می‌کند؛ 443/udp برای HTTP/3 اختیاری است.
---setup-ip آی‌پی عمومی دستگاه مدیر برای Setup بدون توکن؛ none دسترسی را می‌بندد.
+--setup-owner رمز عبور واقعی مدیر را به‌صورت مخفی دریافت می‌کند؛ برای Setup بدون آی‌پی یا توکن.
+--close-setup مجوز اولیه را حذف می‌کند؛ رمز ورود حساب موجود تغییر نمی‌کند.
 در اجرای عادی، Docker در صورت نبودن از مخزن رسمی روی Ubuntu نصب می‌شود.
 در حالت --manual، Docker Compose، curl، openssl، getent و ss باید آماده باشند.
 کلیدها در ~/.local/state/afaghapp/runtime.conf باقی می‌مانند؛ آن را حذف نکنید.
@@ -40,15 +41,17 @@ EOF
 
 while (($#)); do
   case "$1" in
-    --domain|--email|--server-ip|--setup-ip)
+    --domain|--email|--server-ip)
       (($# >= 2)) || die "مقدار $1 وارد نشده است."
       case "$1" in
         --domain) domain="$2" ;;
         --email) email="$2" ;;
         --server-ip) server_ip="$2" ;;
-        --setup-ip) setup_ip="$2" ;;
       esac
       shift 2 ;;
+    --setup-owner|--close-setup)
+      [[ "$setup_action" == none ]] || die "فقط یکی از گزینه‌های --setup-owner و --close-setup مجاز است."
+      setup_action="$1"; shift ;;
     --manual) install_packages=false; shift ;;
     --check) mode=check; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -59,6 +62,7 @@ while (($#)); do
   esac
 done
 [[ "$mode" != compose || $# -gt 0 ]] || die "فرمان Compose بعد از -- لازم است."
+[[ "$setup_action" == none || "$mode" == deploy ]] || die "تنظیم رمز اولیه فقط در حالت استقرار مجاز است."
 
 # Read generated dotenv values as data, never execute the file as shell code.
 stored_value() {
@@ -85,20 +89,9 @@ if [[ -n "$server_ip" ]]; then
     ((10#$octet <= 255)) || die "IPv4 معتبر نیست."
   done
 fi
-setup_ip="${setup_ip:-$(stored_value SETUP_ALLOWED_IP)}"
-setup_ip="${setup_ip:-0.0.0.0}"
-[[ "$setup_ip" != none ]] || setup_ip="0.0.0.0"
-[[ "$setup_ip" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || die "--setup-ip فقط یک IPv4 مشخص یا none می‌پذیرد؛ شبکه/CIDR مجاز نیست."
-IFS='.' read -ra setup_octets <<< "$setup_ip"
-for octet in "${setup_octets[@]}"; do
-  ((10#$octet <= 255)) || die "--setup-ip معتبر نیست."
-done
-if [[ "$setup_ip" != 0.0.0.0 ]]; then
-  ((10#${setup_octets[0]} > 0 && 10#${setup_octets[0]} < 224)) || die "--setup-ip باید نشانی unicast مشخص باشد."
-fi
 export DOMAIN="$domain" ACME_EMAIL="$email"
 # The persisted credentials, rather than unrelated shell variables, own this stack.
-unset POSTGRES_PASSWORD JWT_SECRET DOCS_PASSWORD SETUP_TOKEN SETUP_ALLOWED_IP
+unset POSTGRES_PASSWORD JWT_SECRET DOCS_PASSWORD SETUP_TOKEN SETUP_ALLOWED_IP SETUP_OWNER_PASSWORD_HASH
 
 root_cmd=()
 as_root() {
@@ -215,8 +208,8 @@ if [[ "$mode" == check ]]; then
   (
     check_config="$(mktemp)"
     trap 'rm -f -- "$check_config"' EXIT
-    printf 'POSTGRES_PASSWORD=check-only\nJWT_SECRET=check-only\nSETUP_TOKEN=check-only\nSETUP_ALLOWED_IP=%s\nDOMAIN=%s\nACME_EMAIL=%s\n' \
-      "$setup_ip" "$domain" "$email" > "$check_config"
+    printf 'POSTGRES_PASSWORD=check-only\nJWT_SECRET=check-only\nSETUP_OWNER_PASSWORD_HASH=\nDOMAIN=%s\nACME_EMAIL=%s\n' \
+      "$domain" "$email" > "$check_config"
     "${docker_cmd[@]}" compose --project-name afaghapp --env-file "$check_config" \
       -f "$project_dir/docker-compose.production.yml" config --quiet
   )
@@ -231,7 +224,7 @@ fi
 postgres_password="$(stored_value POSTGRES_PASSWORD)"
 jwt_secret="$(stored_value JWT_SECRET)"
 docs_password="$(stored_value DOCS_PASSWORD)"
-setup_token="$(stored_value SETUP_TOKEN)"
+owner_hash="$(stored_value SETUP_OWNER_PASSWORD_HASH)"
 if [[ -f "$secret_file" ]]; then
   [[ "$postgres_password" =~ ^[a-fA-F0-9]{32,128}$ && "$jwt_secret" =~ ^[a-fA-F0-9]{64,}$ ]] \
     && ((${#jwt_secret} <= 256)) || die "کلیدهای runtime.conf ناقص یا نامعتبرند؛ فایل قبلی را بازیابی کنید."
@@ -243,18 +236,29 @@ if [[ -z "$docs_password" ]]; then
   docs_password="$(openssl rand -hex 32)"
 fi
 [[ "$docs_password" =~ ^[a-fA-F0-9]{64}$ ]] || die "رمز Swagger در runtime.conf باید ۶۴ کاراکتر هگز باشد."
-if [[ -z "$setup_token" ]]; then
-  setup_token="$(openssl rand -hex 32)"
+# Existing deployments need no new credential. Only the operator can
+# authorize a fresh setup using the same password the owner will use to log in.
+case "$setup_action" in
+  --setup-owner)
+    command -v python3 >/dev/null || die "برای تنظیم رمز مدیر Python 3 لازم است."
+    owner_hash="$(python3 "$project_dir/scripts/set-setup-password.py")" || die "تعیین رمز مدیر انجام نشد."
+    [[ -n "$owner_hash" ]] || die "هش رمز مدیر ایجاد نشد."
+    ;;
+  --close-setup) owner_hash="" ;;
+esac
+if [[ -n "$owner_hash" ]]; then
+  [[ "$owner_hash" =~ ^pbkdf2_sha256:600000:[a-f0-9]{32}:[a-f0-9]{64}$ ]] || die "هش رمز مدیر نامعتبر است؛ --setup-owner را اجرا کنید."
 fi
-[[ "$setup_token" =~ ^[a-fA-F0-9]{64}$ ]] || die "SETUP_TOKEN در runtime.conf باید ۶۴ کاراکتر هگز باشد."
+setup_prepared=false
+[[ -z "$owner_hash" ]] || setup_prepared=true
 mkdir -p "$state_dir"
 chmod 700 "$state_dir"
 temporary_config="$(mktemp "$state_dir/.runtime.XXXXXX")"
-printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOCS_PASSWORD=%s\nSETUP_TOKEN=%s\nSETUP_ALLOWED_IP=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
-  "$postgres_password" "$jwt_secret" "$docs_password" "$setup_token" "$setup_ip" "$domain" "$email" "$domain" > "$temporary_config"
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDOCS_PASSWORD=%s\nSETUP_OWNER_PASSWORD_HASH=%s\nDOMAIN=%s\nACME_EMAIL=%s\nSITE_URL=https://%s\n' \
+  "$postgres_password" "$jwt_secret" "$docs_password" "$owner_hash" "$domain" "$email" "$domain" > "$temporary_config"
 chmod 600 "$temporary_config"
 mv -f "$temporary_config" "$secret_file"
-unset postgres_password jwt_secret docs_password setup_token
+unset postgres_password jwt_secret docs_password owner_hash
 
 "${compose[@]}" config --quiet
 info "ساخت نسخهٔ production؛ داده‌های قبلی حفظ می‌شوند…"
@@ -306,10 +310,10 @@ while ((SECONDS < deadline)); do
       --connect-timeout 3 --max-time 8 "https://www.$domain/" >/dev/null 2>&1; then
     info "آفاق‌اپ آماده است: https://$domain"
     printf 'نصب اولیهٔ مالک: https://%s/setup\nایمیل SSL: %s\nکلیدهای اجرا: %s\n' "$domain" "$email" "$secret_file"
-    if [[ "$setup_ip" == 0.0.0.0 ]]; then
-      info "Setup عمومی بسته است. برای نصب اولیه بدون توکن، deploy را با --setup-ip YOUR_CLIENT_IPV4 اجرا کنید."
-    else
-      info "Setup بدون ورود توکن فقط از آی‌پی $setup_ip مجاز است؛ پس از ثبت مالک آن را با --setup-ip none ببندید."
+    if [[ "$setup_prepared" == true ]]; then
+      info "Setup بدون توکن و بدون محدودیت آی‌پی آماده است؛ همان رمز مدیر تعیین‌شده روی سرور را وارد کنید."
+    elif [[ "$setup_action" != --close-setup ]]; then
+      info "اگر مالک هنوز ثبت نشده، برای تعیین رمز مدیر و فعال‌کردن Setup، --setup-owner را اجرا کنید."
     fi
     exit 0
   fi

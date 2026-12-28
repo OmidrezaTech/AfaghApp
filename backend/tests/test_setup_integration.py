@@ -28,13 +28,14 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
         from app.services.seed import seed_defaults
         from app.services.cache import security_cache as cache
         from app.auth_protocol import make_challenge
+        from app.setup_protocol import owner_password_version
         from app.config import settings
         from jose import jwt
 
         fake_key = "qa-rest+credential/="
         phone = "09000000001"
         password = "QA-owner-password"
-        origin = {"Origin": "http://localhost:3000", "X-Setup-Proxy-Secret": settings.SETUP_TOKEN.get_secret_value()}
+        origin = {"Origin": "http://localhost:3000"}
         sent_codes = []
 
         def provider(request):
@@ -59,7 +60,7 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
         body = {
             "phone": phone, "firstName": "QA", "lastName": "Owner",
             "smsApiMode": "legacy", "smsUser": "qa-webservice-user", "smsApiKey": fake_key, "otpBodyId": "378438",
-            "testMode": False,
+            "testMode": False, "password": password,
         }
         # Reproduce the old schema only in the disposable, explicitly guarded QA database.
         async with engine.begin() as conn:
@@ -83,14 +84,15 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("setupTokenRequired", status.json())
                     self.assertIn("no-store", status.headers["Cache-Control"])
                     self.assertFalse(status.json()["testModeAllowed"])
-                    self.assertNotIn(settings.SETUP_TOKEN.get_secret_value(), status.text)
-                    self.assertEqual((await client.post("/api/setup/request-otp", json=body, headers={"X-Setup-Proxy-Secret": ""})).status_code, 403)
-                    # An old browser token and forwarded IP cannot authorize setup.
-                    spoofed = {"X-Setup-Proxy-Secret": "", "X-Setup-Token": settings.SETUP_TOKEN.get_secret_value(), "X-Forwarded-For": "127.0.0.1"}
-                    denied_status = await client.get("/api/setup/status", headers=spoofed)
-                    self.assertFalse(denied_status.json()["setupAccessAllowed"])
-                    self.assertEqual((await client.post("/api/setup/request-otp", json=body, headers=spoofed)).status_code, 403)
-                    self.assertEqual((await client.post("/api/setup/complete", json={"phone": phone, "code": "12345", "firstName": "QA", "lastName": "Owner", "password": password}, headers=spoofed)).status_code, 403)
+                    self.assertNotIn(settings.SETUP_OWNER_PASSWORD_HASH.get_secret_value(), status.text)
+                    self.assertNotIn(password, status.text)
+                    # No owner password means no SMS, even with fabricated legacy headers/IP.
+                    spoofed = {"X-Setup-Proxy-Secret": "fake", "X-Setup-Token": "fake", "X-Forwarded-For": "127.0.0.1"}
+                    missing = {key: value for key, value in body.items() if key != "password"}
+                    self.assertEqual((await client.post("/api/setup/request-otp", json=missing, headers=spoofed)).status_code, 403)
+                    self.assertEqual((await client.post("/api/setup/request-otp", json={**body, "password": "wrong-owner-password"}, headers=spoofed)).status_code, 403)
+                    self.assertEqual((await client.post("/api/setup/complete", json={"phone": phone, "code": "12345", "firstName": "QA", "lastName": "Owner", "password": "wrong-owner-password"}, headers=spoofed)).status_code, 403)
+                    self.assertEqual(len(sent_codes), 0)
                     self.assertEqual((await client.post("/api/setup/request-otp", json={**body, "testMode": True})).status_code, 403)
 
                     invalid_origin = await client.post("/api/setup/request-otp", json=body, headers={"Origin": "https://untrusted.invalid"})
@@ -106,7 +108,7 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
                         row = await db.get(SystemSetting, "melipayamak_api_key")
                         self.assertFalse(row.value if row else None, "Rejected key must not be persisted")
 
-                    good = await client.post("/api/setup/request-otp", json=body)
+                    good = await client.post("/api/setup/request-otp", json=body, headers={"X-Forwarded-For": "198.51.100.10"})
                     self.assertEqual(good.status_code, 200, good.text)
                     self.assertNotIn("devCode", good.json())
                     self.assertEqual(len(sent_codes), 1)
@@ -116,14 +118,14 @@ class SetupIntegration(unittest.IsolatedAsyncioTestCase):
                     # A synthetic independent challenge verifies attempt limiting
                     # against real Redis without sending another SMS.
                     other_phone = "09000000002"
-                    await cache.set(f"setup-challenge-v2:{other_phone}", make_challenge(settings.JWT_SECRET, "setup", other_phone, "12345", config={}), ttl=120)
+                    await cache.set(f"setup-challenge-v3:{other_phone}", make_challenge(settings.JWT_SECRET, "setup", other_phone, "12345", config={}, owner_version=owner_password_version(settings.SETUP_OWNER_PASSWORD_HASH.get_secret_value())), ttl=120)
                     for invalid_code in ("²²²²²", "00000", "00000", "00000", "00000"):
                         result = await client.post("/api/setup/complete", json={**complete, "phone": other_phone, "code": invalid_code})
                         self.assertEqual(result.status_code, 400)
                     blocked = await client.post("/api/setup/complete", json={**complete, "phone": other_phone, "code": "12345"})
                     self.assertEqual(blocked.status_code, 429)
                     self.assertEqual((await client.post("/api/setup/complete", json={**complete, "code": "00000"})).status_code, 400)
-                    done = await client.post("/api/setup/complete", json={**complete, "code": sent_codes[-1]})
+                    done = await client.post("/api/setup/complete", json={**complete, "code": sent_codes[-1]}, headers={"X-Forwarded-For": "203.0.113.12"})
                     self.assertEqual(done.status_code, 200, done.text)
                     self.assertFalse((await client.get("/api/setup/status")).json()["setupRequired"])
                     self.assertEqual((await client.post("/api/setup/complete", json={**complete, "code": sent_codes[-1]})).status_code, 409)

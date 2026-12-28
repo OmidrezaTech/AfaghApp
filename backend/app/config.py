@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     RESET_TOKEN_EXPIRE_MINUTES: int = 15
     DOCS_PASSWORD: SecretStr = SecretStr("")
     PRODUCTION: bool = False
-    # Internal proxy-to-backend authentication; never sent to the browser.
-    SETUP_TOKEN: SecretStr = SecretStr("")
+    # One-time owner authorization hash, provisioned from the server terminal.
+    SETUP_OWNER_PASSWORD_HASH: SecretStr = SecretStr("")
     # Explicit demo opt-in; production always prohibits fixed OTPs.
     ALLOW_TEST_OTP: bool = False
 
@@ -82,10 +82,7 @@ def _runtime_jwt_secret() -> str:
 
 @lru_cache
 def get_settings() -> Settings:
-    config = Settings(JWT_SECRET=_runtime_jwt_secret())
-    if config.PRODUCTION and len(config.SETUP_TOKEN.get_secret_value()) < 32:
-        raise RuntimeError("Production requires an internal setup proxy secret of at least 32 characters")
-    return config
+    return Settings(JWT_SECRET=_runtime_jwt_secret())
 
 
 settings = get_settings()

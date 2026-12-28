@@ -146,7 +146,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         self.db.commit.assert_not_awaited()
         self.assertEqual(sender.await_args.kwargs["config"]["api_key"], FAKE_KEY)
         key, payload = self.cache.set.await_args.args
-        self.assertEqual(key, f"setup-challenge-v2:{PHONE}")
+        self.assertEqual(key, f"setup-challenge-v3:{PHONE}")
         self.assertNotIn(FAKE_KEY, payload)
         self.assertEqual(json.loads(payload)["config"]["melipayamak_api_mode"], "console")
 
@@ -181,12 +181,12 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                     phone=PHONE, code="12345", firstName="Sample", lastName="Owner", password="QA-long-password",
                 ), self.request, self.db)
         self.assertEqual(exc.exception.status_code, 400)
-        self.cache.get.assert_awaited_once_with(f"setup-challenge-v2:{PHONE}")
+        self.cache.get.assert_awaited_once_with(f"setup-challenge-v3:{PHONE}")
         self.db.commit.assert_not_awaited()
 
 
     async def test_otp_attempt_limit_and_non_ascii_rejection(self):
-        self.cache.get.return_value = make_challenge(setup.settings.JWT_SECRET, "setup", PHONE, "12345", config={})
+        self.cache.get.return_value = make_challenge(setup.settings.JWT_SECRET, "setup", PHONE, "12345", config={}, owner_version=setup.owner_password_version(setup._configured_owner_hash()))
         self.cache.incr.side_effect = [1, 2, 3, 4, 5, 6]
         with patch.object(setup, "_authorize", AsyncMock()), patch.object(setup, "cache", self.cache):
             for code in ("²²²²²", "00000", "00000", "00000", "00000", "12345"):

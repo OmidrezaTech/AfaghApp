@@ -34,6 +34,7 @@ SENSITIVE_SETTINGS = {
     "melipayamak_api_key",
     "melipayamak_password",
     "setup_token",
+    "setup_owner_password_hash",
     "webpush_vapid_private_key",
     "jwt_secret",
     "api_key",
@@ -100,7 +101,7 @@ class TestSmsIn(BaseModel):
 
 
 def _validate_setting(body: UpdateSetting) -> None:
-    if body.key.lower() in {"first_run_setup_complete", "setup_token", "jwt_secret", "melipayamak_password"}:
+    if body.key.lower() in {"first_run_setup_complete", "setup_token", "setup_owner_password_hash", "jwt_secret", "melipayamak_password"}:
         raise HTTPException(403, "تغییر این تنظیم از پنل مجاز نیست")
     if body.key.lower() == "sms_debug_mode" and settings.PRODUCTION and _on_off(body.value):
         raise HTTPException(403, "کد ثابت OTP در سرور عملیاتی مجاز نیست")
