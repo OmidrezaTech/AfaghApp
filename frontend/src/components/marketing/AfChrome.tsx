@@ -1,15 +1,7 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import PublicNavInteractions from "./PublicNavInteractions";
-import { catalogGroup, categoryHref, itemHref } from "@/lib/landingCatalog";
+import PublicNavInteractions, { PublicNavLinks } from "./PublicNavInteractions";
 import type { ServiceRow } from "@/lib/publicApi";
-
-const links = [
-  { href: "/", label: "خانه" },
-  { href: "/blog", label: "آموزش و وبلاگ" },
-  { href: "/announcements", label: "اطلاعیه‌ها" },
-  { href: "/contact", label: "تماس با ما" },
-];
 
 function Brand({ name, showLabel = false }: { name: string; showLabel?: boolean }) {
   return (
@@ -25,62 +17,8 @@ function Brand({ name, showLabel = false }: { name: string; showLabel?: boolean 
   );
 }
 
-function ServiceMenu({ categories }: { categories: ServiceRow[] }) {
-  return (
-    <details className="af-megamenu">
-      <summary>
-        خدمات و تعرفه‌ها <Icon name="down" size={15} />
-      </summary>
-      <div className="af-menu-panel">
-        <div className="af-menu-title">
-          <strong>پیشخوان خدمات</strong>
-          <Link className="af-text-link" href="/services">
-            فهرست کامل <Icon name="arrow" size={17} />
-          </Link>
-        </div>
-        <div className="af-menu-groups">
-          {[
-            { key: "admin", label: "ثبت‌نام و امور اداری" },
-            { key: "specialist", label: "خدمات تخصصی" },
-          ].map((family) => (
-            <section key={family.key}>
-              <h2>{family.label}</h2>
-              <div className="af-menu-categories">
-                {categories
-                  .filter(
-                    (category) => catalogGroup(category).family === family.key,
-                  )
-                  .map((category) => (
-                    <div key={category.id}>
-                      <Link
-                        className="af-menu-category"
-                        href={categoryHref(category)}
-                      >
-                        {category.name}
-                      </Link>
-                      <ul>
-                        {category.items.map((item) => (
-                          <li key={item.id}>
-                            <Link href={itemHref(category, item)}>
-                              {item.name}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      </div>
-    </details>
-  );
-}
-
 export function SiteNav({
   siteName = "آفاق‌اپ",
-  categories = [],
 }: {
   siteName?: string;
   categories?: ServiceRow[];
@@ -91,13 +29,7 @@ export function SiteNav({
       <div className="af-wrap af-header-inner">
         <Brand name={siteName} />
         <nav className="af-desktop-nav" aria-label="منوی سایت">
-          <Link href={links[0].href}>{links[0].label}</Link>
-          <ServiceMenu categories={categories} />
-          {links.slice(1).map(({ href, label }) => (
-            <Link key={href} href={href}>
-              {label}
-            </Link>
-          ))}
+          <PublicNavLinks />
         </nav>
         <Link className="af-btn af-header-login" href="/login">
           <Icon name="user" size={18} />
@@ -108,13 +40,7 @@ export function SiteNav({
             <Icon name="menu" size={24} />
           </summary>
           <nav aria-label="منوی موبایل">
-            <ServiceMenu categories={categories} />
-            <Link href="/#order-process">نحوه کار</Link>
-            {links.map(({ href, label }) => (
-              <Link key={href} href={href}>
-                {label}
-              </Link>
-            ))}
+            <PublicNavLinks compact />
           </nav>
         </details>
       </div>

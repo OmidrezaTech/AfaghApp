@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import {
-  artFor,
   catalogEntries,
   catalogGroup,
   catalogGroups,
@@ -13,7 +12,7 @@ import {
   type CatalogEntry,
 } from "@/lib/landingCatalog";
 import type { ServiceRow } from "@/lib/publicApi";
-import { normalizeSearch } from "@/lib/servicePresentation";
+import { normalizeSearch, serviceIcon } from "@/lib/servicePresentation";
 
 export function Price({ value }: { value: number }) {
   return value > 0 ? (
@@ -39,22 +38,9 @@ export function ServiceCard({
       }
       dir="rtl"
     >
-      <Link
-        href={item.href}
-        prefetch={false}
-        className="af-service-image"
-        tabIndex={-1}
-        aria-hidden="true"
-      >
-        <img
-          src={item.image}
-          alt=""
-          width={350}
-          height={350}
-          loading="lazy"
-          decoding="async"
-        />
-      </Link>
+      <span className="af-service-icon" aria-hidden="true">
+        <Icon name={serviceIcon(`${item.name} ${item.category.name}`)} size={24} />
+      </span>
       <div className="af-service-body">
         {!compact && (
           <Link
@@ -70,20 +56,21 @@ export function ServiceCard({
           </Link>
         </h3>
         {!compact && item.description && <p>{item.description}</p>}
-        <div className="af-service-bottom">
-          <span>
-            <small>{item.price > 0 ? "تعرفه پایه" : "تعرفه"}</small>
-            <Price value={item.price} />
-          </span>
-          <Link
-            className="af-service-more"
-            prefetch={false}
-            aria-label={`جزئیات ${item.name}`}
-            href={item.href}
-          >
-            {compact ? <Icon name="arrow" size={17} /> : "جزئیات"}
-          </Link>
-        </div>
+      </div>
+      <div className="af-service-bottom">
+        <span>
+          <small>{item.price > 0 ? "تعرفه پایه" : "تعرفه"}</small>
+          <Price value={item.price} />
+        </span>
+        <Link
+          className="af-service-more"
+          prefetch={false}
+          aria-label={`جزئیات ${item.name}`}
+          href={item.href}
+        >
+          {!compact && <span>جزئیات</span>}
+          <Icon name="arrow" size={19} />
+        </Link>
       </div>
     </article>
   );
@@ -160,7 +147,7 @@ export function PopularCarousel({
       <div className="af-wrap">
         <div className="af-popular-head">
           <div>
-            <span className="af-kicker">انتخاب‌های پیشنهادی</span>
+
             <h2 id={id}>{title}</h2>
           </div>
           <div className="af-carousel-controls">
@@ -208,14 +195,9 @@ export function PopularCarousel({
 export function CategoryTile({ category }: { category: ServiceRow }) {
   return (
     <article className="af-category-tile">
-      <img
-        src={artFor(category)}
-        width={350}
-        height={350}
-        alt=""
-        loading="lazy"
-        decoding="async"
-      />
+      <span className="af-service-icon" aria-hidden="true">
+        <Icon name={serviceIcon(category.name)} size={24} />
+      </span>
       <div>
         <h3>
           <Link href={categoryHref(category)}>{category.name}</Link>
@@ -224,10 +206,11 @@ export function CategoryTile({ category }: { category: ServiceRow }) {
           {category.description ||
             `${numberFa(category.items.length)} ریزخدمت در این دسته`}
         </p>
-        <Link className="af-text-link" href={categoryHref(category)}>
-          مشاهده خدمات <Icon name="arrow" size={15} />
-        </Link>
       </div>
+      <Link className="af-service-more" href={categoryHref(category)} aria-label={`مشاهده خدمات ${category.name}`}>
+        <span>مشاهده خدمات</span>
+        <Icon name="arrow" size={19} />
+      </Link>
     </article>
   );
 }
@@ -301,7 +284,7 @@ export default function AfCatalog({
     >
       <div className="af-directory-intro">
         <div>
-          <span className="af-kicker">پیشخوان خدمات آفاق</span>
+
           {h}
           {text && <p>{text}</p>}
         </div>

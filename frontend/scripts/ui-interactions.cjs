@@ -471,17 +471,14 @@ async function main() {
       });
       await page.emulateMedia({ colorScheme: "light" });
       const light = await tokens();
-      assert.equal(light.scheme, "light");
+      assert.match(light.scheme, /\blight\b/);
+      assert.doesNotMatch(light.scheme, /\bdark\b/);
       await page.emulateMedia({ colorScheme: "dark" });
-      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
       const dark = await tokens();
-      assert.notEqual(dark.bg, light.bg);
-      assert.notEqual(dark.ink, light.ink);
+      assert.deepEqual(dark, light);
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
       assert.deepEqual(await tokens(), dark);
       await page.emulateMedia({ colorScheme: "light" });
-      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "light");
       assert.deepEqual(await tokens(), light);
     });
     await scenario(
@@ -1404,8 +1401,7 @@ async function main() {
         assert.equal(await panel.evaluate((node) => getComputedStyle(node).animationName), "none");
         const menu = page.locator(".af-mobile-nav");
         await menu.locator(":scope > summary").click();
-        await menu.locator(".af-megamenu > summary").click();
-        await menu.getByRole("link", { name: "فهرست کامل", exact: true }).click();
+        await menu.getByRole("link", { name: "خدمات و تعرفه‌ها", exact: true }).click();
         await page.waitForURL("**/services");
         await page.locator(".af-category-tile").first().waitFor();
       },
@@ -1709,8 +1705,7 @@ async function main() {
       const nav = header.getByRole("navigation", { name: "منوی سایت", exact: true });
       assert.equal(await nav.getByRole("link", { name: "آموزش و وبلاگ", exact: true }).getAttribute("href"), "/blog");
       assert.equal(await nav.getByRole("link", { name: "اطلاعیه‌ها", exact: true }).getAttribute("href"), "/announcements");
-      await nav.locator(".af-megamenu > summary").click();
-      await nav.getByRole("link", { name: "فهرست کامل", exact: true }).click();
+      await nav.getByRole("link", { name: "خدمات و تعرفه‌ها", exact: true }).click();
       await page.waitForURL("**/services");
       await page.locator(".af-category-tile").first().waitFor();
     });

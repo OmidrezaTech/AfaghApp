@@ -1,32 +1,10 @@
 /* Afagh product foundations – shared by public pages and role workspaces.
    Existing page-specific layout and permissions remain independent. */
 :root {
-  --card-shadow: 0 1px 2px rgb(20 52 42 / .035), 0 12px 30px -24px rgb(20 52 42 / .28);
-  --shadow-popover: 0 16px 45px -22px rgb(20 52 42 / .35);
+  --card-shadow: 0 1px 2px rgb(23 38 78 / .035), 0 12px 30px -24px rgb(23 38 78 / .28);
+  --shadow-popover: 0 16px 45px -22px rgb(23 38 78 / .35);
   --radius-surface: 20px;
   --radius-control: 12px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg-rgb: 14 25 22;
-    --panel-rgb: 23 39 33;
-    --panel2-rgb: 32 52 43;
-    --sidebar-rgb: 8 18 14;
-    --line-rgb: 57 82 69;
-    --ink-rgb: 236 247 238;
-    --muted-rgb: 177 202 186;
-    --brand-rgb: 164 219 185;
-    --brand-dark-rgb: 190 236 204;
-    --on-accent-rgb: 15 45 31;
-    --danger-rgb: 252 151 157;
-    --success-rgb: 141 219 172;
-    --warn-rgb: 245 198 127;
-    --mint-rgb: 41 70 55;
-    --lime-rgb: 216 237 164;
-    --card-shadow: 0 8px 28px -24px #000b;
-    --shadow-popover: 0 16px 36px -16px #0009;
-  }
 }
 /* Public surfaces – content-first at every size. */
 .af-public .af-wrap { width: min(calc(100% - 48px), 1232px); }
@@ -63,16 +41,6 @@
 .af-popular .af-kicker { color: var(--af-muted); }
 .af-carousel-controls button { min-width:44px; min-height:44px; border-color:var(--af-line); color:var(--af-ink); background:var(--af-white); }
 .af-carousel-controls button:hover { color:var(--af-on-brand); background:var(--af-brand); }
-.af-service-card, .af-category-tile { border-radius: 18px; }
-.af-service-card:hover, .af-category-tile:hover { border-color: var(--af-brand); }
-.af-service-body { padding: 14px 15px 16px; }
-.af-service-card h3 { font-size: 1rem; }
-.af-service-body > p { font-size: .88rem; }
-.af-service-more { min-height: 44px; padding-inline: 11px; }
-.af-service-compact { flex-basis: calc((100% - 42px) / 4); }
-.af-category-tile { padding: 16px; }
-.af-category-tile h3 { font-size: 1rem; }
-.af-category-tile p { font-size: .86rem; }
 .af-filter-tags button { min-height: 44px; }
 .af-catalog-sidebar nav > a { min-height: 44px; align-items: center; }
 .af-directory-intro { margin-bottom: 8px; }
@@ -136,8 +104,6 @@
   .af-hero-actions .af-btn { flex: 1 1 auto; min-height:46px; }
   .af-hero-benefits { margin-top: 13px; }
   .af-hero-benefits > a { font-size:.78rem; }
-  .af-service-compact { flex-basis: min(75%, 230px); min-width: 170px; }
-  .af-service-body { padding: 10px; }
   .customer-dashboard-simple .customer-orders-panel { padding: 16px 13px; border-radius: 18px; }
   .customer-dashboard-simple .customer-order-row { padding: 12px; min-height: 0; }
   .customer-dashboard-simple .customer-order-title { align-items:flex-start; flex-wrap: wrap; gap:5px; }
@@ -147,7 +113,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .af-public *, .af-public *::before, .af-public *::after { scroll-behavior:auto !important; }
-  .af-service-card:hover img { transform:none; }
   .af-order-panel { animation:none; }
 }
 /* Communicate actionable conversations using text as well as color. */

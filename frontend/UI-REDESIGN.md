@@ -1,6 +1,6 @@
 # Afagh: adaptive workspaces, reports and motion
 
-The approved forest green homepage, customer overview, login, logo and light/dark palette are restored. The improved messenger remains available inside each request. Customer, operator and institute workspaces use a persistent right sidebar on desktop and bottom navigation on phones and tablets. Admin and support use a searchable sidebar on desktop and a side drawer on compact screens. The public website uses an ordinary desktop header and a compact side drawer. The final bottom tab opens Profile as a full page, containing all permitted destinations and account controls.
+The homepage, customer overview and login use the original logo-aligned blue palette and an exclusively light theme. The public services navigation returns to direct links, with compact icon-and-price service rows instead of image tiles. The improved messenger remains available inside each request. Customer, operator and institute workspaces use a persistent right sidebar on desktop and bottom navigation on phones and tablets. Admin and support use a searchable sidebar on desktop and a side drawer on compact screens. The public website uses an ordinary desktop header and a compact side drawer. The final bottom tab opens Profile as a full page, containing all permitted destinations and account controls.
 
 ## Navigation and layout
 
@@ -51,10 +51,10 @@ Animations do not change financial state, fabricate message receipts or move num
 
 ## Foundations and files
 
-- Forest brand: `#185b45`; mint: `#e8f3e9`; lime: `#d8eda4`.
-- Light canvas: `#f6f8f7`; dark canvas: `#0e1916`.
+- Logo blue: `#1d4dd4`; soft blue: `#edf2ff`; highlight: `#d5e3ff`.
+- Light canvas: `#f6f8ff`; no dark theme, including when the OS prefers dark.
 - Local Vazirmatn type, semantic theme variables, shared SVG icons and existing role permissions.
-- The original committed logo/PWA assets are restored; the discarded blue variant is not used.
+- The original committed logo/PWA assets remain unchanged.
 
 Key files:
 

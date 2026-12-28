@@ -2,6 +2,29 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
+import Icon from "@/components/Icon";
+
+const menu = [
+  { href: "/", label: "خانه", icon: "home" },
+  { href: "/services", label: "خدمات و تعرفه‌ها", icon: "briefcase" },
+  { href: "/blog", label: "آموزش و وبلاگ", icon: "doc" },
+  { href: "/announcements", label: "اطلاعیه‌ها", icon: "bell" },
+  { href: "/about", label: "درباره آفاق", icon: "info" },
+  { href: "/contact", label: "تماس با ما", icon: "headset" },
+];
+
+/** Direct navigation, like the earlier public menu; no grid or nested disclosures. */
+export function PublicNavLinks({ compact = false }: { compact?: boolean }) {
+  const pathname = usePathname();
+  return menu.map(({ href, label, icon }) => (
+    <Link key={href} href={href} aria-current={pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)) ? "page" : undefined}>
+      {compact && <Icon name={icon} size={20} />}
+      <span>{label}</span>
+    </Link>
+  ));
+}
+
 
 /** Native disclosure menus remain usable without JS; enhance focus and dismissal. */
 export default function PublicNavInteractions() {

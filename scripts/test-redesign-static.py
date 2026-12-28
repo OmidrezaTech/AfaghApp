@@ -43,18 +43,33 @@ class RedesignStaticTests(unittest.TestCase):
 
     def test_web_theme_contrast(self):
         base=(ROOT/'frontend/src/app/globals.css').read_text(encoding='utf-8-sig')
-        new=(ROOT/'frontend/src/app/redesign.css').read_text()
-        dark=new.split('@media (prefers-color-scheme: dark)',1)[1].split('/* Public surfaces',1)[0]
-        for name, css in [('light',base),('dark',dark)]:
-            colors={k:tuple(map(int,v.split())) for k,v in re.findall(r'--([\w-]+)-rgb:\s*(\d+ \d+ \d+)\s*;',css)}
-            for fg,bg in [('ink','bg'),('ink','panel'),('muted','panel'),('brand','panel'),('on-accent','brand'),('danger','panel'),('warn','panel'),('success','panel')]:
-                with self.subTest(theme=name,fg=fg,bg=bg):
-                    self.assertGreaterEqual(contrast(colors[fg],colors[bg]),4.5)
+        colors={k:tuple(map(int,v.split())) for k,v in re.findall(r'--([\w-]+)-rgb:\s*(\d+ \d+ \d+)\s*;',base)}
+        for fg,bg in [('ink','bg'),('ink','panel'),('muted','panel'),('brand','panel'),('on-accent','brand'),('danger','panel'),('warn','panel'),('success','panel')]:
+            with self.subTest(fg=fg,bg=bg):
+                self.assertGreaterEqual(contrast(colors[fg],colors[bg]),4.5)
+        self.assertEqual(colors['brand'], (29,77,212))
 
-    def test_css_import_and_system_theme_configuration(self):
+    def test_css_import_and_light_only_theme_configuration(self):
         layout=(ROOT/'frontend/src/app/layout.tsx').read_text()
+        base=(ROOT/'frontend/src/app/globals.css').read_text(encoding='utf-8-sig')
         self.assertIn('import "./redesign.css";',layout)
-        self.assertIn('prefers-color-scheme: dark', (ROOT/'frontend/src/app/redesign.css').read_text())
+        self.assertIn('colorScheme: "light"', layout)
+        self.assertIn('color-scheme: only light',base)
+        for css in (ROOT/'frontend/src/app').glob('*.css'):
+            self.assertNotIn('prefers-color-scheme: dark',css.read_text(encoding='utf-8-sig'),css.name)
+        self.assertIn('theme_color: "#f6f8ff"',(ROOT/'frontend/src/app/manifest.ts').read_text())
+
+    def test_public_service_rows_and_direct_nav(self):
+        chrome=(ROOT/'frontend/src/components/marketing/AfChrome.tsx').read_text()
+        links=(ROOT/'frontend/src/components/marketing/PublicNavInteractions.tsx').read_text()
+        catalog=(ROOT/'frontend/src/components/marketing/AfCatalog.tsx').read_text()
+        self.assertNotIn('af-megamenu',chrome)
+        self.assertIn('href: "/services"',links)
+        self.assertIn('aria-current=',links)
+        self.assertIn('af-service-icon',catalog)
+        self.assertNotIn('af-service-image',catalog)
+        self.assertIn('href={item.href}',catalog)
+        self.assertIn('<Price value={item.price}',catalog)
 
 
 if __name__=='__main__':

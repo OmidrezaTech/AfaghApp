@@ -1,7 +1,7 @@
 /* Afagh: a calm, service-first experience. All product surfaces share these tokens. */
 :root {
-  --mint-rgb: 232 243 233;
-  --lime-rgb: 216 237 164;
+  --mint-rgb: 237 242 255;
+  --lime-rgb: 213 227 255;
 }
 .btn-primary {
   color: rgb(var(--on-accent-rgb));
@@ -1039,8 +1039,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  background: #143e30;
-  color: #f3faf3;
+  background: #1d4dd4;
+  color: #ffffff;
   border-radius: 23px;
   padding: 45px 48px;
   overflow: hidden;
@@ -1061,38 +1061,38 @@
 }
 .home-final-cta > div > span {
   font-size: 13px;
-  color: #c1d8c7;
+  color: #e1ebff;
 }
 .home-final-cta h2 {
-  color: #f3faf3;
+  color: #ffffff;
 }
 .home-final-cta p {
   font-size: 13px;
-  color: #c1d8c7;
+  color: #e1ebff;
   margin-top: 7px;
 }
 .home-final-cta .btn-primary {
-  background: #d8eda4;
-  color: #183e2b;
+  background: #d5e3ff;
+  color: #163aa4;
   border: 0;
   position: relative;
 }
 .home-final-cta .btn-primary:hover {
-  background: #e4f5bc;
+  background: #e1ebff;
 }
 .site-footer {
-  background: #102f26;
-  color: #f3f8f3;
+  background: #17264e;
+  color: #f6f8ff;
 }
 .site-footer .text-bg,
 .site-footer .text-bg\/70,
 .site-footer .text-bg\/60,
 .site-footer .hover\:text-bg:hover {
-  color: #c3d7cb;
+  color: #d8e3ff;
 }
 .site-footer nav > span,
 .site-footer > div > div > div > span {
-  color: #f3f8f3;
+  color: #f6f8ff;
 }
 .site-footer > div:last-child {
   border-color: #ffffff12;
@@ -1101,7 +1101,7 @@
 /* A persistent, distinct workspace frame for all roles. */
 .workspace-shell > .app-sidebar {
   width: 250px;
-  color: #e5f0e7;
+  color: #e5edff;
   border: 0;
   padding: 8px 10px;
 }
@@ -1124,7 +1124,7 @@
 }
 .workspace-brand small {
   display: block;
-  color: #a5beb0;
+  color: #b7c8ec;
   font-size: 11px;
   margin-top: 1px;
 }
@@ -1134,47 +1134,47 @@
   gap: 9px;
   padding: 11px 12px;
   margin: 10px 8px 18px;
-  color: #cfdfd2;
+  color: #d8e3ff;
   font-size: 13px;
   border: 1px solid #ffffff12;
   background: #ffffff05;
   border-radius: 10px;
 }
 .workspace-role .status-dot {
-  color: #c8e39c;
+  color: #d5e3ff;
   width: 5px;
   height: 5px;
 }
 .workspace-role > svg {
   margin-inline-start: auto;
-  color: #adc6b7;
+  color: #b7c8ec;
 }
 .workspace-nav-label {
   display: block;
-  color: #a3beb0;
+  color: #b7c8ec;
   font-size: 11px;
   padding: 0 13px 10px;
 }
 .app-sidebar .sidebar-link {
   min-height: 44px;
   border-radius: 10px;
-  color: #b8cec0;
+  color: #cfdbf6;
   font-size: 14px;
   gap: 12px;
   margin-bottom: 5px;
 }
 .app-sidebar .sidebar-link:hover {
   background: #ffffff09;
-  color: #f3f8f3;
+  color: #f6f8ff;
 }
 .app-sidebar .sidebar-link[aria-current="page"] {
-  background: #d8eda4;
-  color: #173e2b;
+  background: #d5e3ff;
+  color: #163aa4;
   box-shadow: none;
   font-weight: 700;
 }
 .app-sidebar .sidebar-group {
-  color: #9cb8a6;
+  color: #b7c8ec;
   margin-block: 23px 10px;
   font-size: 12px;
   min-height: 28px;
@@ -1187,7 +1187,7 @@
   margin: 20px 5px;
 }
 .workspace-sidebar-help > svg {
-  color: #d8eda4;
+  color: #d5e3ff;
   margin-bottom: 9px;
 }
 .workspace-sidebar-help strong {
@@ -1196,7 +1196,7 @@
 }
 .workspace-sidebar-help p {
   font-size: 12px;
-  color: #adc5b5;
+  color: #b7c8ec;
   line-height: 2;
   margin-top: 4px;
 }
@@ -1204,7 +1204,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #d8eda4;
+  color: #d5e3ff;
   min-height: 35px;
   font-size: 12px;
   margin-top: 8px;
@@ -1214,26 +1214,26 @@
   padding: 18px 10px 8px;
 }
 .workspace-account .text-muted {
-  color: #adc5b5;
+  color: #b7c8ec;
 }
 .workspace-account .btn-quiet {
-  color: #adc5b5;
+  color: #b7c8ec;
   font-size: 12px;
 }
 .workspace-account .btn-quiet:hover {
-  color: #f5f9f5;
+  color: #f6f8ff;
   background: #ffffff09;
 }
 .workspace-account .bg-panel {
-  background: #d8eda4;
-  color: #173e2b;
+  background: #d5e3ff;
+  color: #163aa4;
   border-color: transparent;
 }
 .workspace-account button[title] {
-  color: #b9d2c2;
+  color: #cfdbf6;
 }
 .workspace-shell .appbar {
-  box-shadow: 0 1px 0 rgb(17 51 33 / 0.02);
+  box-shadow: 0 1px 0 rgb(23 38 78 / 0.02);
 }
 .workspace-shell .breadcrumb {
   font-size: 13px;
