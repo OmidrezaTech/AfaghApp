@@ -19,8 +19,9 @@ from app.core.security import create_access_token, get_current_user, staff_permi
 from app.database import get_db
 from app.models.documents import OperatorDocument
 from app.models.user import AccountStatus, User, UserRole
-from app.services.cache import cache
-from app.services.sms import debug_otp_mode, otp_resend_cooldown_seconds, send_otp_sms
+from app.services.cache import security_cache as cache
+from app.auth_protocol import read_challenge, verify_challenge
+from app.services.sms import otp_resend_cooldown_seconds, send_otp_sms
 from app.services.uploads import save_upload
 
 logger = logging.getLogger("afagh.auth")
@@ -34,11 +35,11 @@ class RequestOtp(BaseModel):
 
 
 class VerifyOtp(BaseModel):
-    phone: str
-    code: str
+    phone: str = Field(min_length=10, max_length=15)
+    code: str = Field(max_length=16, repr=False)
     # فقط برای کاربر جدید: اگر شماره در سیستم نباشد مشتری ساخته می‌شود.
     # اپراتور حتماً باید از فرم ثبت‌نام اپراتور ثبت‌نام کند.
-    full_name: str = ""
+    full_name: str = Field(default="", max_length=120)
 
 
 class OperatorSignup(BaseModel):
@@ -67,7 +68,10 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
     phone = normalize_phone(body.phone)
     _validate_iranian_mobile(phone)
     logger.info("📥 درخواست OTP  phone=%s", phone)
-    test_mode = await debug_otp_mode(db)
+    if await cache.incr("auth-send-budget:global", ttl=60) > 300:
+        raise HTTPException(429, "تعداد درخواست‌ها بیش از حد مجاز است", headers={"Retry-After": "60"})
+    if await cache.incr(f"auth-send-budget:{phone}", ttl=900) > 10:
+        raise HTTPException(429, "تعداد درخواست‌ها بیش از حد مجاز است", headers={"Retry-After": "900"})
     cooldown_seconds = await otp_resend_cooldown_seconds(db)
     cooldown_key = f"otp-resend:{phone}"
     deadline = str(int(time.time()) + cooldown_seconds)
@@ -87,7 +91,7 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
         )
 
     try:
-        ok, code = await send_otp_sms(db, phone)
+        ok, code, test_mode = await send_otp_sms(db, phone)
     except Exception:
         await cache.delete(cooldown_key)
         raise
@@ -95,7 +99,7 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
         # خطای سرویس پیامک نباید شماره را برای ۱۸۰ ثانیه قفل کند.
         await cache.delete(cooldown_key)
         # پیام واقعی سرویس (مثلاً موجودی ناکافی یا رمز اشتباه) به کاربر نشان داده می‌شود
-        raise HTTPException(status_code=502, detail=f"ارسال پیامک ناموفق بود: {code}")
+        raise HTTPException(status_code=502, detail="ارسال پیامک ناموفق بود؛ کمی بعد دوباره تلاش کنید")
 
     # شروع بازه پس از پذیرش موفق پیامک باشد، نه از زمان شروع تماس سرویس.
     await cache.set(
@@ -123,12 +127,17 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
     code = body.code.translate(DIGIT_TRANSLATION).strip()
     if len(code) != 5 or not code.isascii() or not code.isdigit():
         raise HTTPException(400, "کد تایید باید ۵ رقم باشد")
-    saved = await cache.get(f"otp:{phone}")
-    if not saved or saved != code:
-        logger.warning("❌ کد اشتباه  phone=%s", phone)
-        raise HTTPException(status_code=400, detail="کد تایید نامعتبر یا منقضی است")
-
-    await cache.set(f"otp:{phone}", "-", ttl=60)  # مصرف یک‌بارمصرف
+    key = f"otp-v2:{phone}"
+    raw = await cache.get(key)
+    challenge = read_challenge(raw)
+    if not challenge:
+        raise HTTPException(400, "کد تایید نامعتبر یا منقضی است")
+    if await cache.incr(f"auth-attempt:{phone}:{challenge['nonce']}", ttl=settings.OTP_EXPIRE_SECONDS) > 5:
+        raise HTTPException(429, "تعداد تلاش‌ها بیش از حد مجاز است؛ کد جدید درخواست کنید")
+    if not verify_challenge(challenge, settings.JWT_SECRET, "login", phone, code):
+        raise HTTPException(400, "کد تایید نامعتبر یا منقضی است")
+    if not await cache.compare_delete(key, raw):
+        raise HTTPException(400, "کد تایید نامعتبر یا منقضی است")
 
     user = await db.scalar(select(User).where(User.phone == phone))
 
@@ -144,9 +153,8 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
         await db.commit()
         await db.refresh(user)
         created = True
-    else:
-        if body.full_name.strip():
-            user.full_name = body.full_name.strip()
+    elif user.status == AccountStatus.SUSPENDED:
+        raise HTTPException(403, "حساب کاربری فعال نیست")
 
     token = create_access_token(user)
     logger.info("✅ ورود موفق  phone=%s  role=%s  new=%s", phone, user.role.value, created)
@@ -159,19 +167,21 @@ async def verify_otp(body: VerifyOtp, db: AsyncSession = Depends(get_db)):
 
 
 class LoginPassword(BaseModel):
-    phone: str
-    password: str
+    phone: str = Field(min_length=10, max_length=15)
+    password: str = Field(max_length=1024, repr=False)
 
 
 @router.get("/check-user")
 async def check_user(phone: str, db: AsyncSession = Depends(get_db)):
     p = normalize_phone(phone)
     _validate_iranian_mobile(p)
-    user = await db.scalar(select(User).where(User.phone == p))
+    if await cache.incr("auth-check-user:global", ttl=60) > 300:
+        raise HTTPException(429, "تعداد درخواست‌ها بیش از حد مجاز است", headers={"Retry-After": "60"})
+    user = (await db.execute(select(User.id, User.password_hash).where(User.phone == p))).one_or_none()
     return {
         "exists": user is not None,
         "hasPassword": bool(user and user.password_hash),
-        "role": user.role.value if user else None,
+        # Do not expose a user's privilege level before authentication.
     }
 
 
@@ -179,16 +189,21 @@ async def check_user(phone: str, db: AsyncSession = Depends(get_db)):
 async def login_password(body: LoginPassword, db: AsyncSession = Depends(get_db)):
     phone = normalize_phone(body.phone)
     _validate_iranian_mobile(phone)
+    if await cache.incr("auth-password-budget:global", ttl=60) > 120:
+        raise HTTPException(429, "تعداد تلاش‌ها بیش از حد مجاز است", headers={"Retry-After": "60"})
+    if await cache.incr(f"auth-password-budget:{phone}", ttl=900) > 8:
+        raise HTTPException(429, "تعداد تلاش‌ها بیش از حد مجاز است؛ بعداً تلاش کنید", headers={"Retry-After": "900"})
     user = await db.scalar(select(User).where(User.phone == phone))
-    if not user or not user.password_hash:
-        raise HTTPException(400, "رمز عبور برای این شماره تنظیم نشده است")
     from app.core.security import verify_password
-
-    if not await asyncio.to_thread(verify_password, body.password, user.password_hash):
-        logger.warning("❌ رمز عبور اشتباه  phone=%s", phone)
-        raise HTTPException(status_code=400, detail="رمز عبور اشتباه است")
+    # Always hash for valid-sized credentials, including nonexistent accounts.
+    from app.passwords import DUMMY_PASSWORD_HASH
+    stored = user.password_hash if user and user.password_hash else DUMMY_PASSWORD_HASH
+    correct = await asyncio.to_thread(verify_password, body.password, stored)
+    if not user or not user.password_hash or not correct:
+        raise HTTPException(400, "شماره یا رمز عبور اشتباه است")
     if user.status != AccountStatus.ACTIVE:
         raise HTTPException(403, "حساب کاربری فعال نیست")
+    await cache.delete(f"auth-password-budget:{phone}")
 
     token = create_access_token(user)
     logger.info("✅ ورود موفق با رمز عبور  phone=%s  role=%s", phone, user.role.value)

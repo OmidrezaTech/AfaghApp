@@ -11,6 +11,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.routers import setup
+from app.auth_protocol import make_challenge
 from app.services import sms
 
 
@@ -73,6 +74,29 @@ class SmsTransportTests(unittest.IsolatedAsyncioTestCase):
         from urllib.parse import parse_qs
         self.assertEqual(parse_qs(captured[0].content.decode())["password"], ["legacy-test-key"])
 
+    async def test_rest_shared_number_exact_payload_and_success(self):
+        captured = []
+        real_client = httpx.AsyncClient
+        def handler(request):
+            captured.append(request)
+            return httpx.Response(200, json={"Value": "123456789012345678", "RetStatus": 1, "StrRetStatus": "Ok"})
+        with patch.object(sms.httpx, "AsyncClient", side_effect=lambda **kw: real_client(
+            transport=httpx.MockTransport(handler), **kw
+        )):
+            ok, _ = await sms.send_melipayamak_pattern(
+                None, PHONE, ["12345", "second"], body_id="378438",
+                config={"mode": "legacy", "user": "sample-user", "api_key": "rest+key/=", "sender": ""},
+            )
+        self.assertTrue(ok)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(str(captured[0].url), "https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber")
+        self.assertEqual(captured[0].method, "POST")
+        from urllib.parse import parse_qs
+        self.assertEqual(parse_qs(captured[0].content.decode()), {
+            "username": ["sample-user"], "password": ["rest+key/="],
+            "to": [PHONE], "bodyId": ["378438"], "text": ["12345;second"],
+        })
+
     async def test_console_balance_uses_get(self):
         captured = []
 
@@ -108,6 +132,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         )
         self.cache = AsyncMock()
         self.cache.set_if_absent.return_value = True
+        self.cache.incr.return_value = 1
 
     async def test_success_stages_encrypted_config_without_committing_or_exposing_code(self):
         with patch.object(setup, "_authorize", AsyncMock()), patch.object(
@@ -121,7 +146,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         self.db.commit.assert_not_awaited()
         self.assertEqual(sender.await_args.kwargs["config"]["api_key"], FAKE_KEY)
         key, payload = self.cache.set.await_args.args
-        self.assertEqual(key, f"setup-challenge:{PHONE}")
+        self.assertEqual(key, f"setup-challenge-v2:{PHONE}")
         self.assertNotIn(FAKE_KEY, payload)
         self.assertEqual(json.loads(payload)["config"]["melipayamak_api_mode"], "console")
 
@@ -153,21 +178,21 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(setup, "_authorize", AsyncMock()), patch.object(setup, "cache", self.cache):
             with self.assertRaises(HTTPException) as exc:
                 await setup.complete_setup(setup.CompleteSetup(
-                    phone=PHONE, code="12345", firstName="Sample", lastName="Owner",
+                    phone=PHONE, code="12345", firstName="Sample", lastName="Owner", password="QA-long-password",
                 ), self.request, self.db)
         self.assertEqual(exc.exception.status_code, 400)
-        self.cache.get.assert_awaited_once_with(f"setup-challenge:{PHONE}")
+        self.cache.get.assert_awaited_once_with(f"setup-challenge-v2:{PHONE}")
         self.db.commit.assert_not_awaited()
 
 
     async def test_otp_attempt_limit_and_non_ascii_rejection(self):
-        self.cache.get.return_value = json.dumps({"code": "12345", "nonce": "qa", "config": {}})
+        self.cache.get.return_value = make_challenge(setup.settings.JWT_SECRET, "setup", PHONE, "12345", config={})
         self.cache.incr.side_effect = [1, 2, 3, 4, 5, 6]
         with patch.object(setup, "_authorize", AsyncMock()), patch.object(setup, "cache", self.cache):
             for code in ("²²²²²", "00000", "00000", "00000", "00000", "12345"):
                 with self.assertRaises(HTTPException) as exc:
                     await setup.complete_setup(setup.CompleteSetup(
-                        phone=PHONE, code=code, firstName="Sample", lastName="Owner",
+                        phone=PHONE, code=code, firstName="Sample", lastName="Owner", password="QA-long-password",
                     ), self.request, self.db)
                 self.assertEqual(exc.exception.status_code, 429 if code == "12345" else 400)
         self.assertEqual(self.cache.incr.await_count, 6)

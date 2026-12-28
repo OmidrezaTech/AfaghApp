@@ -8,6 +8,8 @@ import secrets
 _ITERATIONS = 600_000
 _MAX_BYTES = 1024
 _SCHEME = "pbkdf2_sha256"
+# Same work factor for pre-authentication timing, never a valid user credential.
+DUMMY_PASSWORD_HASH = f"{_SCHEME}${_ITERATIONS}${'00' * 16}${'00' * 32}"
 
 
 def hash_password(password: str) -> str:

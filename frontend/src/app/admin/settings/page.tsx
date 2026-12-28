@@ -148,9 +148,22 @@ export default function AdminSettings() {
       return false;
     }
     try {
-      for (const key of MELI_KEYS) {
-        await api.post("/api/settings", { key, value: drafts[key] ?? "" });
+      const values = {
+        ...Object.fromEntries(MELI_KEYS.map((key) => [key, drafts[key] ?? ""])),
+        sms_new_job_interval_minutes: String(interval),
+        sms_new_job_min_count: String(minimum),
+        sms_otp_resend_minutes: String(otpResendMinutes),
+        sms_new_job_start_time: startTime, sms_new_job_end_time: endTime,
+      };
+      const result = await api.post<{ debugModeDisabled?: boolean; debugModeEnabled?: boolean }>("/api/settings/sms/melipayamak/config", { values });
+      if (result?.debugModeDisabled) setTestMode(false);
+      if (result?.debugModeEnabled) setTestMode(true);
+      // Do not retain a newly entered secret in the UI after the save.
+      if (drafts.melipayamak_api_key?.trim()) {
+        setRows((current) => current?.map((row) => row.key === "melipayamak_api_key" ? { ...row, value: "", hasValue: true } : row) ?? null);
       }
+      setDrafts((value) => ({ ...value, melipayamak_api_key: "" }));
+      setShowApiKey(false);
       setCredit(null);
       setNumbers(null);
       return true;
@@ -348,13 +361,13 @@ export default function AdminSettings() {
             <label className="space-y-2 text-sm font-semibold">
               نوع اتصال API
               <select className="input w-full" value={drafts.melipayamak_api_mode || "legacy"} onChange={(e) => setDrafts({ ...drafts, melipayamak_api_mode: e.target.value })}>
+                <option value="legacy">وب‌سرویس خدماتی REST (نام کاربری + API Key)</option>
                 <option value="console">کنسول (فقط API Key)</option>
-                <option value="legacy">وب‌سرویس قدیمی (نام کاربری + API Key)</option>
               </select>
             </label>
             {drafts.melipayamak_api_mode !== "console" && <MeliField
               label="نام کاربری API"
-              hint="نام کاربری وب‌سرویس ملی‌پیامک"
+              hint="نام کاربری همان حساب پنل ملی‌پیامک"
               value={drafts.melipayamak_user ?? ""}
               onChange={(v) => setDrafts({ ...drafts, melipayamak_user: v })}
               ltr
@@ -364,7 +377,7 @@ export default function AdminSettings() {
               hint={
                 hasApiKey && !(drafts.melipayamak_api_key || "").trim()
                   ? "API Key قبلی ذخیره است؛ برای تغییر، مقدار تازه وارد کنید"
-                  : "کلید را از بخش API پنل ملی‌پیامک بردارید"
+                  : "کلید متناسب با نوع اتصال انتخاب‌شده را از همان پنل بردارید"
               }
               placeholder={hasApiKey ? "•••••••• (ذخیره شده)" : ""}
               value={drafts.melipayamak_api_key ?? ""}

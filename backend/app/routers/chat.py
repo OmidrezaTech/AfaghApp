@@ -43,14 +43,8 @@ async def _get_conversation(order_id: int, user: User, db: AsyncSession) -> Conv
     order = await db.get(Order, order_id)
     if order is None:
         raise HTTPException(404, "سفارش یافت نشد")
-    is_party = user.id in (order.customer_id, order.operator_id)
-    is_institute_manager = (
-        user.role == UserRole.INSTITUTE_MANAGER
-        and order.institute_id is not None
-        and order.institute_id == user.institute_id
-    )
-    is_staff = user.role in (UserRole.ADMIN, UserRole.SUPPORT)
-    if not (is_party or is_institute_manager or is_staff):
+    from app.order_access import can_read_order
+    if not can_read_order(user.id, user.role.value, user.institute_id, order.customer_id, order.operator_id, order.institute_id):
         raise HTTPException(403, "دسترسی مجاز نیست")
     conv = await db.scalar(select(Conversation).where(Conversation.order_id == order_id))
     if conv is None:

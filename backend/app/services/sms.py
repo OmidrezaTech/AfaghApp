@@ -27,7 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.settings import SystemSetting
 
 from app.config import settings
-from app.sms_protocol import valid_console_key as _console_key_valid, valid_body_id, parse_console_response
+from app.sms_protocol import (
+    PATTERN_ERRORS, valid_console_key as _console_key_valid, valid_legacy_key, valid_body_id,
+    parse_console_response, parse_legacy_pattern_response,
+)
 
 logger = logging.getLogger("afagh.sms")
 
@@ -46,37 +49,7 @@ MELIPAYAMAK_CONSOLE = "https://console.melipayamak.com/api"
 DEFAULT_PATTERN_BODY_ID = "378438"
 
 # کدهای خطای REST الگوی خدماتی مطابق رفتار WP-SMS
-PATTERN_ERRORS: dict[int, str] = {
-    0: "نام کاربری یا API Key اشتباه است",
-    2: "اعتبار حساب کافی نیست",
-    3: "محدودیت ارسال روزانه حساب به پایان رسیده است",
-    4: "حجم ارسال از حد مجاز بیشتر است",
-    5: "شماره فرستنده معتبر نیست",
-    6: "سامانه ملی پیامک در حال به‌روزرسانی است",
-    7: "متن شامل کلمه فیلترشده است",
-    9: "ارسال با این خط عمومی از وب‌سرویس مجاز نیست",
-    10: "حساب کاربری فعال نیست",
-    11: "پیامک ارسال نشد",
-    12: "مدارک حساب کاربری کامل نیست",
-    14: "ارسال لینک در متغیرهای الگو مجاز نیست",
-    15: "ارسال به چند شماره بدون لغو ۱۱ مجاز نیست",
-    16: "شماره گیرنده پیدا نشد",
-    17: "متن پیامک خالی است",
-    18: "شماره موبایل نامعتبر است",
-    35: "شماره گیرنده در لیست سیاه مخابرات است",
-    -1: "دسترسی به وب‌سرویس الگو در پنل فعال نیست",
-    -2: "در هر درخواست فقط یک شماره موبایل مجاز است",
-    -3: "خط خدماتی در سامانه تعریف نشده است",
-    -4: "کد الگو معتبر نیست یا هنوز تأیید نشده است",
-    -5: "مقادیر متغیر با الگوی ثبت‌شده همخوانی ندارند",
-    -6: "خطای داخلی ملی‌پیامک",
-    -7: "خطای خط فرستنده؛ با پشتیبانی ملی‌پیامک تماس بگیرید",
-    -10: "لینک در متغیرهای الگو مجاز نیست",
-    108: "آی‌پی شما به‌دلیل استفاده نادرست مسدود شده است",
-    -108: "IP سرور به‌دلیل درخواست‌های ناموفق مسدود شده است",
-    -109: "IP سرور را در پنل ملی‌پیامک مجاز کنید",
-    -110: "این پنل به API Key نیاز دارد؛ کلید را در تنظیمات ملی‌پیامک وارد کنید",
-}
+
 
 # ملی پیامک وضعیت را در قالب زیر برمی‌گرداند (واقعی، مشاهده‌شده از سرویس):
 #   {"Value": "-108", "RetStatus": 35, "StrRetStatus": "InvalidData"}
@@ -160,14 +133,19 @@ async def _get_setting(db: AsyncSession | None, key: str) -> str | None:
 
 
 async def _melipayamak_config(db: AsyncSession | None) -> dict[str, str]:
-    """Keep the legacy transport for existing installations; select console explicitly."""
+    """Read the complete provider configuration in one consistent query."""
+    keys = ("melipayamak_api_mode", "melipayamak_user", "melipayamak_api_key", "melipayamak_sender")
+    values = {}
+    if db is not None:
+        from app.core.setting_secrets import decrypt_setting
+        rows = await db.execute(select(SystemSetting.key, SystemSetting.value).where(SystemSetting.key.in_(keys)))
+        values = dict(rows.all())
+        values["melipayamak_api_key"] = decrypt_setting("melipayamak_api_key", values.get("melipayamak_api_key"))
     return {
-        "mode": (await _get_setting(db, "melipayamak_api_mode")) or "legacy",
-        "user": (await _get_setting(db, "melipayamak_user")) or settings.MELIPAYAMAK_USER,
-        # The provider REST protocol names this request field `password`; its value is the API Key.
-        "api_key": (await _get_setting(db, "melipayamak_api_key")) or settings.MELIPAYAMAK_API_KEY,
-        "sender": (await _get_setting(db, "melipayamak_sender"))
-        or settings.MELIPAYAMAK_SENDER,
+        "mode": values.get("melipayamak_api_mode") or "legacy",
+        "user": values.get("melipayamak_user") or settings.MELIPAYAMAK_USER,
+        "api_key": values.get("melipayamak_api_key") or settings.MELIPAYAMAK_API_KEY,
+        "sender": values.get("melipayamak_sender") or settings.MELIPAYAMAK_SENDER,
     }
 
 
@@ -189,7 +167,7 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
     خروجی: (موفق؟, پاسخ تجزیه‌شده، پیام خطا)
     """
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
             resp = await client.post(url, data=payload)
         resp.raise_for_status()
         data = resp.json()
@@ -211,19 +189,12 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
     if isinstance(nested, dict):
         data = {**nested, **{k: v for k, v in data.items() if k != "MyBase"}}
 
-    # WP-SMS-compatible parsing: for BaseServiceNumber, Value itself is the
-    # send result. Known provider error codes fail; any other nonempty Value is
-    # the returned message/receipt id.
+    # The supplied SharedNumber REST contract requires Value (receipt >15 digits),
+    # RetStatus=1 and StrRetStatus=Ok. Never accept a short numeric error code.
+    if url.rstrip("/").endswith("/BaseServiceNumber"):
+        return parse_legacy_pattern_response(data)
     raw_status = str(data.get("StrRetStatus") or "").strip().lower().replace(" ", "")
     value_int = _as_int(data.get("Value"))
-    if url.rstrip("/").endswith("/BaseServiceNumber"):
-        if value_int in PATTERN_ERRORS:
-            msg = PATTERN_ERRORS[value_int]
-            return False, data, msg
-        if value_int is not None and value_int > 0 and raw_status in MELI_SUCCESS_STATUS:
-            return True, data, "ارسال شد"
-        # Never let an explicit pattern rejection fall through to generic success.
-        return False, data, MELIPAYAMAK_ERRORS.get(raw_status, "ارسال الگوی ملی‌پیامک ناموفق بود")
     if raw_status in MELI_SUCCESS_STATUS - {""}:
         return True, data, "ارسال شد"
     if _as_int(data.get("RetStatus")) == 1:
@@ -274,11 +245,16 @@ def _meli_config_error(cfg: dict[str, str], *, need_sender: bool = True) -> str 
     وب‌سرویس خدماتی (الگو) از خط خدماتی اشتراکی خودِ ملی پیامک استفاده می‌کند،
     پس برای آن شماره فرستنده لازم نیست.
     """
-    if cfg.get("mode", "legacy") == "legacy" and not cfg["user"]:
-        return "نام کاربری وب‌سرویس قدیمی ملی پیامک ثبت نشده است"
+    mode = cfg.get("mode", "legacy")
+    if mode not in {"legacy", "console"}:
+        return "نوع اتصال ملی‌پیامک نامعتبر است"
+    if mode == "legacy" and not cfg["user"].strip():
+        return "نام کاربری حساب ملی‌پیامک برای وب‌سرویس خدماتی REST الزامی است"
     if not cfg["api_key"]:
         return "API Key ملی پیامک ثبت نشده است"
-    if cfg.get("mode") == "console" and not _console_key_valid(cfg["api_key"]):
+    if mode == "legacy" and not valid_legacy_key(cfg["api_key"]):
+        return "فقط API Key وب‌سرویس خدماتی را وارد کنید؛ URL یا مقدار رمزگذاری‌شده معتبر نیست"
+    if mode == "console" and not _console_key_valid(cfg["api_key"]):
         return "فقط API Key کنسول ملی‌پیامک را وارد کنید، نه URL"
     if need_sender and not cfg["sender"]:
         return "شماره فرستنده ملی پیامک ثبت نشده است"
@@ -383,18 +359,15 @@ async def send_melipayamak_pattern(
 
 async def _send_kavenegar(phone: str, text: str) -> tuple[bool, str]:
     try:
-        url = (
-            f"https://api.kavenegar.com/v1/{settings.SMS_API_KEY}"
-            f"/sms/send.json?receptor={phone}&sender={settings.SMS_SENDER}&message={text}"
-        )
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(url)
+        url = f"https://api.kavenegar.com/v1/{settings.SMS_API_KEY}/sms/send.json"
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+            resp = await client.get(url, params={"receptor": phone, "sender": settings.SMS_SENDER, "message": text})
         if resp.status_code == 200:
             return True, "ارسال شد"
         return False, f"خطای HTTP {resp.status_code}"
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("ارسال پیامک کاوه‌نگار ناموفق بود")
-        return False, str(exc)
+    except Exception as exc:
+        logger.warning("Kavenegar connection failed (%s)", type(exc).__name__)
+        return False, "ارتباط با سرویس پیامک ناموفق بود"
 
 
 async def send_sms(db: AsyncSession | None, phone: str, text: str) -> tuple[bool, str]:
@@ -483,26 +456,15 @@ async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
 
 
 async def debug_otp_mode(db: AsyncSession | None) -> bool:
-    """آیا ورود با کد ثابت آزمایشی فعال است؟
-
-    در توسعه، اگر هیچ درگاه واقعی فعالی وجود نداشته باشد، ورود با کد تست
-    فعال می‌ماند تا خاموش‌کردن تصادفی درگاه، حساب مدیر را قفل نکند. وقتی
-    درگاه واقعی فعال شد، فقط تنظیم صریح پنل اجازهٔ کد تست می‌دهد.
-
-    شرط دوم باعث می‌شود با فعال‌شدن سرویس پیامک، حالت آزمایشی همان لحظه
-    خاموش شود — بدون ری‌استارت کانتینر یا تغییر متغیر محیطی.
-    """
+    """Fixed OTP is never allowed in production, even if a stale DB flag is true."""
+    if settings.PRODUCTION or not (settings.DEBUG or settings.ALLOW_TEST_OTP):
+        return False
+    if settings.ALLOW_TEST_OTP and _on_off(await _get_setting(db, "sms_debug_mode")):
+        return True
     has_live_provider = await is_melipayamak_active(db) or (
         settings.SMS_PROVIDER == "kavenegar" and bool(settings.SMS_API_KEY)
     )
-    # Production only permits test OTP when an administrator explicitly enabled it.
-    if has_live_provider:
-        return _on_off(await _get_setting(db, "sms_debug_mode"))
-    if _on_off(await _get_setting(db, "sms_debug_mode")):
-        return True
-    if settings.DEBUG:
-        return True
-    return False
+    return settings.DEBUG and not has_live_provider
 
 
 async def disable_debug_otp_mode(db: AsyncSession) -> bool:
@@ -525,6 +487,8 @@ async def disable_debug_otp_mode(db: AsyncSession) -> bool:
 
 async def enable_debug_otp_mode(db: AsyncSession) -> bool:
     """Explicitly fall back to visible test OTP when an administrator disables SMS."""
+    if settings.PRODUCTION or not (settings.DEBUG or settings.ALLOW_TEST_OTP):
+        return False
     if _on_off(await _get_setting(db, "sms_debug_mode")):
         return False
     row = await db.scalar(
@@ -539,45 +503,38 @@ async def enable_debug_otp_mode(db: AsyncSession) -> bool:
     return True
 
 
-async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str]:
-    """تولید و ارسال کد تایید.
+async def send_otp_sms(db: AsyncSession, phone: str) -> tuple[bool, str, bool]:
+    """Store a one-use, HMAC-protected challenge only after accepted delivery."""
+    from app.auth_protocol import make_challenge
+    from app.services.cache import security_cache
 
-    درگاه فعال از الگوی خدماتی OTP استفاده می‌کند.
-
-    تا وقتی حالت آزمایشی روشن است، کد ثابت (DEBUG_FIXED_OTP - پیش‌فرض
-    12345) بدون ارسال پیامک پذیرفته می‌شود تا راه‌اندازی اولیهٔ سرویس پیامک
-    ممکن باشد. با فعال‌شدن ملی پیامک، حالت آزمایشی خودکار خاموش می‌شود.
-    """
-    from app.services.cache import cache
-
-    if await debug_otp_mode(db):
+    test_mode = await debug_otp_mode(db)
+    if test_mode:
         code = settings.DEBUG_FIXED_OTP
-        await cache.set(f"otp:{phone}", code, ttl=settings.OTP_EXPIRE_SECONDS)
-        logger.warning(
-            "حالت آزمایشی — کد ثابت فعال است. ورود با هر شماره و کد %s ممکن است",
-            code,
-        )
-        return True, code
-
-    has_kavenegar = settings.SMS_PROVIDER == "kavenegar" and bool(settings.SMS_API_KEY)
-    if not await is_melipayamak_active(db) and not has_kavenegar:
-        return False, "درگاه پیامک فعال نیست؛ ملی‌پیامک را در تنظیمات فعال کنید"
-
-    code = _generate_otp()
-    await cache.set(f"otp:{phone}", code, ttl=settings.OTP_EXPIRE_SECONDS)
-
-    if await is_melipayamak_active(db):
-        ok, msg = await send_melipayamak_pattern(db, phone, [code])
     else:
-        ok, msg = await send_sms(db, phone, f"کد ورود آفاق‌اپ: {code}")
-
-    if not ok:
-        # کد ساخته شده ولی به کاربر نرسیده؛ آن را باطل می‌کنیم
-        await cache.delete(f"otp:{phone}")
-        logger.warning("OTP phone=%s ارسال نشد: %s", phone, msg)
-        return False, msg
-    logger.info("OTP generated phone=%s sent", phone)
-    return True, code
+        has_meli = await is_melipayamak_active(db)
+        has_kavenegar = settings.SMS_PROVIDER == "kavenegar" and bool(settings.SMS_API_KEY)
+        if not has_meli and not has_kavenegar:
+            return False, "درگاه پیامک فعال نیست؛ ملی‌پیامک را در تنظیمات فعال کنید", False
+        code = _generate_otp()
+        if has_meli:
+            config = await _melipayamak_config(db)
+            body_id = await pattern_body_id(db)
+            await db.rollback()  # release the read-only transaction before SMS network I/O
+            ok, msg = await send_melipayamak_pattern(None, phone, [code], body_id=body_id, config=config)
+        else:
+            await db.rollback()
+            ok, msg = await _send_kavenegar(phone, f"کد ورود آفاق‌اپ: {code}")
+        if not ok:
+            logger.warning("OTP delivery rejected")
+            return False, msg, False
+    await security_cache.set(
+        f"otp-v2:{phone}",
+        make_challenge(settings.JWT_SECRET, "login", phone, code),
+        ttl=settings.OTP_EXPIRE_SECONDS,
+    )
+    logger.info("OTP challenge created (test_mode=%s)", test_mode)
+    return True, code, test_mode
 
 
 # ---------------------------------------------------------------- اعلان سفارش

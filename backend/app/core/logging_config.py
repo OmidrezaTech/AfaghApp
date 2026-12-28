@@ -31,12 +31,16 @@ _LEVEL_COLOR = {
 class PrivacyFilter(logging.Filter):
     """Remove mobile numbers and console API credentials from logs."""
     _console_key = re.compile(r"(console\.melipayamak\.com/api/(?:send|receive)/[^/\s]+/)[^/?\s\x27\x22]+", re.I)
+    _kavenegar_key = re.compile(r"(api\.kavenegar\.com/v1/)[^/\s]+", re.I)
     _phone = re.compile(r"(?<!\d)(?:\+?98|0)?9\d{9}(?!\d)")
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
             message = record.getMessage()
             message = self._console_key.sub(r"\1[redacted]", message)
+            message = self._kavenegar_key.sub(r"\1[redacted]", message)
+            # SMS query strings can include plaintext OTP and phone; suppress the rest.
+            message = re.sub(r"(api\.kavenegar\.com/v1/\[redacted\]/sms/send\.json)\?[^\s]+", r"\1?[redacted]", message, flags=re.I)
             record.msg = self._phone.sub("[mobile]", message)
             record.args = ()
         except Exception:

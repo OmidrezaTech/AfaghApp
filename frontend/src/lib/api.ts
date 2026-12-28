@@ -49,7 +49,11 @@ async function request<T>(
     let detail = "خطای نامشخص";
     try {
       const data = await res.json();
-      detail = data.detail || JSON.stringify(data);
+      if (typeof data.detail === "string") {
+        detail = data.detail;
+      } else if (Array.isArray(data.detail)) {
+        detail = data.detail.map((item: { msg?: string }) => item?.msg || "مقدار ورودی معتبر نیست").join("؛ ");
+      }
     } catch {
       /* ignore */
     }

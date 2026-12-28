@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from app.passwords import hash_password, verify_password
-from app.sms_protocol import valid_console_key, valid_body_id, parse_console_response
+from app.sms_protocol import valid_console_key, valid_legacy_key, valid_body_id, parse_console_response, parse_legacy_pattern_response
 from app.setup_protocol import trusted_setup_origin
 
 KEY = "qa-console-key"
@@ -91,6 +91,43 @@ class ConsoleProtocolTests(unittest.TestCase):
         self.assertFalse(parse_console_response("send/shared", 200, ["unexpected"], KEY)[0])
 
 
+class SharedNumberRestTests(unittest.TestCase):
+    def test_api_key_is_opaque(self):
+        self.assertTrue(valid_legacy_key("example+key/with="))
+        for value in ("", "http://example.invalid", "https://example.invalid/key", "enc:v1:abc", "key with space", "key\n", "x" * 257):
+            self.assertFalse(valid_legacy_key(value))
+
+    def test_exact_documented_success(self):
+        for receipt in ("1234567890123456", 123456789012345678):
+            self.assertTrue(parse_legacy_pattern_response({"Value": receipt, "RetStatus": 1, "StrRetStatus": "Ok"})[0])
+
+    def test_short_receipt_and_conflicting_status_rejected(self):
+        for payload in (
+            {"Value": "123", "RetStatus": 1, "StrRetStatus": "Ok"},
+            {"Value": "123456789012345678", "RetStatus": 35, "StrRetStatus": "InvalidData"},
+            {"Value": "123456789012345678", "RetStatus": 1, "StrRetStatus": "InvalidData"},
+            {"Value": "123456789012345678", "StrRetStatus": "Ok"},
+            {"Value": "-110", "RetStatus": 1, "StrRetStatus": "Ok"},
+        ):
+            with self.subTest(payload=payload):
+                self.assertFalse(parse_legacy_pattern_response(payload)[0])
+
+    def test_documented_error_codes(self):
+        for code, expected in (("-110", "API Key"), ("-109", "IP"), ("-108", "مسدود"), ("-4", "الگو"), ("-5", "متغیر"), ("19", "روزانه"), ("0", "نام کاربری")):
+            ok, data, message = parse_legacy_pattern_response({"Value": code, "RetStatus": 35, "StrRetStatus": "InvalidData"})
+            self.assertFalse(ok)
+            self.assertEqual(data, {})
+            self.assertIn(expected, message)
+
+    def test_console_rejection_explains_wrong_transport(self):
+        for status_code in (200, 400, 401):
+            ok, data, message = parse_console_response("send/shared", status_code, {"status": "کلید کنسول معتبر نیست", "recId": "1234567890123456"}, KEY)
+            self.assertFalse(ok)
+            self.assertEqual(data, {})
+            self.assertIn("REST", message)
+            self.assertIn("نام کاربری", message)
+
+
 class SetupOriginTests(unittest.TestCase):
     allowed = "https://afaghapp.ir, https://app.afaghapp.ir:8443"
 
@@ -140,6 +177,15 @@ class SecretTests(unittest.TestCase):
             "POST https://console.melipayamak.com/api/send/shared/%s", (KEY,), None)
         self.assertTrue(module.PrivacyFilter().filter(record))
         self.assertNotIn(KEY, record.getMessage())
+
+
+    def test_kavenegar_credentials_and_otp_query_redacted(self):
+        module = load_core_module("logging_config")
+        record = logging.LogRecord("httpx", logging.INFO, "", 0,
+            "GET https://api.kavenegar.com/v1/%s/sms/send.json?message=12345&receptor=09120000000", (KEY,), None)
+        self.assertTrue(module.PrivacyFilter().filter(record))
+        self.assertNotIn(KEY, record.getMessage())
+        self.assertNotIn("12345", record.getMessage())
 
 
 if __name__ == "__main__":

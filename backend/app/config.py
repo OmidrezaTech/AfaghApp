@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     RESET_TOKEN_EXPIRE_MINUTES: int = 15
     DOCS_PASSWORD: SecretStr = SecretStr("")
+    PRODUCTION: bool = False
+    SETUP_TOKEN: SecretStr = SecretStr("")
+    # Explicit demo opt-in; production always prohibits fixed OTPs.
+    ALLOW_TEST_OTP: bool = False
 
     # OTP / SMS
     SMS_API_KEY: str = ""
@@ -77,7 +81,10 @@ def _runtime_jwt_secret() -> str:
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings(JWT_SECRET=_runtime_jwt_secret())
+    config = Settings(JWT_SECRET=_runtime_jwt_secret())
+    if config.PRODUCTION and len(config.SETUP_TOKEN.get_secret_value()) < 32:
+        raise RuntimeError("Production requires a private SETUP_TOKEN of at least 32 characters")
+    return config
 
 
 settings = get_settings()

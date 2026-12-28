@@ -48,6 +48,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Run ./deploy-server.sh}
       DOCS_PASSWORD: ${DOCS_PASSWORD:-}
       DEBUG: "false"
+      PRODUCTION: "true"
+      SETUP_TOKEN: ${SETUP_TOKEN:?Generate a private setup token or run ./deploy-server.sh}
       DEBUG_FIXED_OTP: "12345"
       UPLOAD_DIR: /app/uploads
       LOG_DIR: /app/logs

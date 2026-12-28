@@ -23,8 +23,8 @@ project="afaghapp-qa-$(openssl rand -hex 6)"
 env_file="$(mktemp)"
 port="${QA_PORT:-3101}"
 [[ "$port" =~ ^[0-9]+$ ]] || { echo "Invalid QA_PORT"; rm -f "$env_file"; exit 2; }
-printf 'QA_DB_PASSWORD=%s\nQA_JWT_SECRET=%s\nQA_PORT=%s\n' \
-  "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" "$port" > "$env_file"
+printf 'QA_DB_PASSWORD=%s\nQA_JWT_SECRET=%s\nQA_SETUP_TOKEN=%s\nQA_PORT=%s\n' \
+  "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" "$(openssl rand -hex 32)" "$port" > "$env_file"
 compose=(docker compose --project-name "$project" --env-file "$env_file" -f docker-compose.qa.yml)
 cleanup() {
   # Only remove resources created by our unique, randomized QA project.
@@ -55,7 +55,7 @@ curl --noproxy '*' -fsS "$base/api/setup/status" | python3 -c 'import sys,json; 
 "${compose[@]}" exec -T backend python -c 'import asyncio; from app.database import AsyncSessionLocal; from app.services.sms import _melipayamak_config
 async def check():
     async with AsyncSessionLocal() as db:
-        assert (await _melipayamak_config(db))["api_key"] == "qa-console-credential"
+        assert (await _melipayamak_config(db))["api_key"] == "qa-rest+credential/="
 asyncio.run(check()); print("PASS: encrypted API key survives backend recreation")'
 for route in / /login /setup; do
   curl --noproxy '*' -fsS "$base$route" >/dev/null
@@ -64,6 +64,7 @@ done
 echo "[6/7] Browser regression (all API writes mocked)"
 export UI_REVIEW_BASE_URL="$base"
 node frontend/scripts/setup-review.cjs
+node frontend/scripts/settings-security-review.cjs
 node frontend/scripts/startup-review.cjs
 node frontend/scripts/ui-interactions.cjs
 UI_REVIEW_FIXTURE_PORT=0 node frontend/scripts/ui-review.cjs

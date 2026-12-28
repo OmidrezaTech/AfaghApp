@@ -8,9 +8,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import require_permission
+from app.core.security import require_permission, get_current_admin
+from app.config import settings
+from app.sms_protocol import valid_body_id, valid_console_key, valid_legacy_key
 from app.database import get_db
 from app.models.settings import SystemSetting
+from app.models.user import UserRole
 from app.services.sms import (
     DEFAULT_JOB_ALERT_END_TIME,
     DEFAULT_JOB_ALERT_START_TIME,
@@ -29,6 +32,8 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 # تنظیماتی که مقدارشان هرگز نباید به مرورگر برگردد
 SENSITIVE_SETTINGS = {
     "melipayamak_api_key",
+    "melipayamak_password",
+    "setup_token",
     "webpush_vapid_private_key",
     "jwt_secret",
     "api_key",
@@ -43,7 +48,7 @@ async def public_settings(db: AsyncSession = Depends(get_db)):
         .scalars()
         .all()
     )
-    return {r.key: {"value": r.value, "label": r.label} for r in rows}
+    return {r.key: {"value": r.value, "label": r.label} for r in rows if r.key.lower() not in SENSITIVE_SETTINGS}
 
 
 @router.get("/all")
@@ -70,8 +75,20 @@ async def all_settings(
 
 
 class UpdateSetting(BaseModel):
-    key: str
-    value: str
+    key: str = Field(min_length=1, max_length=100)
+    value: str = Field(max_length=8192, repr=False)
+
+
+SMS_SETTING_KEYS = {
+    "melipayamak_api_mode", "melipayamak_user", "melipayamak_api_key", "melipayamak_sender",
+    "melipayamak_otp_body_id", "sms_otp_resend_minutes", "melipayamak_job_body_id",
+    "sms_new_job_alert", "sms_new_job_interval_minutes", "sms_new_job_min_count",
+    "sms_new_job_start_time", "sms_new_job_end_time", "melipayamak_enabled",
+}
+
+
+class UpdateSmsSettings(BaseModel):
+    values: dict[str, str] = Field(min_length=1, max_length=len(SMS_SETTING_KEYS))
 
 
 class TestSmsIn(BaseModel):
@@ -82,17 +99,11 @@ class TestSmsIn(BaseModel):
     sampleCount: int = Field(default=5, ge=1, le=10000)
 
 
-@router.post("")
-async def update_setting(
-    body: UpdateSetting,
-    admin=Depends(require_permission("settings")),
-    db: AsyncSession = Depends(get_db),
-):
-    """ذخیره تنظیم.
-
-    اگر مقدار ارسالی خالی باشد ولی تنظیم حساس از قبل مقدار داشته باشد، مقدار
-    قبلی حفظ می‌شود — تا پنل با رمزِ نمایش‌داده‌نشده، رمز واقعی را پاک نکند.
-    """
+def _validate_setting(body: UpdateSetting) -> None:
+    if body.key.lower() in {"first_run_setup_complete", "setup_token", "jwt_secret", "melipayamak_password"}:
+        raise HTTPException(403, "تغییر این تنظیم از پنل مجاز نیست")
+    if body.key.lower() == "sms_debug_mode" and settings.PRODUCTION and _on_off(body.value):
+        raise HTTPException(403, "کد ثابت OTP در سرور عملیاتی مجاز نیست")
     if body.key == "melipayamak_api_mode" and body.value not in {"legacy", "console"}:
         raise HTTPException(400, "نوع اتصال ملی‌پیامک نامعتبر است")
     if body.key == "melipayamak_api_key":
@@ -114,33 +125,86 @@ async def update_setting(
         if not 1 <= minutes <= 60:
             raise HTTPException(400, "فاصله ارسال OTP باید بین ۱ تا ۶۰ دقیقه باشد")
 
-    row = await db.scalar(select(SystemSetting).where(SystemSetting.key == body.key))
-    if body.key.lower() in SENSITIVE_SETTINGS and not body.value.strip():
-        if row is not None and row.value:
-            return {"ok": True, "kept": True}
-    from app.core.setting_secrets import encrypt_setting
-    stored_value = encrypt_setting(body.key, body.value)
-    if row is None:
-        row = SystemSetting(key=body.key, value=stored_value)
-        db.add(row)
-    else:
-        row.value = stored_value
-    await db.commit()
+    if body.key in {"melipayamak_otp_body_id", "melipayamak_job_body_id"}:
+        body.value = body.value.strip()
+        if body.value and not valid_body_id(body.value):
+            raise HTTPException(400, "شناسه الگوی پیامک معتبر نیست")
+    if body.key in {"sms_new_job_interval_minutes", "sms_new_job_min_count"}:
+        maximum = 10080 if body.key == "sms_new_job_interval_minutes" else 10000
+        if not body.value.isascii() or not body.value.isdigit() or len(body.value) > 5 or not 1 <= int(body.value) <= maximum:
+            raise HTTPException(400, "مقدار تنظیم اعلان خارج از محدوده است")
 
-    # با روشن‌شدن سرویس پیامک، حالت آزمایشی ورود خودکار خاموش می‌شود؛
-    # دیگر لازم نیست کسی با کد ثابت وارد شود.
+
+async def _write_settings(db: AsyncSession, updates: list[UpdateSetting], *, verify_sms=False):
+    from app.core.setting_secrets import encrypt_setting, decrypt_setting
+
+    # Validate all inputs before any writes; serialize competing configuration edits.
+    for update in updates:
+        _validate_setting(update)
+    await db.scalar(select(SystemSetting).where(SystemSetting.key == "first_run_setup_complete").with_for_update())
+    keys = [update.key for update in updates]
+    read_keys = set(keys) | {"sms_debug_mode"}
+    if verify_sms:
+        read_keys |= SMS_SETTING_KEYS
+    rows = (await db.execute(select(SystemSetting).where(SystemSetting.key.in_(read_keys)).order_by(SystemSetting.key).with_for_update())).scalars().all()
+    existing = {row.key: row for row in rows}
+    effective = {row.key: row.value for row in rows}
+    kept = False
+    for update in updates:
+        if update.key.lower() in SENSITIVE_SETTINGS and not update.value.strip() and effective.get(update.key):
+            kept = True
+            continue
+        effective[update.key] = encrypt_setting(update.key, update.value)
+
+    if verify_sms:
+        previous_mode = (existing["melipayamak_api_mode"].value or "legacy") if "melipayamak_api_mode" in existing else "legacy"
+        mode = effective.get("melipayamak_api_mode") or "legacy"
+        if mode != previous_mode and not any(update.key == "melipayamak_api_key" and update.value.strip() for update in updates):
+            raise HTTPException(400, "با تغییر نوع اتصال، API Key همان وب‌سرویس یا کنسول را دوباره وارد کنید")
+    if verify_sms and _on_off(effective.get("melipayamak_enabled")):
+        mode = effective.get("melipayamak_api_mode") or "legacy"
+        key = decrypt_setting("melipayamak_api_key", effective.get("melipayamak_api_key"))
+        if not key or (mode == "console" and not valid_console_key(key)) or (mode == "legacy" and (not valid_legacy_key(key) or not effective.get("melipayamak_user", "").strip())):
+            raise HTTPException(400, "نام کاربری و API Key متناسب با نوع اتصال ملی‌پیامک را بررسی کنید")
+        if not valid_body_id(effective.get("melipayamak_otp_body_id") or "378438"):
+            raise HTTPException(400, "شناسه الگوی OTP معتبر نیست")
+
     debug_disabled = False
     debug_enabled = False
-    if body.key == "melipayamak_enabled" and _on_off(body.value):
-        debug_disabled = await disable_debug_otp_mode(db)
-    elif body.key == "melipayamak_enabled":
-        debug_enabled = await enable_debug_otp_mode(db)
+    if "melipayamak_enabled" in keys:
+        previous = _on_off(effective.get("sms_debug_mode"))
+        allow_debug = not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)
+        new_debug = allow_debug and not _on_off(effective.get("melipayamak_enabled"))
+        effective["sms_debug_mode"] = "true" if new_debug else "false"
+        keys.append("sms_debug_mode")
+        debug_disabled = previous and not new_debug
+        debug_enabled = new_debug and not previous
 
-    return {
-        "ok": True,
-        "debugModeDisabled": debug_disabled,
-        "debugModeEnabled": debug_enabled,
-    }
+    for key in set(keys):
+        if key in existing:
+            existing[key].value = effective[key]
+            if key.lower() in SENSITIVE_SETTINGS:
+                existing[key].is_public = False
+        else:
+            db.add(SystemSetting(key=key, value=effective[key], is_public=False))
+    await db.commit()
+    return {"ok": True, "kept": kept, "debugModeDisabled": debug_disabled, "debugModeEnabled": debug_enabled}
+
+
+@router.post("")
+async def update_setting(body: UpdateSetting, admin=Depends(require_permission("settings")), db: AsyncSession = Depends(get_db)):
+    if body.key.lower().startswith(("melipayamak_", "sms_")) and admin.role != UserRole.ADMIN:
+        raise HTTPException(403, "تغییر درگاه پیامک فقط برای مالک سامانه مجاز است")
+    return await _write_settings(db, [body])
+
+
+@router.post("/sms/melipayamak/config")
+async def update_sms_settings(body: UpdateSmsSettings, admin=Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    if not set(body.values).issubset(SMS_SETTING_KEYS):
+        raise HTTPException(400, "تنظیم نامعتبر در درخواست پیامک")
+    if any(len(value) > 256 for value in body.values.values()):
+        raise HTTPException(400, "مقدار تنظیم پیامک بیش از حد طولانی است")
+    return await _write_settings(db, [UpdateSetting(key=key, value=value) for key, value in body.values.items()], verify_sms=True)
 
 
 @router.get("/sms/melipayamak/status")
@@ -169,7 +233,7 @@ async def melipayamak_status(
 @router.post("/sms/melipayamak/test")
 async def melipayamak_test(
     body: TestSmsIn,
-    admin=Depends(require_permission("settings")),
+    admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """ارسال پیامک آزمایشی — فقط ادمین.
@@ -192,6 +256,9 @@ async def melipayamak_test(
     if not target.startswith("09") or len(target) != 11 or not target.isdigit():
         raise HTTPException(400, "شماره موبایل معتبر نیست")
 
+    from app.services.cache import security_cache
+    if await security_cache.incr(f"sms-admin-test:{admin.id}", ttl=60) > 5:
+        raise HTTPException(429, "تعداد تست پیامک بیش از حد مجاز است", headers={"Retry-After": "60"})
     cfg = await _melipayamak_config(db)
     scenario = body.scenario
     problem = _meli_config_error(cfg, need_sender=False)

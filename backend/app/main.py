@@ -13,6 +13,9 @@ os.makedirs(
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from app.services.cache import CacheUnavailable
 from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.security import HTTPBasic
 from fastapi.staticfiles import StaticFiles
@@ -71,9 +74,7 @@ async def lifespan(app: FastAPI):
 
         if await debug_otp_mode(session):
             logger.warning(
-                "🐞 حالت آزمایشی ورود فعال — کد ثابت: %s (هر شماره‌ای قابل ورود). "
-                "با فعال‌کردن سرویس پیامک خودکار خاموش می‌شود.",
-                settings.DEBUG_FIXED_OTP,
+                "حالت آزمایشی ورود فعال است؛ فقط برای محیط توسعه و دمو.",
             )
         else:
             logger.info("حالت آزمایشی ورود خاموش است — کد تایید با پیامک واقعی می‌رسد")
@@ -98,6 +99,20 @@ core_app = FastAPI(
     docs_url=None,
     lifespan=lifespan,
 )
+
+@core_app.exception_handler(CacheUnavailable)
+async def unavailable_security_cache(request: Request, exc: CacheUnavailable):
+    return JSONResponse(status_code=503, content={"detail": "سرویس امنیتی موقتاً در دسترس نیست؛ دوباره تلاش کنید"}, headers={"Retry-After": "5", "Cache-Control": "no-store"})
+
+
+@core_app.exception_handler(RequestValidationError)
+async def safe_validation_error(request: Request, exc: RequestValidationError):
+    # Pydantic's default response includes the submitted input, including secrets.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": list(error["loc"]), "msg": "مقدار ورودی معتبر نیست", "type": error["type"]}
+        for error in exc.errors()
+    ]})
+
 
 docs_auth = HTTPBasic(auto_error=False, realm="AfaghApp API docs")
 docs_headers = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"}
@@ -174,6 +189,8 @@ async def log_requests(request: Request, call_next):
         duration = (time.perf_counter() - start) * 1000
         logger.exception("💥 %s %s → 500 (%.0fms)", request.method, request.url.path, duration)
         raise
+    if request.url.path == "/api/settings" or request.url.path.startswith(("/api/auth/", "/api/setup/", "/api/settings/")):
+        response.headers["Cache-Control"] = "no-store"
     duration = (time.perf_counter() - start) * 1000
     status = response.status_code
     icon = "✅" if status < 400 else ("⚠️" if status < 500 else "❌")

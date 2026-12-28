@@ -38,6 +38,8 @@ services:
       # حالت آزمایشی: ورود با کد ثابت ۱۲۳۴۵ و بدون ارسال پیامک، تا وقتی که
       # سرویس پیامک از پنل فعال شود. با فعال‌شدن پیامک خودکار خاموش می‌شود.
       DEBUG: "false"
+      PRODUCTION: "true"
+      SETUP_TOKEN: ${SETUP_TOKEN:?Generate a private setup token or run ./deploy-server.sh}
       DEBUG_FIXED_OTP: "12345"
       SMS_API_KEY: ""
       SMS_SENDER: ""

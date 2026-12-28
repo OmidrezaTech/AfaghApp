@@ -45,6 +45,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?Run ./start-demo.sh first}
       DEBUG: "false"
+      ALLOW_TEST_OTP: "true"
       AFAGH_DEMO_MODE: "true"
       DEBUG_FIXED_OTP: "12345"
       MELIPAYAMAK_ENABLED: "false"

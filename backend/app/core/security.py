@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import random
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -33,7 +34,10 @@ bearer_scheme = HTTPBearer(
 
 
 def create_access_token(user: User) -> str:
+    now = datetime.now(timezone.utc)
     payload = {
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         "sub": str(user.id),
         "role": user.role.value,
         "status": user.status.value,
@@ -43,7 +47,7 @@ def create_access_token(user: User) -> str:
 
 def decode_token(token: str) -> dict:
     try:
-        return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM], options={"require_exp": True, "require_iat": True, "require_sub": True})
     except JWTError:
         raise HTTPException(status_code=401, detail="نشست شما منقضی شده است")
 
@@ -55,7 +59,12 @@ async def get_current_user(
     if credentials is None:
         raise HTTPException(status_code=401, detail="ابتدا وارد شوید")
     payload = decode_token(credentials.credentials)
-    user_id = int(payload.get("sub", 0))
+    try:
+        user_id = int(payload["sub"])
+        if user_id <= 0:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(401, "نشست نامعتبر است")
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="کاربر یافت نشد")
@@ -130,4 +139,4 @@ def require_permission(perm: str):
 
 
 def generate_otp() -> str:
-    return f"{random.randint(0, 99999):05d}"
+    return f"{secrets.randbelow(100000):05d}"

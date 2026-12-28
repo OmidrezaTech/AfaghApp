@@ -19,7 +19,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ["MOCK_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd(),
-        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD"))}) + "\n")
+        "shell_credentials": any(key in os.environ for key in ("POSTGRES_PASSWORD", "DOCS_PASSWORD", "SETUP_TOKEN"))}) + "\n")
 if tool == "docker":
     if args[:2] == ["volume", "inspect"]:
         sys.exit(0 if os.environ.get("MOCK_EXISTING_DATABASE") else 1)
@@ -86,6 +86,7 @@ class DeploymentTests(unittest.TestCase):
             MOCK_LOG=str(self.log),
             POSTGRES_PASSWORD="unrelated-shell-password",
             DOCS_PASSWORD="unrelated-shell-docs-password",
+            SETUP_TOKEN="unrelated-shell-setup-token",
         )
 
     def run_script(self, *arguments, success=True, **environment):
@@ -135,6 +136,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len(first["POSTGRES_PASSWORD"]), 64)
         self.assertEqual(len(first["JWT_SECRET"]), 96)
         self.assertRegex(first["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
+        self.assertRegex(first["SETUP_TOKEN"], r"^[0-9a-f]{64}$")
         self.assertEqual(stat.S_IMODE(self.config.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o700)
         self.run_script(MOCK_EXISTING_DATABASE="1", MOCK_WEB_CONTAINER="own-caddy")
@@ -145,6 +147,14 @@ class DeploymentTests(unittest.TestCase):
         tls = [call for call in calls if call["tool"] == "curl"]
         self.assertEqual(len(tls), 4)
         self.assertTrue(all("--resolve" in call["args"] and "-k" not in call["args"] for call in tls))
+
+    def test_invalid_setup_token_does_not_replace_existing_runtime(self):
+        self.state.mkdir()
+        original = f"POSTGRES_PASSWORD={'a' * 64}\nJWT_SECRET={'b' * 96}\nSETUP_TOKEN=invalid\n"
+        self.config.write_text(original)
+        self.run_script(success=False)
+        self.assertEqual(self.config.read_text(), original)
+        self.assertFalse(self.launched())
 
     def test_wrong_or_missing_dns_stops_before_build(self):
         for environment in ({}, {"MOCK_MISSING_DNS": "1"}):
@@ -196,6 +206,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.values()["JWT_SECRET"], "b" * 96)
         self.assertEqual(self.values()["POSTGRES_PASSWORD"], "a" * 64)
         self.assertRegex(self.values()["DOCS_PASSWORD"], r"^[0-9a-f]{64}$")
+        self.assertRegex(self.values()["SETUP_TOKEN"], r"^[0-9a-f]{64}$")
         self.assertNotIn("SERVER_IP", self.values())
         self.assertFalse(marker.exists())
 

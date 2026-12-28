@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import secrets
 import time
 from typing import Literal
 
@@ -15,12 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.sms_protocol import valid_body_id
-from app.setup_protocol import trusted_setup_origin
+from app.setup_protocol import trusted_setup_origin, valid_setup_token
+from app.auth_protocol import make_challenge, read_challenge, verify_challenge
 from app.database import get_db
 from app.core.setting_secrets import encrypt_setting
 from app.models.settings import SystemSetting
 from app.models.user import AccountStatus, User, UserRole
-from app.services.cache import cache
+from app.services.cache import security_cache as cache
 from app.services.sms import (
     _generate_otp,
     _meli_config_error,
@@ -35,25 +34,25 @@ class BeginSetup(BaseModel):
     firstName: str = Field(min_length=2, max_length=60)
     lastName: str = Field(min_length=2, max_length=60)
     smsApiMode: Literal["legacy", "console"] = "legacy"
-    smsUser: str = ""
-    smsApiKey: str = Field(default="", repr=False)
-    smsSender: str = ""
-    otpBodyId: str = "378438"
+    smsUser: str = Field(default="", max_length=128)
+    smsApiKey: str = Field(default="", max_length=256, repr=False)
+    smsSender: str = Field(default="", max_length=32)
+    otpBodyId: str = Field(default="378438", max_length=10)
     testMode: bool = False
 
 
 class CompleteSetup(BaseModel):
-    phone: str
-    code: str
-    firstName: str
-    lastName: str
-    password: str | None = None
+    phone: str = Field(min_length=10, max_length=15)
+    code: str = Field(max_length=16, repr=False)
+    firstName: str = Field(min_length=2, max_length=60)
+    lastName: str = Field(min_length=2, max_length=60)
+    password: str | None = Field(default=None, max_length=1024, repr=False)
 
 
 async def _setup_required(db: AsyncSession) -> bool:
     marker = await db.get(SystemSetting, "first_run_setup_complete")
-    if marker is not None:
-        return marker.value.strip().lower() not in {"true", "1", "yes", "on"}
+    if marker is not None and marker.value.strip().lower() in {"true", "1", "yes", "on"}:
+        return False
     admin = await db.scalar(select(User.id).where(User.role == UserRole.ADMIN).limit(1))
     return admin is None
 
@@ -67,14 +66,16 @@ async def _setting(db: AsyncSession, key: str, value: str) -> None:
         row.value = value
 
 
-async def _authorize(db: AsyncSession, origin: str | None) -> None:
+async def _authorize(db: AsyncSession, origin: str | None, token: str | None = None) -> None:
+    if settings.PRODUCTION and not valid_setup_token(token, settings.SETUP_TOKEN.get_secret_value()):
+        raise HTTPException(403, "توکن راه‌اندازی معتبر نیست")
     if not await _setup_required(db):
         raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
 
     # Allow first-run setup from the configured HTTPS site as well as local
     # development. Do not trust Host/X-Forwarded-Host: compare the browser's
     # Origin against the explicit CORS allowlist instead.
-    if not trusted_setup_origin(origin, settings.CORS_ORIGINS):
+    if not trusted_setup_origin(origin, settings.CORS_ORIGINS, allow_local=not settings.PRODUCTION):
         raise HTTPException(
             403,
             "برای راه‌اندازی اولیه از نشانی امن و اصلی سامانه (https) استفاده کنید",
@@ -96,7 +97,7 @@ def _normalize_phone(phone: str) -> str:
 @router.get("/status")
 async def setup_status(db: AsyncSession = Depends(get_db)):
     required = await _setup_required(db)
-    return {"setupRequired": required}
+    return {"setupRequired": required, "setupTokenRequired": settings.PRODUCTION, "testModeAllowed": not settings.PRODUCTION and (settings.DEBUG or settings.ALLOW_TEST_OTP)}
 
 
 @router.post("/request-otp")
@@ -105,13 +106,15 @@ async def request_setup_otp(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request.headers.get("origin"))
+    await _authorize(db, request.headers.get("origin"), request.headers.get("x-setup-token"))
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
+    if body.testMode and (settings.PRODUCTION or not (settings.DEBUG or settings.ALLOW_TEST_OTP)):
+        raise HTTPException(403, "حالت تست پیامک در این محیط مجاز نیست")
     cfg = {
         "mode": body.smsApiMode,
-        "user": body.smsUser.strip(),
+        "user": body.smsUser.strip() if body.smsApiMode == "legacy" else "",
         "api_key": body.smsApiKey.strip(),
         "sender": body.smsSender.strip(),
     }
@@ -137,6 +140,11 @@ async def request_setup_otp(
         "sms_debug_mode": "true" if body.testMode else "false",
     }
 
+    # Limit even failed upstream requests, while permitting quick correction of a rejected key.
+    if await cache.incr("setup-requests:global", ttl=60) > 30:
+        raise HTTPException(429, "تعداد درخواست‌های راه‌اندازی بیش از حد مجاز است", headers={"Retry-After": "60"})
+    if await cache.incr(f"setup-requests:{phone}", ttl=900) > 10:
+        raise HTTPException(429, "تعداد درخواست‌های راه‌اندازی بیش از حد مجاز است", headers={"Retry-After": "900"})
     cooldown_key = f"setup-otp:{phone}"
     cooldown_seconds = await otp_resend_cooldown_seconds(db)
     deadline = str(int(time.time()) + cooldown_seconds)
@@ -150,6 +158,7 @@ async def request_setup_otp(
             f"برای درخواست دوباره کد، {retry_after} ثانیه صبر کنید",
             headers={"Retry-After": str(retry_after)},
         )
+    await db.rollback()  # release the read transaction before network I/O
     code = settings.DEBUG_FIXED_OTP if body.testMode else _generate_otp()
     if not body.testMode:
         try:
@@ -164,8 +173,8 @@ async def request_setup_otp(
             await cache.delete(cooldown_key)
             raise HTTPException(502, f"ارسال OTP انجام نشد: {message}")
     await cache.set(
-        f"setup-challenge:{phone}",
-        json.dumps({"code": code, "config": config_values, "nonce": secrets.token_hex(16)}),
+        f"setup-challenge-v2:{phone}",
+        make_challenge(settings.JWT_SECRET, "setup", phone, code, config=config_values),
         ttl=settings.OTP_EXPIRE_SECONDS,
     )
     response = {"ok": True, "resendAfter": cooldown_seconds, "testMode": body.testMode}
@@ -181,25 +190,26 @@ async def complete_setup(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    await _authorize(db, request.headers.get("origin"))
+    await _authorize(db, request.headers.get("origin"), request.headers.get("x-setup-token"))
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
     owner_full_name = f"{body.firstName.strip()} {body.lastName.strip()}".strip()
-    if body.password is not None and (len(body.password) < 6 or len(body.password.encode("utf-8")) > 1024 or not body.password.strip()):
-        raise HTTPException(400, "رمز عبور باید حداقل ۶ کاراکتر و حداکثر ۱۰۲۴ بایت باشد")
+    minimum = 12 if settings.PRODUCTION else 6
+    if settings.PRODUCTION and body.password is None:
+        raise HTTPException(400, "برای ورود اضطراری مدیر رمز عبور الزامی است")
+    if body.password is not None and (len(body.password) < minimum or len(body.password.encode("utf-8")) > 1024 or not body.password.strip()):
+        raise HTTPException(400, f"رمز عبور باید حداقل {minimum} کاراکتر و حداکثر ۱۰۲۴ بایت باشد")
     code = body.code.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
-    raw = await cache.get(f"setup-challenge:{phone}")
-    challenge = json.loads(raw) if raw else {}
-    saved = challenge.get("code")
-    if not saved:
+    challenge_key = f"setup-challenge-v2:{phone}"
+    raw = await cache.get(challenge_key)
+    challenge = read_challenge(raw)
+    if not challenge:
         raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
-    # Scope the attempt counter to this challenge, so resending starts fresh.
-    # Do not compare non-ASCII strings using compare_digest (raises TypeError).
-    attempts_key = f"setup-attempts:{phone}:{challenge.get('nonce', 'legacy')}"
+    attempts_key = f"setup-attempts:{phone}:{challenge['nonce']}"
     if await cache.incr(attempts_key, ttl=settings.OTP_EXPIRE_SECONDS) > 5:
         raise HTTPException(429, "تعداد تلاش‌های تایید بیش از حد مجاز است؛ کد جدید درخواست کنید")
-    if len(code) != 5 or not code.isascii() or not code.isdigit() or not secrets.compare_digest(str(saved), code):
+    if not verify_challenge(challenge, settings.JWT_SECRET, "setup", phone, code):
         raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
 
     setup_marker = await db.scalar(
@@ -210,13 +220,12 @@ async def complete_setup(
     if setup_marker is not None and setup_marker.value.strip().lower() in {"true", "1", "yes", "on"}:
         raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
 
+    # Never demote an existing administrator; an installation with an owner is closed.
+    if await db.scalar(select(User.id).where(User.role == UserRole.ADMIN).limit(1)) is not None:
+        raise HTTPException(409, "راه‌اندازی قبلاً تکمیل شده است")
+    if not await cache.compare_delete(challenge_key, raw):
+        raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
     user = await db.scalar(select(User).where(User.phone == phone).with_for_update())
-    existing_admins = (
-        await db.execute(select(User).where(User.role == UserRole.ADMIN).with_for_update())
-    ).scalars().all()
-    for old_admin in existing_admins:
-        if user is None or old_admin.id != user.id:
-            old_admin.role = UserRole.CUSTOMER
     from app.core.security import hash_password
     if user is None:
         user = User(phone=phone, full_name=owner_full_name, role=UserRole.ADMIN, status=AccountStatus.ACTIVE)
@@ -233,6 +242,5 @@ async def complete_setup(
         await _setting(db, key, value)
     await _setting(db, "first_run_setup_complete", "true")
     await db.commit()
-    await cache.delete(f"setup-challenge:{phone}")
     logger.info("First-run setup completed; owner account created")
     return {"ok": True, "message": "راه‌اندازی تکمیل شد؛ اکنون با شماره مالک وارد شوید."}

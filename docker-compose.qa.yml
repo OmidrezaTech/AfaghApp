@@ -32,6 +32,8 @@ services:
       JWT_SECRET: ${QA_JWT_SECRET:?Run scripts/run-release-qa.sh}
       REDIS_URL: redis://redis:6379/0
       DEBUG: "false"
+      PRODUCTION: "true"
+      SETUP_TOKEN: ${QA_SETUP_TOKEN:?Run scripts/run-release-qa.sh}
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:${QA_PORT:-3101}
       UPLOAD_DIR: /app/uploads
       LOG_DIR: /app/logs
