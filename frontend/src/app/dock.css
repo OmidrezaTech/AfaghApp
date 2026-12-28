@@ -310,7 +310,7 @@ html {
 }
 .dock-workspace .instant-chat .message-row.is-mine .message-bubble {
   background: rgb(var(--brand-rgb));
-  color: #fff;
+  color: rgb(var(--on-accent-rgb));
 }
 .dock-workspace .inbox-row-top > strong {
   font-size: 15px;

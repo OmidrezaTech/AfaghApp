@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { Alert, Empty, Spinner, Stars, StatCard } from "@/components/ui";
@@ -22,19 +22,24 @@ export default function OperatorHome() {
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [error, setError] = useState("");
   const [onlineBusy, setOnlineBusy] = useState(false);
+  const onlineLock = useRef(false);
+  const loadId = useRef(0);
 
   const load = useCallback(() => {
+    const ticket = ++loadId.current;
     api
       .get<Order[]>("/api/orders/available")
-      .then(setAvailable)
+      .then((data) => { if (ticket === loadId.current) setAvailable(data); })
       .catch((e) => {
+        if (ticket !== loadId.current) return;
         setError(e.message);
         setAvailable([]);
       });
     api
       .get<WalletInfo>("/api/wallet")
-      .then(setWallet)
+      .then((data) => { if (ticket === loadId.current) setWallet(data); })
       .catch((e) => {
+        if (ticket !== loadId.current) return;
         setError(e.message);
         setWallet(null);
       });
@@ -61,6 +66,7 @@ export default function OperatorHome() {
     };
     window.addEventListener("afagh:presence", onPresence);
     return () => {
+      loadId.current++;
       window.removeEventListener("afagh:order:new", onRefresh);
       window.removeEventListener("afagh:order:status", onRefresh);
       window.removeEventListener("afagh:order:accepted", onRefresh);
@@ -70,7 +76,8 @@ export default function OperatorHome() {
   }, [load, user?.status]);
 
   const toggleOnline = async () => {
-    if (onlineBusy) return;
+    if (onlineLock.current) return;
+    onlineLock.current = true;
     setError("");
     setOnlineBusy(true);
     try {
@@ -81,6 +88,7 @@ export default function OperatorHome() {
     } catch (e: any) {
       setError(e.message);
     } finally {
+      onlineLock.current = false;
       setOnlineBusy(false);
     }
   };
@@ -260,7 +268,7 @@ export default function OperatorHome() {
           <div>
             <h2 className="text-base font-bold">درخواست‌های جدید</h2>
             <p className="mt-1 text-xs text-muted">
-              {available?.length ?? 0} درخواست در صف بررسی
+              {available === null ? "در حال دریافت درخواست‌ها..." : `${available.length.toLocaleString("fa-IR")} درخواست در صف بررسی`}
             </p>
           </div>
           <button

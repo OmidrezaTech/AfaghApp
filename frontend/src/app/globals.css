@@ -27,16 +27,15 @@
 /* Semantic tokens shared by Tailwind utilities and component primitives. */
 :root {
   color-scheme: light;
-  color-scheme: only light;
-  --bg-rgb: 246 248 255;
+  --bg-rgb: 246 248 247;
   --panel-rgb: 255 255 255;
-  --panel2-rgb: 237 242 255;
-  --sidebar-rgb: 23 38 78;
-  --line-rgb: 218 226 245;
-  --ink-rgb: 24 36 61;
-  --muted-rgb: 82 96 125;
-  --brand-rgb: 34 83 215;
-  --brand-dark-rgb: 26 62 171;
+  --panel2-rgb: 232 243 233;
+  --sidebar-rgb: 20 52 42;
+  --line-rgb: 213 227 219;
+  --ink-rgb: 22 45 36;
+  --muted-rgb: 75 101 88;
+  --brand-rgb: 24 91 69;
+  --brand-dark-rgb: 16 67 49;
   --accent-rgb: var(--brand-rgb);
   --on-accent-rgb: 255 255 255;
   --danger-rgb: 185 45 58;
@@ -53,8 +52,8 @@
   --bubble-op: rgb(var(--panel-rgb));
   --bubble-op-ink: rgb(var(--ink-rgb));
   --icon-size: 18px;
-  --radius-surface: 16px;
-  --radius-control: 10px;
+  --radius-surface: 20px;
+  --radius-control: 12px;
   --control-height: 44px;
   --control-height-sm: 36px;
   --space-unit: 4px;

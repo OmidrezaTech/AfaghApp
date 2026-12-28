@@ -1,8 +1,10 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
+import { LatestRequest, parseOrderId } from "@/lib/latestRequest";
+import { normalizeSearch } from "@/lib/servicePresentation";
 import {
   Alert,
   Empty,
@@ -39,12 +41,18 @@ function OrdersView() {
   const [error, setError] = useState("");
   const [chatError, setChatError] = useState("");
 
+  const listRequest = useRef(new LatestRequest());
+  const chatRequest = useRef(new LatestRequest());
+  const activeChat = useRef<number | null>(null);
+
   const load = () => {
+    const ticket = listRequest.current.start();
     setError("");
     api
       .get<Row[]>("/api/admin/orders")
-      .then(setRows)
+      .then((data) => { if (listRequest.current.isCurrent(ticket)) setRows(data); })
       .catch((e) => {
+        if (!listRequest.current.isCurrent(ticket)) return;
         setError(e.message);
         setRows([]);
       });
@@ -58,6 +66,9 @@ function OrdersView() {
     window.addEventListener("afagh:order:new", onRefresh);
     window.addEventListener("afagh:staff:refresh", onRefresh);
     return () => {
+      listRequest.current.invalidate();
+      chatRequest.current.invalidate();
+      activeChat.current = null;
       window.removeEventListener("afagh:order:status", onRefresh);
       window.removeEventListener("afagh:order:new", onRefresh);
       window.removeEventListener("afagh:staff:refresh", onRefresh);
@@ -65,36 +76,50 @@ function OrdersView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // پیام جدید در چت سفارشِ باز → رفرش مودال چت
-  useEffect(() => {
-    if (chatOf === null) return;
-    const onMsg = () =>
-      api
-        .get<any[]>(`/api/admin/orders/${chatOf}/chat`)
-        .then(setChat)
-        .catch(() => {});
-    window.addEventListener("afagh:message:new", onMsg);
-    return () => window.removeEventListener("afagh:message:new", onMsg);
-  }, [chatOf]);
+  const fetchChat = async (orderId: number) => {
+    if (activeChat.current !== orderId) return;
+    const ticket = chatRequest.current.start();
+    try {
+      const messages = await api.get<any[]>(`/api/admin/orders/${orderId}/chat`);
+      if (!chatRequest.current.isCurrent(ticket)) return;
+      setChat(messages);
+      setChatError("");
+    } catch (e: any) {
+      if (!chatRequest.current.isCurrent(ticket)) return;
+      setChatError(e.message);
+    }
+  };
 
-  // باز کردن چت از لینک پنل گفتگوها (?chat=orderId)
-  useEffect(() => {
-    const c = sp.get("chat");
-    if (c) openChat(Number(c));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sp]);
-
-  const openChat = async (orderId: number) => {
+  const openChat = (orderId: number) => {
+    activeChat.current = orderId;
     setChatOf(orderId);
     setChat(null);
     setChatError("");
-    try {
-      setChat(await api.get<any[]>(`/api/admin/orders/${orderId}/chat`));
-    } catch (e: any) {
-      setChatError(e.message);
-      setChat([]);
-    }
+    void fetchChat(orderId);
   };
+
+  const closeChat = () => {
+    activeChat.current = null;
+    chatRequest.current.invalidate();
+    setChatOf(null);
+    setChat(null);
+    setChatError("");
+  };
+
+  // Refresh only the currently selected conversation, never a previous order.
+  useEffect(() => {
+    if (chatOf === null) return;
+    const onMsg = () => { void fetchChat(chatOf); };
+    window.addEventListener("afagh:message:new", onMsg);
+    return () => window.removeEventListener("afagh:message:new", onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOf]);
+
+  const linkedOrderId = parseOrderId(sp.get("chat"));
+  useEffect(() => {
+    if (linkedOrderId !== null) openChat(linkedOrderId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedOrderId]);
 
   useEffect(() => {
     setPage(1);
@@ -104,10 +129,8 @@ function OrdersView() {
       (rows ?? []).filter(
         (order) =>
           (!status || order.status === status) &&
-          (!query.trim() ||
-            `${order.id} ${order.categoryName ?? ""} ${order.customerId} ${order.operatorId ?? ""}`.includes(
-              query.trim(),
-            )),
+          (!normalizeSearch(query) ||
+            normalizeSearch(`${order.id} ${order.categoryName ?? ""} ${order.customerId} ${order.operatorId ?? ""}`).includes(normalizeSearch(query))),
       ),
     [rows, status, query],
   );
@@ -250,13 +273,13 @@ function OrdersView() {
       )}
       <Dialog
         open={chatOf !== null}
-        onClose={() => setChatOf(null)}
-        title={`گفتگوی سفارش #${chatOf}`}
+        onClose={closeChat}
+        title={chatOf === null ? "گفتگوی سفارش" : `گفتگوی سفارش #${chatOf}`}
       >
         <div className="dialog-body">
-          {chatError && <Alert>{chatError}</Alert>}
+          {chatError && <Alert>{chatError} <button type="button" className="mr-2 underline" onClick={() => { if (chatOf !== null) void fetchChat(chatOf); }}>تلاش دوباره</button></Alert>}
           {chat === null ? (
-            <Spinner />
+            chatError ? null : <Spinner />
           ) : !chat.length ? (
             <Empty icon="chat" text="هنوز پیامی در این گفتگو ثبت نشده است." />
           ) : (

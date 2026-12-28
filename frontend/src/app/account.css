@@ -905,7 +905,7 @@ body:has(.workspace-floating-action) [aria-label="اعلان‌ها"] {
   padding: 22px;
   border-radius: 18px;
   background: rgb(var(--brand-rgb));
-  color: #fff;
+  color: rgb(var(--on-accent-rgb));
 }
 .topup-bank-card > div {
   display: flex;
@@ -936,7 +936,7 @@ body:has(.workspace-floating-action) [aria-label="اعلان‌ها"] {
 .topup-bank-card > small {
   display: block;
   margin-top: 10px;
-  color: #e4ecff;
+  color: rgb(var(--on-accent-rgb));
   font-size: 12px;
 }
 .topup-bank-card > p {
@@ -944,7 +944,7 @@ body:has(.workspace-floating-action) [aria-label="اعلان‌ها"] {
   padding-top: 15px;
   margin-top: 16px;
   line-height: 2;
-  border-top: 1px solid #ffffff20;
+  border-top: 1px solid rgb(var(--on-accent-rgb) / .25);
 }
 .topup-receipt-picker {
   display: flex;

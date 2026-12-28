@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import Icon from "@/components/Icon";
 import { faDate } from "@/lib/types";
+import { normalizeDigits } from "@/lib/useOtpResendCooldown";
 
 interface Row {
   id: number;
@@ -54,12 +55,13 @@ export default function AdminUsers() {
   const [createOk, setCreateOk] = useState("");
   const [creating, setCreating] = useState(false);
   const requestId = useRef(0);
+  const createLock = useRef(false);
 
   const load = (q = search) => {
     const p = new URLSearchParams();
     if (role) p.set("role", role);
     if (status) p.set("status", status);
-    if (q.trim()) p.set("search", q.trim());
+    if (q.trim()) p.set("search", normalizeDigits(q.trim()));
     const id = ++requestId.current;
     setError("");
     setRows(null);
@@ -76,20 +78,22 @@ export default function AdminUsers() {
   };
 
   const createUser = async () => {
+    if (createLock.current) return;
     setCreateError("");
     setCreateOk("");
     if (!createForm.phone.trim() || !createForm.fullName.trim()) {
       setCreateError("شماره موبایل و نام الزامی است.");
       return;
     }
+    createLock.current = true;
     setCreating(true);
     api
       .post("/api/admin/users", {
-        phone: createForm.phone.trim(),
+        phone: normalizeDigits(createForm.phone.trim()),
         fullName: createForm.fullName.trim(),
         role: createForm.role,
-        nationalId: createForm.nationalId.trim() || null,
-        sheba: createForm.sheba.trim() || null,
+        nationalId: normalizeDigits(createForm.nationalId.trim()) || null,
+        sheba: normalizeDigits(createForm.sheba.trim()) || null,
       })
       .then(() => {
         setCreateOk("حساب کاربر با موفقیت ساخته شد.");
@@ -101,13 +105,15 @@ export default function AdminUsers() {
         setCreateError(e.message);
       })
       .finally(() => {
+        createLock.current = false;
         setCreating(false);
       });
   };
 
   useEffect(() => {
+    requestId.current++;
     const t = setTimeout(() => load(search), 350); // debounce سرچ زنده
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); requestId.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, status, search]);
 
@@ -158,7 +164,7 @@ export default function AdminUsers() {
             <button
               type="button"
               className="btn-primary btn-sm"
-              onClick={() => setShowCreate(true)}
+              onClick={() => { setCreateError(""); setCreateOk(""); setShowCreate(true); }}
             >
               <Icon name="add" size={15} />
               افزودن اپراتور/کاربر
@@ -170,6 +176,7 @@ export default function AdminUsers() {
           </div>
         }
       />
+      {createOk && <div role="status" className="card border-brand/30 p-3 text-sm text-success">{createOk}</div>}
       {showCreate && (
         <div className="card space-y-4 border-2 border-primary/30 p-5">
           <div className="flex items-center justify-between">
@@ -177,19 +184,22 @@ export default function AdminUsers() {
             <button
               type="button"
               className="btn-ghost btn-sm"
+              disabled={creating}
               onClick={() => setShowCreate(false)}
             >
               انصراف
             </button>
           </div>
           {createError && <Alert>{createError}</Alert>}
-          {createOk && <Alert>{createOk}</Alert>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="text-sm font-medium">شماره موبایل</label>
+              <label htmlFor="create-phone" className="text-sm font-medium">شماره موبایل</label>
               <input
                 className="input mt-1 w-full"
                 placeholder="09123456789"
+                id="create-phone"
+                disabled={creating}
+                dir="ltr" inputMode="tel" autoComplete="tel"
                 value={createForm.phone}
                 onChange={(e) =>
                   setCreateForm({ ...createForm, phone: e.target.value })
@@ -197,10 +207,12 @@ export default function AdminUsers() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">نام و نام خانوادگی</label>
+              <label htmlFor="create-fullName" className="text-sm font-medium">نام و نام خانوادگی</label>
               <input
                 className="input mt-1 w-full"
                 placeholder="نام متخصص یا کاربر"
+                id="create-fullName"
+                disabled={creating}
                 value={createForm.fullName}
                 onChange={(e) =>
                   setCreateForm({ ...createForm, fullName: e.target.value })
@@ -208,9 +220,11 @@ export default function AdminUsers() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">نقش کاربر</label>
+              <label htmlFor="create-role" className="text-sm font-medium">نقش کاربر</label>
               <select
                 className="input mt-1 w-full"
+                id="create-role"
+                disabled={creating}
                 value={createForm.role}
                 onChange={(e) =>
                   setCreateForm({ ...createForm, role: e.target.value })
@@ -222,10 +236,13 @@ export default function AdminUsers() {
               </select>
             </div>
             <div>
-              <label className="text-sm font-medium">کد ملی (اختیاری)</label>
+              <label htmlFor="create-nationalId" className="text-sm font-medium">کد ملی (اختیاری)</label>
               <input
                 className="input mt-1 w-full"
                 placeholder="۱۰ رقم"
+                id="create-nationalId"
+                disabled={creating}
+                dir="ltr" inputMode="numeric"
                 value={createForm.nationalId}
                 onChange={(e) =>
                   setCreateForm({ ...createForm, nationalId: e.target.value })
@@ -233,10 +250,13 @@ export default function AdminUsers() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-sm font-medium">شماره شبا (اختیاری)</label>
+              <label htmlFor="create-sheba" className="text-sm font-medium">شماره شبا (اختیاری)</label>
               <input
                 className="input mt-1 w-full"
                 placeholder="IR..."
+                id="create-sheba"
+                disabled={creating}
+                dir="ltr"
                 value={createForm.sheba}
                 onChange={(e) =>
                   setCreateForm({ ...createForm, sheba: e.target.value })
@@ -248,6 +268,7 @@ export default function AdminUsers() {
             <button
               type="button"
               className="btn-secondary"
+              disabled={creating}
               onClick={() => setShowCreate(false)}
             >
               بستن

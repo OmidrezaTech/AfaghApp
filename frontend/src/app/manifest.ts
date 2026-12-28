@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
     background_color: "#ffffff",
-    theme_color: "#f6f8ff",
+    theme_color: "#f6f8f7",
     icons: [
       {
         src: "/afagh-icon-192.png",

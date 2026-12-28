@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Alert, Spinner, Empty, ErrorState } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -22,6 +22,7 @@ export default function NewOrderPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedItemName, setSelectedItemName] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -53,7 +54,8 @@ export default function NewOrderPage() {
 
   const selected = types?.find((type) => type.id === selectedId);
   const submit = async () => {
-    if (!selected || busy) return;
+    if (!selected || submitting.current) return;
+    submitting.current = true;
     setError("");
     setBusy(true);
     try {
@@ -68,6 +70,7 @@ export default function NewOrderPage() {
           ? event.message
           : "درخواست ثبت نشد. دوباره تلاش کنید.",
       );
+      submitting.current = false;
       setBusy(false);
     }
   };

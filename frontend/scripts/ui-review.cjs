@@ -391,6 +391,7 @@ function fixture(url, current = user) {
       },
     ];
   if (p === "/api/auth/me" || p === "/api/users/me") return current;
+  if (p === "/api/auth/check-user") return { exists: true, hasPassword: false, role: current.role };
   if (p === "/api/auth/request-otp") return { ok: true, devCode: "12345" };
   if (p === "/api/auth/verify-otp")
     return {
@@ -746,11 +747,8 @@ async function main() {
           viewport: { width, height: 900 },
           locale: "fa-IR",
           reducedMotion: "reduce",
+          colorScheme: mode,
         });
-        await ctx.addInitScript(
-          (mode) => localStorage.setItem("afagh-theme", mode),
-          mode,
-        );
         if (role)
           await ctx.addInitScript(
             ({ current }) => {

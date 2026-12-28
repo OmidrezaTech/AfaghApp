@@ -17,10 +17,8 @@ const output = path.resolve(__dirname, "../.ui-review");
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       reducedMotion: "reduce",
+      colorScheme: "light",
     });
-    await context.addInitScript(() =>
-      localStorage.setItem("afagh-theme", "light"),
-    );
     await context.route("**/api/**", (route) =>
       route.fulfill({
         status: route.request().method() === "GET" ? 200 : 405,

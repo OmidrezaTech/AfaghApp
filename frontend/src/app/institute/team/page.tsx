@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { normalizeDigits } from "@/lib/useOtpResendCooldown";
 import {
   Alert,
   Empty,
+  ErrorState,
   Spinner,
   Stars,
   StatusBadge,
@@ -110,15 +112,21 @@ function reportDateLabel(key: string, options: Intl.DateTimeFormatOptions): stri
 
 function ReportsTab() {
   const [range, setRange] = useState("month");
-  const [data, setData] = useState<ReportsData | null>(null);
+  const [result, setResult] = useState<{range: string; data: ReportsData} | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const data = result?.range === range ? result.data : null;
 
   useEffect(() => {
-    setData(null);
+    let active = true;
+    setResult(null);
+    setError("");
     api
       .get<ReportsData>(`/api/users/institute/reports?range=${range}`)
-      .then(setData)
-      .catch(() => setData(null));
-  }, [range]);
+      .then((data) => { if (active) setResult({ range, data }); })
+      .catch((e) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [range, retry]);
 
   const maxService = data
     ? Math.max(1, ...data.services.map((s) => s.count))
@@ -131,7 +139,9 @@ function ReportsTab() {
         {Object.entries(RANGE_FA).map(([k, label]) => (
           <button
             key={k}
-            onClick={() => setRange(k)}
+            type="button"
+            aria-pressed={range === k}
+            onClick={() => { if (range !== k) { setError(""); setRange(k); } }}
             className={`chip ${
               range === k
                 ? "chip-active"
@@ -143,7 +153,9 @@ function ReportsTab() {
         ))}
       </div>
 
-      {!data ? (
+      {error ? (
+        <ErrorState message={error} onRetry={() => setRetry((n) => n + 1)} />
+      ) : !data ? (
         <Spinner />
       ) : (
         <div className="space-y-5">
@@ -343,14 +355,21 @@ function MiniStat({
 
 function WorkLogTab() {
   const [rows, setRows] = useState<Order[] | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setError("");
+    setRows(null);
     api
       .get<Order[]>("/api/users/institute/worklog")
-      .then(setRows)
-      .catch(() => setRows([]));
-  }, []);
+      .then((data) => { if (active) setRows(data); })
+      .catch((e) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [retry]);
 
+  if (error) return <ErrorState message={error} onRetry={() => setRetry((n) => n + 1)} />;
   if (rows === null) return <Spinner />;
 
   const perOperator = new Map<
@@ -685,6 +704,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [sending, setSending] = useState(false);
+  const sendingLock = useRef(false);
   const [showPreview, setShowPreview] = useState(false);
 
   const loadPending = useCallback(() => {
@@ -698,10 +718,12 @@ function InviteTab({ onReload }: { onReload: () => void }) {
   }, [loadPending]);
 
   const send = async () => {
+    if (sendingLock.current) return;
     setError("");
     setOk("");
     if (!/^\d{11}$/.test(phone.trim()))
       return setError("شماره موبایل ۱۱ رقمی را وارد کنید");
+    sendingLock.current = true;
     setSending(true);
     try {
       const r = await api.post<{ message: string }>("/api/users/team/invite", {
@@ -731,6 +753,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
     } catch (e: any) {
       setError(e.message);
     } finally {
+      sendingLock.current = false;
       setSending(false);
     }
   };
@@ -779,7 +802,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 inputMode="numeric"
                 placeholder="09xxxxxxxxx"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setPhone(normalizeDigits(e.target.value).replace(/\D/g, ""))}
               />
             </label>
             <p className="mt-1 text-[13px] text-muted">
@@ -854,7 +877,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 placeholder="12000000"
                 value={fixedSalary}
                 onChange={(e) =>
-                  setFixedSalary(e.target.value.replace(/\D/g, ""))
+                  setFixedSalary(normalizeDigits(e.target.value).replace(/\D/g, ""))
                 }
               />
             </label>
@@ -876,7 +899,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 inputMode="numeric"
                 value={durationMonths}
                 onChange={(e) =>
-                  setDurationMonths(e.target.value.replace(/\D/g, ""))
+                  setDurationMonths(normalizeDigits(e.target.value).replace(/\D/g, ""))
                 }
               />
             </label>
@@ -890,7 +913,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 inputMode="numeric"
                 value={trialDays}
                 onChange={(e) =>
-                  setTrialDays(e.target.value.replace(/\D/g, ""))
+                  setTrialDays(normalizeDigits(e.target.value).replace(/\D/g, ""))
                 }
               />
             </label>
@@ -908,7 +931,7 @@ function InviteTab({ onReload }: { onReload: () => void }) {
                 placeholder="طبق قانون"
                 value={monthlyLeaveDays}
                 onChange={(e) =>
-                  setMonthlyLeaveDays(e.target.value.replace(/\D/g, ""))
+                  setMonthlyLeaveDays(normalizeDigits(e.target.value).replace(/\D/g, ""))
                 }
               />
             </label>
@@ -1134,7 +1157,7 @@ function DayPopup({
                   maxLength={2}
                   value={from}
                   onChange={(e) =>
-                    setFrom(e.target.value.replace(/\D/g, "").slice(0, 2))
+                    setFrom(normalizeDigits(e.target.value).replace(/\D/g, "").slice(0, 2))
                   }
                 />
               </label>
@@ -1149,7 +1172,7 @@ function DayPopup({
                   maxLength={2}
                   value={to}
                   onChange={(e) =>
-                    setTo(e.target.value.replace(/\D/g, "").slice(0, 2))
+                    setTo(normalizeDigits(e.target.value).replace(/\D/g, "").slice(0, 2))
                   }
                 />
               </label>
@@ -1197,6 +1220,11 @@ function CalendarTab({ team }: { team: Member[] }) {
     null,
   );
   const [error, setError] = useState("");
+  const [loadedWeek, setLoadedWeek] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const requestId = useRef(0);
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -1206,22 +1234,28 @@ function CalendarTab({ team }: { team: Member[] }) {
     });
   }, [weekStart]);
 
+  const weekKey = isoDay(days[0]);
   const load = useCallback(async () => {
+    const ticket = ++requestId.current;
+    setLoadError("");
+    setLoadedWeek("");
     try {
       const rows = await api.get<DayCell[]>(
         `/api/users/institute/attendance?date_from=${isoDay(days[0])}&date_to=${isoDay(days[6])}`,
       );
+      if (ticket !== requestId.current) return;
       const m = new Map<string, DayCell>();
       for (const r of rows) m.set(`${r.operatorId}:${r.day}`, r);
       setCells(m);
+      setLoadedWeek(weekKey);
     } catch (e: any) {
-      setError(e.message);
+      if (ticket === requestId.current) setLoadError(e.message);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart]);
+  }, [days, weekKey]);
 
   useEffect(() => {
     load();
+    return () => { requestId.current++; };
   }, [load]);
 
   const save = async (
@@ -1231,17 +1265,11 @@ function CalendarTab({ team }: { team: Member[] }) {
     leaveFrom?: string,
     leaveTo?: string,
   ) => {
+    if (saveLock.current || loadedWeek !== weekKey) return;
+    saveLock.current = true;
+    setSaving(true);
+    setError("");
     setPopup(null);
-    const key = `${member.id}:${day}`;
-    setCells((prev) =>
-      new Map(prev).set(key, {
-        operatorId: member.id,
-        day,
-        status,
-        leaveFrom,
-        leaveTo,
-      }),
-    );
     try {
       await api.post("/api/users/institute/attendance", {
         operatorId: member.id,
@@ -1250,14 +1278,21 @@ function CalendarTab({ team }: { team: Member[] }) {
         leaveFrom: leaveFrom ?? null,
         leaveTo: leaveTo ?? null,
       });
+      // Show the saved state only after the server confirms it.
+      await load();
     } catch (e: any) {
       setError(e.message);
-      load();
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
   };
 
   const todayIso = isoDay(new Date());
   const shiftWeek = (n: number) => {
+    if (saveLock.current) return;
+    setPopup(null);
+    setError("");
     const d = new Date(weekStart);
     d.setDate(weekStart.getDate() + n * 7);
     setWeekStart(d);
@@ -1287,6 +1322,7 @@ function CalendarTab({ team }: { team: Member[] }) {
       <div className="flex items-center justify-between">
         <button
           className="btn-ghost cursor-pointer !py-1.5 text-xs"
+          disabled={saving}
           onClick={() => shiftWeek(-1)}
         >
           ← هفته قبل
@@ -1296,6 +1332,7 @@ function CalendarTab({ team }: { team: Member[] }) {
         </span>
         <button
           className="btn-ghost cursor-pointer !py-1.5 text-xs"
+          disabled={saving}
           onClick={() => shiftWeek(1)}
         >
           هفته بعد →
@@ -1318,8 +1355,11 @@ function CalendarTab({ team }: { team: Member[] }) {
       </div>
 
       {/* جدول هفتگی */}
-      <div className="overflow-x-auto rounded-xl border border-line">
+      {loadError ? <ErrorState message={loadError} onRetry={() => void load()} /> :
+        loadedWeek !== weekKey ? <Spinner /> :
+      <div className="table-scroll rounded-xl border border-line" role="region" aria-label="تقویم هفتگی حضور" tabIndex={0}>
         <table className="data-table min-w-[680px] text-xs">
+          <caption className="sr-only">وضعیت حضور اپراتورها در هفته انتخاب‌شده</caption>
           <thead>
             <tr className="bg-panel2/60 text-[13px] text-muted">
               <th className="p-2.5 text-right first:rounded-tr-xl">اپراتور</th>
@@ -1355,7 +1395,10 @@ function CalendarTab({ team }: { team: Member[] }) {
                     <td key={key} className="p-1.5 text-center">
                       <button
                         className={`w-full cursor-pointer rounded-lg border px-1 py-1.5 font-bold transition-all hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${cellCls(st)}`}
+                        type="button"
+                        disabled={saving}
                         onClick={() => setPopup({ member: m, day: isoDay(d) })}
+                        aria-label={`${m.fullName} — ${WEEK_DAYS[days.indexOf(d)]} — ${cellLabel(st)}`}
                         title={`${m.fullName} — ${WEEK_DAYS[days.indexOf(d)]} — ${cellLabel(st)}`}
                       >
                         {cellLabel(st)}
@@ -1368,7 +1411,7 @@ function CalendarTab({ team }: { team: Member[] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       <p className="rounded-xl bg-panel2 p-3 text-[13px] leading-5 text-muted">
         «مرخصی» یعنی اپراتور آن روز در موسسه نیست و آزاد است کار شخصی بگیرد؛ با
@@ -1396,19 +1439,23 @@ function CalendarTab({ team }: { team: Member[] }) {
 export default function InstituteManagePage() {
   const [team, setTeam] = useState<Member[] | null>(null);
   const [tab, setTab] = useState<TabKey>("reports");
+  const [teamError, setTeamError] = useState("");
+  const teamRequest = useRef(0);
 
-  const load = useCallback(
-    () =>
-      api
-        .get<Member[]>("/api/users/team")
-        .then(setTeam)
-        .catch(() => setTeam([])),
-    [],
-  );
+  const load = useCallback(() => {
+    const ticket = ++teamRequest.current;
+    setTeamError("");
+    return api
+      .get<Member[]>("/api/users/team")
+      .then((data) => { if (ticket === teamRequest.current) setTeam(data); })
+      .catch((e) => { if (ticket === teamRequest.current) setTeamError(e.message); });
+  }, []);
   useEffect(() => {
     load();
+    return () => { teamRequest.current++; };
   }, [load]);
 
+  if (teamError) return <ErrorState message={teamError} onRetry={load} />;
   if (!team) return <Spinner />;
 
   const TABS: { key: TabKey; label: string; icon: string }[] = [

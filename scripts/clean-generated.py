@@ -14,6 +14,7 @@ targets = [ROOT / "frontend/.next-review", ROOT / "frontend/.ui-review", ROOT / 
 if args.builds:
     targets.append(ROOT / "frontend/.next")
 targets.extend((ROOT / "backend/app").rglob("__pycache__"))
+targets.extend((ROOT / "backend/tests").rglob("__pycache__"))
 targets.extend((ROOT / "scripts").rglob("__pycache__"))
 
 

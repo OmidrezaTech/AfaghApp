@@ -1,7 +1,7 @@
 /* Afagh: a calm, service-first experience. All product surfaces share these tokens. */
 :root {
-  --mint-rgb: 234 240 255;
-  --lime-rgb: 219 229 255;
+  --mint-rgb: 232 243 233;
+  --lime-rgb: 216 237 164;
 }
 .btn-primary {
   color: rgb(var(--on-accent-rgb));

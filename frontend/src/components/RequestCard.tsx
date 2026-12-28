@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import type { Order } from "@/lib/types";
 
@@ -11,6 +12,20 @@ export default function RequestCard({
   order: Order;
   onDecision: (id: number, accept: boolean) => void | Promise<void>;
 }) {
+  const locked = useRef(false);
+  const [pending, setPending] = useState<boolean | null>(null);
+  const decide = async (accept: boolean) => {
+    if (locked.current) return;
+    locked.current = true;
+    setPending(accept);
+    try {
+      await onDecision(order.id, accept);
+    } finally {
+      locked.current = false;
+      setPending(null);
+    }
+  };
+
   return (
     <article className="card flex flex-wrap items-center gap-4 p-4">
       <div className="min-w-0 flex-1 basis-48">
@@ -29,19 +44,23 @@ export default function RequestCard({
           type="button"
           className="btn-primary btn-sm"
           aria-label={`قبول سفارش ${order.id}`}
-          onClick={() => onDecision(order.id, true)}
+          disabled={pending !== null}
+          aria-busy={pending === true}
+          onClick={() => void decide(true)}
         >
           <Icon name="check" size={14} />
-          قبول
+          {pending === true ? "در حال قبول..." : "قبول"}
         </button>
         <button
           type="button"
           className="btn-ghost btn-sm"
           aria-label={`رد سفارش ${order.id}`}
-          onClick={() => onDecision(order.id, false)}
+          disabled={pending !== null}
+          aria-busy={pending === false}
+          onClick={() => void decide(false)}
         >
           <Icon name="x" size={14} />
-          رد
+          {pending === false ? "در حال رد..." : "رد"}
         </button>
       </div>
     </article>

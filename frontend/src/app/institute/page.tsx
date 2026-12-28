@@ -170,7 +170,7 @@ export default function InstituteHome() {
   const sorted = [...team].sort((a, b) => b.avgRating - a.avgRating);
 
   return (
-    <div className="space-y-6">
+    <div className="institute-dashboard space-y-6">
       <PageHeader
         title="پنل مؤسسه"
         description="درخواست‌ها، عملکرد تیم و درآمد مؤسسه در یک نگاه."

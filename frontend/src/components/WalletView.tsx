@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { validSettlementAmount } from "@/lib/actionPresentation";
 import { Alert, Spinner, StatusBadge, ErrorState } from "@/components/ui";
 import {
   faDate,
@@ -27,6 +28,8 @@ export default function WalletView() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [settling, setSettling] = useState(false);
+  const settlementInFlight = useRef(false);
 
   const isEarner =
     user?.role === "operator" || user?.role === "institute_manager";
@@ -96,17 +99,28 @@ export default function WalletView() {
   };
 
   const requestSettlement = async () => {
+    const amount = Number(numericDigits(settleAmount));
+    if (settlementInFlight.current || w.hasPendingSettlement) return;
+    if (!validSettlementAmount(amount, w.balance)) {
+      setError("مبلغ تسویه باید مثبت و در محدوده موجودی قابل تسویه باشد.");
+      return;
+    }
+    settlementInFlight.current = true;
+    setSettling(true);
     setError("");
     setOk("");
     try {
-      await api.post("/api/wallet/settlements", {
-        amount: Number(numericDigits(settleAmount)),
-      });
-      flash("درخواست تسویه ثبت شد و به ادمین ارجاع شد");
+      await api.post("/api/wallet/settlements", { amount });
+      flash("درخواست تسویه ثبت شد و برای بررسی ارسال شد");
       setSettleAmount("");
+      // The request was acknowledged; keep the action locked while the wallet refreshes.
+      setW((current) => current ? { ...current, hasPendingSettlement: true, pendingSettlementAmount: amount } : current);
       load();
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      settlementInFlight.current = false;
+      setSettling(false);
     }
   };
 
@@ -139,7 +153,7 @@ export default function WalletView() {
             </div>
           </div>
           <span className="wallet-balance-state">
-            <span /> فعال
+            <span /> موجودی ثبت‌شده
           </span>
         </div>
         <div className="wallet-balance-amount">
@@ -148,7 +162,7 @@ export default function WalletView() {
         </div>
         <div className="wallet-balance-footer">
           <span>
-            <Icon name="lock" size={14} /> موجودی امن حساب شما
+            <Icon name="lock" size={14} /> مبلغ بر اساس اطلاعات کیف پول
           </span>
           {isEarner && <span>درخواست تسویه از بخش زیر ثبت می‌شود</span>}
         </div>
@@ -354,14 +368,14 @@ export default function WalletView() {
               <button
                 className="btn-primary w-full"
                 disabled={
-                  !settleAmount ||
-                  Number(numericDigits(settleAmount)) <= 0 ||
-                  w.hasPendingSettlement
+                  !validSettlementAmount(Number(numericDigits(settleAmount)), w.balance) ||
+                  w.hasPendingSettlement || settling
                 }
+                aria-busy={settling}
                 onClick={requestSettlement}
               >
                 <Icon name="send" size={16} />
-                ثبت درخواست تسویه
+                {settling ? "در حال ثبت درخواست..." : "ثبت درخواست تسویه"}
               </button>
             </div>
           </div>

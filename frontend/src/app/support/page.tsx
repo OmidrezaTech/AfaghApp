@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { normalizeSearch } from "@/lib/servicePresentation";
 import SupportChat from "@/components/SupportChat";
 import Icon from "@/components/Icon";
 import { Alert, Empty, Spinner } from "@/components/ui";
@@ -45,6 +46,7 @@ export default function SupportInbox() {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(() => api.get<SupportRequest[]>("/api/support/requests")
@@ -91,7 +93,7 @@ export default function SupportInbox() {
   }, [requests]);
 
   const filteredUsers = groups.filter((g) =>
-    `${g.name} ${g.phone} ${g.id}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    (!unreadOnly || g.unread > 0) && normalizeSearch(`${g.name} ${g.phone} ${g.id}`).includes(normalizeSearch(search)),
   );
   const selectedUser = groups.find((g) => g.id === selectedUserId) ?? null;
   const selectedRequest = requests?.find((r) => r.id === activeId && r.userId === selectedUserId) ?? null;
@@ -107,7 +109,7 @@ export default function SupportInbox() {
   const chatVisibility = activeId === null ? "hidden xl:flex" : "";
 
   return (
-    <div className="space-y-3">
+    <div className="support-office-workspace space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="page-title">پشتیبانی کاربران</h1>
@@ -129,10 +131,14 @@ export default function SupportInbox() {
               <Icon name="search" size={15} className="text-muted" />
               <input className="min-w-0 flex-1 bg-transparent text-xs outline-none" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام، شماره یا شناسه" aria-label="جستجوی کاربران" />
             </label>
+            <div className="support-inbox-filters" aria-label="فیلتر کاربران پشتیبانی">
+              <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>همه</button>
+              <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>خوانده‌نشده ({groups.filter((g) => g.unread > 0).length.toLocaleString("fa-IR")})</button>
+            </div>
           </div>
           <div className="max-h-[calc(100dvh-290px)] overflow-y-auto divide-y divide-line">
-            {filteredUsers.length === 0 ? <div className="p-4"><Empty text={groups.length ? "کاربری با این مشخصات پیدا نشد" : "هنوز کاربری درخواست پشتیبانی ثبت نکرده است"} /></div> : filteredUsers.map((g) => (
-              <button key={g.id} onClick={() => selectUser(g.id)} className={`w-full p-3 text-right transition-colors hover:bg-ink/[.04] ${g.id === selectedUserId ? "bg-ink/[.07]" : ""}`}>
+            {filteredUsers.length === 0 ? <div className="p-4"><Empty text={groups.length ? (unreadOnly ? "کاربری با پیام خوانده‌نشده و این فیلتر پیدا نشد" : "کاربری با این مشخصات پیدا نشد") : "هنوز کاربری درخواست پشتیبانی ثبت نکرده است"} /></div> : filteredUsers.map((g) => (
+              <button key={g.id} type="button" aria-pressed={g.id === selectedUserId} onClick={() => selectUser(g.id)} className={`w-full p-3 text-right transition-colors hover:bg-ink/[.04] ${g.id === selectedUserId ? "bg-ink/[.07]" : ""}`}>
                 <span className="flex items-center justify-between gap-2">
                   <b className="truncate text-sm">{g.name}</b>
                   {g.unread > 0 && <span className="badge bg-accent/10 text-accent">{g.unread.toLocaleString("fa-IR")}</span>}
@@ -156,8 +162,8 @@ export default function SupportInbox() {
           </div>
           {!selectedUser ? <div className="p-4"><Empty text="برای دیدن درخواست‌ها یک کاربر را انتخاب کنید" /></div> : selectedUser.requests.length === 0 ? <div className="p-4"><Empty text="این کاربر درخواستی ندارد" /></div> : (
             <div className="max-h-[calc(100dvh-250px)] overflow-y-auto divide-y divide-line">
-              {selectedUser.requests.map((r) => <button key={r.id} onClick={() => setActiveId(r.id)} className={`w-full p-3 text-right hover:bg-ink/[.04] ${activeId === r.id ? "bg-ink/[.07]" : ""}`}>
-                <span className="flex items-center justify-between gap-2"><b className="truncate text-sm">{r.title}</b>{r.hasUnread && <i className="h-2 w-2 shrink-0 rounded-full bg-accent" />}</span>
+              {selectedUser.requests.map((r) => <button key={r.id} type="button" aria-pressed={activeId === r.id} onClick={() => setActiveId(r.id)} className={`w-full p-3 text-right hover:bg-ink/[.04] ${activeId === r.id ? "bg-ink/[.07]" : ""}`}>
+                <span className="flex items-center justify-between gap-2"><b className="truncate text-sm">{r.title}</b>{r.hasUnread && <span className="badge bg-accent/10 text-accent">جدید</span>}</span>
                 <span className="mt-1 block truncate text-xs text-muted">{r.lastMessage || "بدون پیام"}</span>
                 <span className="mt-1 block text-[12px] text-muted">{faDate(r.lastMessageAt)}</span>
               </button>)}

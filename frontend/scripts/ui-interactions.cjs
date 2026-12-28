@@ -29,17 +29,15 @@ async function main() {
         process.env.UI_REVIEW_MOTION || options.motion
           ? "no-preference"
           : "reduce",
+      colorScheme: options.colorScheme || "light",
+      // Motion assertions do not require recording. Explicit recording needs FFmpeg.
       recordVideo:
-        process.env.UI_REVIEW_VIDEO || options.motion
+        process.env.UI_REVIEW_VIDEO === "1"
           ? {
               dir: path.join(output, "motion"),
               size: { width: options.width || 1440, height: 900 },
             }
           : undefined,
-    });
-    await context.addInitScript(() => {
-      if (!localStorage.getItem("afagh-theme"))
-        localStorage.setItem("afagh-theme", "light");
     });
     if (role)
       await context.addInitScript((current) => {
@@ -334,15 +332,19 @@ async function main() {
       null,
       "/",
       async ({ page }) => {
-        await page
-          .getByRole("button", { name: "باز کردن منو", exact: true })
-          .click();
-        const dialog = page.getByRole("dialog");
-        await dialog
-          .getByRole("link", { name: "نحوه کار", exact: true })
-          .click();
-        await page.waitForURL("**/#workflow");
-        await dialog.waitFor({ state: "detached" });
+        const menu = page.locator(".af-mobile-nav");
+        const toggle = menu.locator(":scope > summary");
+        await toggle.focus();
+        await toggle.press("Enter");
+        assert.equal(await menu.getAttribute("open"), "");
+        await menu.getByRole("link", { name: "نحوه کار", exact: true }).click();
+        await page.waitForURL("**/#order-process");
+        await page.waitForFunction(() => !document.querySelector(".af-mobile-nav").open);
+        await page.locator("#order-process").waitFor();
+        await toggle.click();
+        await toggle.press("Escape");
+        await page.waitForFunction(() => !document.querySelector(".af-mobile-nav").open);
+        assert.equal(await toggle.evaluate((node) => document.activeElement === node), true);
       },
       { width: 390 },
     );
@@ -463,25 +465,24 @@ async function main() {
       { width: 390 },
     );
     await scenario("theme-persistence", "admin", "/admin", async ({ page }) => {
-      await page
-        .getByRole("button", {
-          name: "حالت نمایش: روز؛ برای تغییر کلیک کنید",
-          exact: true,
-        })
-        .click();
-      assert.equal(
-        await page.evaluate(() =>
-          document.documentElement.classList.contains("dark"),
-        ),
-        true,
-      );
+      const tokens = () => page.evaluate(() => {
+        const style = getComputedStyle(document.documentElement);
+        return { scheme: style.colorScheme, bg: style.getPropertyValue("--bg-rgb").trim(), ink: style.getPropertyValue("--ink-rgb").trim() };
+      });
+      await page.emulateMedia({ colorScheme: "light" });
+      const light = await tokens();
+      assert.equal(light.scheme, "light");
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
+      const dark = await tokens();
+      assert.notEqual(dark.bg, light.bg);
+      assert.notEqual(dark.ink, light.ink);
       await page.reload({ waitUntil: "domcontentloaded" });
-      assert.equal(
-        await page.evaluate(() =>
-          document.documentElement.classList.contains("dark"),
-        ),
-        true,
-      );
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
+      assert.deepEqual(await tokens(), dark);
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "light");
+      assert.deepEqual(await tokens(), light);
     });
     await scenario(
       "users-filters-pagination",
@@ -1010,6 +1011,58 @@ async function main() {
       { width: 390 },
     );
     await scenario(
+      "admin-chat-late-response",
+      "admin",
+      "/admin/orders",
+      async ({ page }) => {
+        let releaseFirst;
+        let firstStarted;
+        const started = new Promise((resolve) => { firstStarted = resolve; });
+        const held = new Promise((resolve) => { releaseFirst = resolve; });
+        await page.route("**/api/admin/orders/*/chat", async (route) => {
+          const orderId = Number(new URL(route.request().url()).pathname.split("/")[4]);
+          if (orderId === 1) {
+            firstStarted();
+            await held;
+          }
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify([{ id: orderId, senderId: 1, body: `پیام ویژه سفارش ${orderId}`, createdAt: null }]),
+          });
+        });
+        try {
+          await page.getByRole("button", { name: "مشاهده گفتگوی سفارش 1", exact: true }).click();
+          await started;
+          await page.getByRole("dialog").getByRole("button", { name: "بستن" }).click();
+          await page.getByRole("dialog").waitFor({ state: "detached" });
+          await page.getByRole("button", { name: "مشاهده گفتگوی سفارش 2", exact: true }).click();
+          const dialog = page.getByRole("dialog");
+          await dialog.getByText("پیام ویژه سفارش 2", { exact: true }).waitFor();
+          const lateResponse = page.waitForResponse((response) => response.url().endsWith("/api/admin/orders/1/chat"));
+          releaseFirst();
+          await lateResponse;
+          // The stale network response has returned; allow React to handle it.
+          await page.waitForTimeout(200);
+          assert.equal(await dialog.getByText("پیام ویژه سفارش 1", { exact: true }).count(), 0);
+          assert.equal(await dialog.getByText("پیام ویژه سفارش 2", { exact: true }).count(), 1);
+        } finally {
+          releaseFirst();
+        }
+      },
+    );
+    await scenario(
+      "admin-persian-order-search",
+      "admin",
+      "/admin/orders",
+      async ({ page }) => {
+        const search = page.getByRole("textbox", { name: "جستجوی سفارش" });
+        await search.fill("۲۵");
+        await page.getByRole("button", { name: "مشاهده گفتگوی سفارش 25", exact: true }).waitFor();
+        assert.equal(await page.getByRole("button", { name: "مشاهده گفتگوی سفارش 1", exact: true }).count(), 0);
+      },
+    );
+    await scenario(
       "persian-calendar",
       "admin",
       "/admin/chats",
@@ -1047,6 +1100,19 @@ async function main() {
       { width: 390 },
     );
     await scenario(
+      "institute-report-retry",
+      "institute_manager",
+      "/institute/team",
+      async ({ page, recover }) => {
+        await page.getByText("دریافت اطلاعات انجام نشد", { exact: true }).waitFor();
+        recover();
+        await page.getByRole("button", { name: "تلاش دوباره", exact: true }).click();
+        await page.getByText("علی رضایی", { exact: true }).first().waitFor();
+        assert.equal(await page.getByText("دریافت اطلاعات انجام نشد", { exact: true }).count(), 0);
+      },
+      { fail: "/api/users/institute/reports" },
+    );
+    await scenario(
       "support-mobile-chat",
       "support",
       "/support",
@@ -1072,7 +1138,7 @@ async function main() {
         await page.getByLabel("شماره موبایل", { exact: true }).fill("۱۲۳۴۵");
         assert.equal(
           await page
-            .getByRole("button", { name: "دریافت کد تایید", exact: true })
+            .getByRole("button", { name: "ادامه", exact: true })
             .isDisabled(),
           true,
         );

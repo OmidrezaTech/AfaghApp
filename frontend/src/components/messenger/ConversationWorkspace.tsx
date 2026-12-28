@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { requiresCustomerReview } from "@/lib/actionPresentation";
 import { useAuth } from "@/lib/store";
 import { usePresence } from "@/lib/presence";
 import { normalizeSearch } from "@/lib/servicePresentation";
@@ -48,14 +49,14 @@ function ConversationRow({
     ORDER_STATUS_FA[order.status] ||
     "برای مشاهدهٔ گفتگو باز کنید";
   const needsAction =
-    customer && ["invoiced", "delivered"].includes(order.status);
+    customer && requiresCustomerReview(order.status);
   return (
     <Link
       href={`${base}?order=${order.id}`}
       scroll={false}
       className="inbox-conversation"
       aria-current={selected ? "page" : undefined}
-      aria-label={`${name}، ${order.title || order.serviceTypeName || "درخواست"}، ${ORDER_STATUS_FA[order.status] || order.status}`}
+      aria-label={`${name}، ${order.title || order.serviceTypeName || "درخواست"}، ${ORDER_STATUS_FA[order.status] || order.status}${needsAction ? "، نیازمند بررسی شما" : ""}`}
     >
       <span
         className="conversation-avatar"
@@ -91,7 +92,7 @@ function ConversationRow({
             {preview}
           </span>
           {needsAction ? (
-            <i className="inbox-action-dot" title="نیاز به بررسی شما" />
+            <span className="inbox-action-label">نیازمند بررسی</span>
           ) : order.status === "completed" ? (
             <Icon name="check" size={14} />
           ) : null}
@@ -176,7 +177,6 @@ function Workspace({ initialOrderId }: { initialOrderId?: number }) {
       <section className="inbox-pane" aria-label="فهرست گفتگوها">
         <header className="inbox-header">
           <div>
-            <span className="inbox-overline">فضای کار آفاق</span>
             <h2>
               گفتگوها<span>{visible.length.toLocaleString("fa-IR")}</span>
             </h2>

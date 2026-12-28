@@ -692,7 +692,7 @@
 .message-row.is-mine .message-bubble {
   background: rgb(var(--brand-rgb));
   border-color: transparent;
-  color: #fff;
+  color: rgb(var(--on-accent-rgb));
   border-radius: 16px 16px 4px 16px;
 }
 .message-row.is-system .message-bubble {
@@ -727,7 +727,7 @@
   font-variant-numeric: tabular-nums;
 }
 .is-mine .message-time {
-  color: #ffffffb3;
+  color: rgb(var(--on-accent-rgb) / .85);
 }
 .message-copy {
   opacity: 0;
@@ -784,8 +784,8 @@
   color: rgb(var(--accent-rgb));
 }
 .is-mine .message-file-symbol {
-  background: #ffffff22;
-  color: white;
+  background: rgb(var(--on-accent-rgb) / .13);
+  color: rgb(var(--on-accent-rgb));
 }
 .message-attachment > svg {
   margin-inline-start: auto;

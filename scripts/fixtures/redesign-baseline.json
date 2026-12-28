@@ -1,0 +1,1369 @@
+{
+  "commit": "d1c2cfbb5642fffd55a3318b64931d2532918d54",
+  "web": [
+    {
+      "route": "/about",
+      "file": "frontend/src/app/about/page.tsx"
+    },
+    {
+      "route": "/admin/announcements",
+      "file": "frontend/src/app/admin/announcements/page.tsx"
+    },
+    {
+      "route": "/admin/arbitration",
+      "file": "frontend/src/app/admin/arbitration/page.tsx"
+    },
+    {
+      "route": "/admin/blog/[id]",
+      "file": "frontend/src/app/admin/blog/[id]/page.tsx"
+    },
+    {
+      "route": "/admin/blog/categories",
+      "file": "frontend/src/app/admin/blog/categories/page.tsx"
+    },
+    {
+      "route": "/admin/blog/new",
+      "file": "frontend/src/app/admin/blog/new/page.tsx"
+    },
+    {
+      "route": "/admin/blog",
+      "file": "frontend/src/app/admin/blog/page.tsx"
+    },
+    {
+      "route": "/admin/chats",
+      "file": "frontend/src/app/admin/chats/page.tsx"
+    },
+    {
+      "route": "/admin/deposit-cards",
+      "file": "frontend/src/app/admin/deposit-cards/page.tsx"
+    },
+    {
+      "route": "/admin/institutes",
+      "file": "frontend/src/app/admin/institutes/page.tsx"
+    },
+    {
+      "route": "/admin/landing",
+      "file": "frontend/src/app/admin/landing/page.tsx"
+    },
+    {
+      "route": "/admin/orders",
+      "file": "frontend/src/app/admin/orders/page.tsx"
+    },
+    {
+      "route": "/admin",
+      "file": "frontend/src/app/admin/page.tsx"
+    },
+    {
+      "route": "/admin/payments",
+      "file": "frontend/src/app/admin/payments/page.tsx"
+    },
+    {
+      "route": "/admin/rate-card/[id]",
+      "file": "frontend/src/app/admin/rate-card/[id]/page.tsx"
+    },
+    {
+      "route": "/admin/rate-card",
+      "file": "frontend/src/app/admin/rate-card/page.tsx"
+    },
+    {
+      "route": "/admin/settings",
+      "file": "frontend/src/app/admin/settings/page.tsx"
+    },
+    {
+      "route": "/admin/staff",
+      "file": "frontend/src/app/admin/staff/page.tsx"
+    },
+    {
+      "route": "/admin/users/[id]",
+      "file": "frontend/src/app/admin/users/[id]/page.tsx"
+    },
+    {
+      "route": "/admin/users/[id]/vault",
+      "file": "frontend/src/app/admin/users/[id]/vault/page.tsx"
+    },
+    {
+      "route": "/admin/users",
+      "file": "frontend/src/app/admin/users/page.tsx"
+    },
+    {
+      "route": "/announcements",
+      "file": "frontend/src/app/announcements/page.tsx"
+    },
+    {
+      "route": "/app/complaints",
+      "file": "frontend/src/app/app/complaints/page.tsx"
+    },
+    {
+      "route": "/app/history",
+      "file": "frontend/src/app/app/history/page.tsx"
+    },
+    {
+      "route": "/app/new",
+      "file": "frontend/src/app/app/new/page.tsx"
+    },
+    {
+      "route": "/app/orders/[id]",
+      "file": "frontend/src/app/app/orders/[id]/page.tsx"
+    },
+    {
+      "route": "/app",
+      "file": "frontend/src/app/app/page.tsx"
+    },
+    {
+      "route": "/app/vault",
+      "file": "frontend/src/app/app/vault/page.tsx"
+    },
+    {
+      "route": "/app/wallet/charge",
+      "file": "frontend/src/app/app/wallet/charge/page.tsx"
+    },
+    {
+      "route": "/app/wallet",
+      "file": "frontend/src/app/app/wallet/page.tsx"
+    },
+    {
+      "route": "/blog/[slug]",
+      "file": "frontend/src/app/blog/[slug]/page.tsx"
+    },
+    {
+      "route": "/blog/category/[slug]",
+      "file": "frontend/src/app/blog/category/[slug]/page.tsx"
+    },
+    {
+      "route": "/blog",
+      "file": "frontend/src/app/blog/page.tsx"
+    },
+    {
+      "route": "/contact",
+      "file": "frontend/src/app/contact/page.tsx"
+    },
+    {
+      "route": "/faq",
+      "file": "frontend/src/app/faq/page.tsx"
+    },
+    {
+      "route": "/institute/complaints",
+      "file": "frontend/src/app/institute/complaints/page.tsx"
+    },
+    {
+      "route": "/institute",
+      "file": "frontend/src/app/institute/page.tsx"
+    },
+    {
+      "route": "/institute/team",
+      "file": "frontend/src/app/institute/team/page.tsx"
+    },
+    {
+      "route": "/launch",
+      "file": "frontend/src/app/launch/page.tsx"
+    },
+    {
+      "route": "/login",
+      "file": "frontend/src/app/login/page.tsx"
+    },
+    {
+      "route": "/operator/complaints",
+      "file": "frontend/src/app/operator/complaints/page.tsx"
+    },
+    {
+      "route": "/operator/jobs",
+      "file": "frontend/src/app/operator/jobs/page.tsx"
+    },
+    {
+      "route": "/operator",
+      "file": "frontend/src/app/operator/page.tsx"
+    },
+    {
+      "route": "/operator/wallet",
+      "file": "frontend/src/app/operator/wallet/page.tsx"
+    },
+    {
+      "route": "/",
+      "file": "frontend/src/app/page.tsx"
+    },
+    {
+      "route": "/pending",
+      "file": "frontend/src/app/pending/page.tsx"
+    },
+    {
+      "route": "/profile",
+      "file": "frontend/src/app/profile/page.tsx"
+    },
+    {
+      "route": "/register-operator",
+      "file": "frontend/src/app/register-operator/page.tsx"
+    },
+    {
+      "route": "/services/[slug]/[item]",
+      "file": "frontend/src/app/services/[slug]/[item]/page.tsx"
+    },
+    {
+      "route": "/services/[slug]",
+      "file": "frontend/src/app/services/[slug]/page.tsx"
+    },
+    {
+      "route": "/services",
+      "file": "frontend/src/app/services/page.tsx"
+    },
+    {
+      "route": "/setup",
+      "file": "frontend/src/app/setup/page.tsx"
+    },
+    {
+      "route": "/support/complaints",
+      "file": "frontend/src/app/support/complaints/page.tsx"
+    },
+    {
+      "route": "/support",
+      "file": "frontend/src/app/support/page.tsx"
+    },
+    {
+      "route": "/support-center",
+      "file": "frontend/src/app/support-center/page.tsx"
+    }
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/admin/announcements",
+      "handler": "admin_list_announcements",
+      "file": "backend/app/routers/announcements.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/announcements",
+      "handler": "admin_create_announcement",
+      "file": "backend/app/routers/announcements.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/announcements/{ann_id}",
+      "handler": "admin_delete_announcement",
+      "file": "backend/app/routers/announcements.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/announcements/{ann_id}",
+      "handler": "admin_update_announcement",
+      "file": "backend/app/routers/announcements.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/arbitration",
+      "handler": "arbitration_list",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/arbitration/{complaint_id}/decision",
+      "handler": "arbitration_decision",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/arbitration/{complaint_id}/messages",
+      "handler": "arbitration_messages",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/arbitration/{complaint_id}/review",
+      "handler": "arbitration_review",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/blog",
+      "handler": "admin_list_posts",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/blog",
+      "handler": "admin_create_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/blog/categories",
+      "handler": "admin_list_categories",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/blog/categories",
+      "handler": "admin_create_category",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/blog/categories/reorder",
+      "handler": "admin_reorder_categories",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/blog/categories/{cat_id}",
+      "handler": "admin_delete_category",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/blog/categories/{cat_id}",
+      "handler": "admin_update_category",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/blog/seo-analyze",
+      "handler": "admin_seo_analyze",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/blog/{post_id}",
+      "handler": "admin_delete_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/blog/{post_id}",
+      "handler": "admin_get_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/blog/{post_id}",
+      "handler": "admin_patch_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/blog/{post_id}",
+      "handler": "admin_update_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/blog/{post_id}/publish",
+      "handler": "admin_toggle_publish",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/conversations",
+      "handler": "list_conversations",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/dashboard",
+      "handler": "dashboard",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/institutes",
+      "handler": "list_institutes",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/institutes/{institute_id}",
+      "handler": "edit_institute",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/institutes/{institute_id}/status",
+      "handler": "set_institute_status",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/landing",
+      "handler": "publish_landing",
+      "file": "backend/app/routers/landing.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/landing/image",
+      "handler": "upload_landing_image",
+      "file": "backend/app/routers/landing.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/orders",
+      "handler": "all_orders",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/orders/{order_id}/chat",
+      "handler": "read_order_chat",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff",
+      "handler": "list_staff",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/staff",
+      "handler": "create_staff",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/permissions-catalog",
+      "handler": "staff_permissions_catalog",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/staff/{user_id}",
+      "handler": "delete_staff",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/{user_id}",
+      "handler": "staff_detail",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/staff/{user_id}",
+      "handler": "edit_staff",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/staff/{user_id}/permissions",
+      "handler": "set_staff_permissions",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users",
+      "handler": "list_users",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users",
+      "handler": "create_user",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/users/{user_id}",
+      "handler": "delete_user",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users/{user_id}",
+      "handler": "user_detail",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/users/{user_id}",
+      "handler": "edit_user",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users/{user_id}/documents",
+      "handler": "user_documents",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users/{user_id}/stats",
+      "handler": "user_stats",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{user_id}/status",
+      "handler": "set_user_status",
+      "file": "backend/app/routers/admin.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/vault/{user_id}",
+      "handler": "admin_user_vault",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/check-user",
+      "handler": "check_user",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login-password",
+      "handler": "login_password",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "handler": "me",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register-operator",
+      "handler": "register_operator",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/request-otp",
+      "handler": "request_otp",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/verify-otp",
+      "handler": "verify_otp",
+      "file": "backend/app/routers/auth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blog",
+      "handler": "list_posts",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blog/categories",
+      "handler": "blog_categories",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blog/{slug}",
+      "handler": "get_post",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "handler": "list_my_complaints",
+      "file": "backend/app/routers/complaints.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/complaints/{complaint_id}/defense",
+      "handler": "submit_defense",
+      "file": "backend/app/routers/complaints.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/announcements",
+      "handler": "public_announcements",
+      "file": "backend/app/routers/announcements.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/landing",
+      "handler": "read_landing",
+      "file": "backend/app/routers/landing.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/services",
+      "handler": "public_services",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/services/{slug}",
+      "handler": "public_service",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/site",
+      "handler": "site_content",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/content/stats",
+      "handler": "site_stats",
+      "file": "backend/app/routers/content.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deposit-cards",
+      "handler": "list_cards",
+      "file": "backend/app/routers/deposit_cards.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deposit-cards/admin",
+      "handler": "admin_create_card",
+      "file": "backend/app/routers/deposit_cards.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deposit-cards/admin/all",
+      "handler": "admin_list_cards",
+      "file": "backend/app/routers/deposit_cards.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/deposit-cards/admin/{card_id}",
+      "handler": "admin_delete_card",
+      "file": "backend/app/routers/deposit_cards.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/deposit-cards/admin/{card_id}",
+      "handler": "admin_update_card",
+      "file": "backend/app/routers/deposit_cards.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mobile/files/orders/{order_id}/messages/{message_id}",
+      "handler": "chat_image",
+      "file": "backend/app/routers/mobile_files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mobile/files/vault/{item_id}",
+      "handler": "vault_image",
+      "file": "backend/app/routers/mobile_files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mobile/files/wallet/charges/{charge_id}",
+      "handler": "receipt_image",
+      "file": "backend/app/routers/mobile_files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mobile/outbox",
+      "handler": "capabilities",
+      "file": "backend/app/routers/mobile_sync.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mobile/outbox/orders",
+      "handler": "create_order",
+      "file": "backend/app/routers/mobile_sync.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mobile/outbox/orders/{order_id}/messages",
+      "handler": "create_message",
+      "file": "backend/app/routers/mobile_sync.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/push-config",
+      "handler": "push_config",
+      "file": "backend/app/routers/notifications.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/notifications/push-subscriptions",
+      "handler": "delete_push_subscription",
+      "file": "backend/app/routers/notifications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/push-subscriptions",
+      "handler": "save_push_subscription",
+      "file": "backend/app/routers/notifications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders",
+      "handler": "create_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/available",
+      "handler": "available_orders",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/categories",
+      "handler": "list_categories",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/institute",
+      "handler": "institute_orders",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/mine",
+      "handler": "my_orders",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/service-catalog",
+      "handler": "service_catalog",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/with-file",
+      "handler": "create_order_with_file",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/{order_id}",
+      "handler": "get_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/accept",
+      "handler": "accept_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/cancel",
+      "handler": "cancel_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/{order_id}/chat",
+      "handler": "get_messages",
+      "file": "backend/app/routers/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/chat",
+      "handler": "send_message",
+      "file": "backend/app/routers/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/chat/{message_id}/review",
+      "handler": "review_document",
+      "file": "backend/app/routers/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/complaint",
+      "handler": "file_complaint",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/complete",
+      "handler": "complete_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/customer-rating",
+      "handler": "rate_customer",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/deliver",
+      "handler": "deliver_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/{order_id}/invoice",
+      "handler": "get_invoice",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/invoice",
+      "handler": "issue_invoice",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/orders/{order_id}/invoice",
+      "handler": "edit_invoice",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/invoice/cancel",
+      "handler": "cancel_invoice",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/{order_id}/participants",
+      "handler": "get_order_participants",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/pay-from-wallet",
+      "handler": "pay_from_wallet",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/review",
+      "handler": "review_counterpart",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/withdraw",
+      "handler": "withdraw_order",
+      "file": "backend/app/routers/orders.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/receipts/{receipt_id}/review",
+      "handler": "review_receipt",
+      "file": "backend/app/routers/payments.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/services/admin/items",
+      "handler": "create_item",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/services/admin/items/{item_id}",
+      "handler": "delete_item",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/services/admin/items/{item_id}",
+      "handler": "update_item",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/services/admin/types",
+      "handler": "admin_types",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/services/admin/types",
+      "handler": "create_type",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/services/admin/types/{type_id}",
+      "handler": "delete_type",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/services/admin/types/{type_id}",
+      "handler": "update_type",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/services/catalog",
+      "handler": "public_catalog",
+      "file": "backend/app/routers/services.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings",
+      "handler": "public_settings",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings",
+      "handler": "update_setting",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/all",
+      "handler": "all_settings",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings/sms/melipayamak/config",
+      "handler": "update_sms_settings",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/sms/melipayamak/credit",
+      "handler": "melipayamak_credit",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/sms/melipayamak/numbers",
+      "handler": "melipayamak_numbers",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/sms/melipayamak/status",
+      "handler": "melipayamak_status",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings/sms/melipayamak/test",
+      "handler": "melipayamak_test",
+      "file": "backend/app/routers/settings.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/setup/complete",
+      "handler": "complete_setup",
+      "file": "backend/app/routers/setup.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/setup/request-otp",
+      "handler": "request_setup_otp",
+      "file": "backend/app/routers/setup.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/setup/status",
+      "handler": "setup_status",
+      "file": "backend/app/routers/setup.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/complaints",
+      "handler": "list_complaints",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/complaints/{complaint_id}/verdict",
+      "handler": "issue_verdict",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/conversation",
+      "handler": "my_support_chat",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/conversation/messages",
+      "handler": "my_support_messages",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/conversation/messages",
+      "handler": "send_support_message",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/conversations",
+      "handler": "list_conversations",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/conversations/{conversation_id}/messages",
+      "handler": "conversation_messages",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/conversations/{conversation_id}/messages",
+      "handler": "staff_reply",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/conversations/{conversation_id}/status",
+      "handler": "set_conversation_status",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/requests",
+      "handler": "list_support_requests",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/requests",
+      "handler": "create_support_request",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/requests/{request_id}/messages",
+      "handler": "support_request_messages",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/requests/{request_id}/messages",
+      "handler": "send_support_request_message",
+      "file": "backend/app/routers/support.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/institute",
+      "handler": "create_institute",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/institute/attendance",
+      "handler": "get_attendance",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/institute/attendance",
+      "handler": "set_attendance",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/institute/invites",
+      "handler": "my_pending_invites",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/institute/invites/{invite_id}/respond",
+      "handler": "respond_invite",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/institute/join",
+      "handler": "join_institute",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/institute/reports",
+      "handler": "institute_reports",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/institute/sheba",
+      "handler": "set_institute_sheba",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/institute/stats",
+      "handler": "institute_stats",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/institute/worklog",
+      "handler": "institute_worklog",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me",
+      "handler": "get_me",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/users/me",
+      "handler": "update_me",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/avatar",
+      "handler": "upload_avatar",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/documents",
+      "handler": "my_documents",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/national-card",
+      "handler": "upload_national_card",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/online",
+      "handler": "toggle_online",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/stats",
+      "handler": "my_stats",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/my-institute",
+      "handler": "my_institute",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/team",
+      "handler": "my_team",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/team/invite",
+      "handler": "invite_member",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/team/pending-invites",
+      "handler": "pending_invites_list",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/team/pending-invites/{invite_id}",
+      "handler": "cancel_invite",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/team/{member_id}",
+      "handler": "remove_member",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/team/{member_id}/contract",
+      "handler": "member_contract",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/team/{member_id}/stats",
+      "handler": "member_stats",
+      "file": "backend/app/routers/users.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/vault",
+      "handler": "list_vault",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/vault",
+      "handler": "create_item",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/vault/file",
+      "handler": "upload_file_item",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/vault/share",
+      "handler": "share_to_chat",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/vault/{item_id}",
+      "handler": "delete_item",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/vault/{item_id}",
+      "handler": "update_item",
+      "file": "backend/app/routers/vault.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet",
+      "handler": "my_wallet",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/charges",
+      "handler": "my_charges",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/charges",
+      "handler": "request_charge",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/charges/manual",
+      "handler": "manual_charge",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/charges/pending",
+      "handler": "pending_charges",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/wallet/charges/{charge_id}",
+      "handler": "cancel_charge",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/wallet/charges/{charge_id}/amount",
+      "handler": "edit_charge_amount",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/charges/{charge_id}/review",
+      "handler": "review_charge",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/settlements",
+      "handler": "my_settlements",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/settlements",
+      "handler": "request_settlement",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/settlements/pending",
+      "handler": "pending_settlements",
+      "file": "backend/app/routers/wallet.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/settlements/{settlement_id}/review",
+      "handler": "review_settlement",
+      "file": "backend/app/routers/wallet.py"
+    }
+  ],
+  "protected_sha256": {
+    "backend/app/auth_protocol.py": "a79d0dc1de8718f048b3906e2e0000f4f249611488dfd06ee90db27668da361f",
+    "backend/app/config.py": "830919c1ea5b1f0bcd31fe9e658fa7eec8ca16157c972ffb06bbb2869c06c69b",
+    "backend/app/core/__init__.py": "dd559f2dc7df21529ac3ca1535a6e48c2c4b2ff96d0abc2e5ee11c7c60da1ea5",
+    "backend/app/core/logging_config.py": "f1dea70c7bf2a557415011a5e88f92a8c09f19488badc5f068123c4b8c8d25e3",
+    "backend/app/core/migrations.py": "27567a72ff5a34611ca8a4beba70cb190f587cd1d4ef26152947b25a60cf2f07",
+    "backend/app/core/permissions.py": "bb64a8bf9e78b8542576cdcec0c12ec717ba565c30c1329952bfc2737f2110c9",
+    "backend/app/core/security.py": "8d372cfd3fb925d52d3f1a11029cb745345b228b44c9d723cc34ff2c916f4665",
+    "backend/app/core/setting_secrets.py": "5711a712ec3f5cdf90ca31b9d55a8e8dc1e73714f8adaf2f61180cf030bc8041",
+    "backend/app/database.py": "8d17cd982f4b6c94cba5b8906961e9ad6719385183d4c08703b1eb03fdd0ed4f",
+    "backend/app/main.py": "46909b465ffbb2dd1e13dba376fb3bbffa39fe150376d308885649ec297b5f17",
+    "backend/app/models/__init__.py": "cc2cfae2cd3ff5d21d7c7881ce0fac8b0d95dbe702e8325302415949b746a1c4",
+    "backend/app/models/base.py": "fddf5c47e5d3de2a04671b28b62311037edee6574d713de89324b15a1eeae48d",
+    "backend/app/models/chat.py": "fcb397231b94921cb71af1132395206596b80da5d0447e13ca19065a489601e4",
+    "backend/app/models/content.py": "29a68b052848bbd4740eaa5676facc001bd131cc68e91ca18dc12c13fce2e35c",
+    "backend/app/models/deposit_cards.py": "2cba62ab7e95f77f8536ee4c373406b7327988de9d862cfedaa18313a321d3fc",
+    "backend/app/models/documents.py": "f7a6da8cbd7631e2dad794967c64eff6d9de48f971e9c386f10e30a784656c6a",
+    "backend/app/models/institute.py": "032ecc43c5088a9212556d1bf917e9b85f1b14a3b5bebe792ba609bc1e7e69fd",
+    "backend/app/models/mobile_operation.py": "db72ecd0618390f8f5c32f8c348a6266b26a17608b420e453bada9668c43e112",
+    "backend/app/models/order.py": "929d4dba0a922ffd23c3d716d1909d0236ee9fc20653e3c8eec266514d4f0029",
+    "backend/app/models/payment.py": "117ffc7388653c4fb50e0d2b63b43e10d25d31a7929966af33088026509c60b5",
+    "backend/app/models/push_subscription.py": "2219363eee16c3b7880f9c7409aaae08bf239fdc37f11ea900c31a7a7b07cc23",
+    "backend/app/models/services.py": "889ed93d1778d5e0701f5a02e4d5a21d2ef6b59adb4a28c7e3e77378c8efc0e7",
+    "backend/app/models/settings.py": "f345f38d7996dc9507be8e634c79cd11fa61ace7f6b708265719d6d2f8d740a8",
+    "backend/app/models/support.py": "7274f14b689c61db9bd751d3e6b3a0204491c9481b41a088dbf64e6b1d4e4ae4",
+    "backend/app/models/user.py": "ef9831d11088c63e900c275dc47ecb0ef9cf627e586dd1531254ea789761bdb2",
+    "backend/app/models/vault.py": "fc843a6d79f9f3afb7fa5886c035de72c010490b40d256ec0343dd3dce6d294d",
+    "backend/app/order_access.py": "28b9f8f497646fee382b9727fe85274573f2fd5d0205ba4d7ff58760f6c9339a",
+    "backend/app/passwords.py": "0ee640362cd733418f18119bd286e28427b60ef617d7c43d7aabc16f691566a1",
+    "backend/app/realtime/socket_server.py": "e1b7677f632c49947fcbe48aea245b8e83298643c49997f8dd4e74d2a09e1d8d",
+    "backend/app/routers/__init__.py": "be010d491cfd23eb60c306878f6ad5a7836a9f2cc8211625d8d82c420bdad7f1",
+    "backend/app/routers/admin.py": "e974c4597f3492cb6dc581599fcb5c4b4727b6be48b178a40a59393eb4ccba3e",
+    "backend/app/routers/announcements.py": "e88f667c1978b9ef2b183f87163afcf1252da0e18ded7e67cf37acab110c3106",
+    "backend/app/routers/auth.py": "50e06e243f1d387a41ab7187949386b1cf7e8ae262ce6f4a08ddb86e5221c1b6",
+    "backend/app/routers/chat.py": "f1b114a81161695eb19193fe3690d33e9bce410367a02b017079892437b9852c",
+    "backend/app/routers/complaints.py": "e0c3eacf377f8550ac962d3dfa53a208da6176b6d6c67beb58d4357d9bb51cb2",
+    "backend/app/routers/content.py": "c15bc771ff6f5847c78d852efa1c7f61ef1be6ed574f7adc1604ecc60e58df3e",
+    "backend/app/routers/deposit_cards.py": "8eebebf4c37dfb7d04f57e4766f20c21f8f746186b6eb362f857c6521c04f204",
+    "backend/app/routers/landing.py": "f85a13ee62ec1e6a5a6e8a82be88a6a9d38b1316d4844123c2530dffd8667a2b",
+    "backend/app/routers/mobile_files.py": "a97250e632c809998234bd5de0be8e421cd0d40ffbfac53dbc1d1933f8dbfdae",
+    "backend/app/routers/mobile_sync.py": "0f69d45a69b3acd01605e58d1d68611ef1191a36f9927c38fd934f6377c58abd",
+    "backend/app/routers/notifications.py": "7f605d568fa10083001cc84474c65686bd05646d90a1edeccdf9be9f59baa09e",
+    "backend/app/routers/orders.py": "45438a216824de898439b6d0592632f43365a417383af07fd77f10447d8068e2",
+    "backend/app/routers/payments.py": "feb4febc5e13cfc5a27bb78fd9e4ced80371c65e63c6d549f8b2d2d3ce284e79",
+    "backend/app/routers/services.py": "12d514954c9d79287a1fd471973a92f51bd7bc39df98bcd0143b20bf6e7e9f34",
+    "backend/app/routers/settings.py": "edcf861b3bc02e5bdaadca208019684f8286f228f4a6d0ad538f8bcc40cb15a5",
+    "backend/app/routers/setup.py": "e6c8d953732e9261ae8e47efd471a33b48415fbb2a07a516f3d3b215f7bbefbc",
+    "backend/app/routers/support.py": "8bc4157dfb507834ee55a6c68a37423142e140a4cdba8f17262875c7f6d568e5",
+    "backend/app/routers/users.py": "01a93e2cf4c47d2945f522fe4172f82bd5765492b7b50722b81d719a90bdef52",
+    "backend/app/routers/vault.py": "bd09545c6488ae3374000e0c2e40a4825fe1f1bded06054c1e6109d9e57eeebf",
+    "backend/app/routers/wallet.py": "9c8062a0f4da79d80648d8f3df34bc180c2cdbb54c0563039bc780f81a9b5554",
+    "backend/app/schemas/__init__.py": "c15837e2075eaf084afeff3e545133d782fd496d72b23cc2f318f37376dd55a2",
+    "backend/app/scripts/__init__.py": "3651b264747a169f1c85b35c155670da6d548599af84362f5b47bd8c62378849",
+    "backend/app/scripts/check_demo.py": "76d678c60f1499aaaafb4e143a438cf977e44606119e3f9966f5b2a30147e7c8",
+    "backend/app/scripts/check_sms_live.py": "5e7c7546d3a06b926267843a35c0db9bc25570048bfdffa9ee0d4d7d89271df4",
+    "backend/app/scripts/seed_demo.py": "0f76c1229e24f3399b567b0fd6131086987fdcc4364bfdf16055bf9d581ae7b6",
+    "backend/app/services/cache.py": "ef47d126257b29b9ee1eb38caa9770aa18ed54fe98eb105a2fbe2be788a8ee71",
+    "backend/app/services/jobs_worker.py": "36a8743874d22b60b4fac5f7fffe5b60916169284b359cf543ccb5aec85b8897",
+    "backend/app/services/notify.py": "efca47160fed71f09f01e071af16077895a460a3abafa952fb2be78c5d4ffeb3",
+    "backend/app/services/public_notices.py": "ba5c739bec91043fc110f3741f9efd135e91d8b767860148197a7b5c3f07644d",
+    "backend/app/services/seed.py": "e0e3f4639e2dfd6a0d3ab9ac3ef383498a0a1c43f16b5f059e03d6b409aa17ff",
+    "backend/app/services/seo.py": "ac38f5eb50dde8bb27ce6aec61da42b518c668d041c983079f3784a0608008d9",
+    "backend/app/services/sms.py": "5a2647bc3d9ba2945f62e4c3813cea3b74679017e2bc2106559648ea29252090",
+    "backend/app/services/uploads.py": "92f5e849b91e9555fd8c8af5b842c820862e3f145661ccb60a1354f56d37c16a",
+    "backend/app/services/wallet.py": "8079c21bf3ffbfcb9faff61b1cfcea0731d7252a802eafc68a0514cafab8302a",
+    "backend/app/services/web_push.py": "146e6d78a5e67a5c8f73dabe6bf4d1da160b899e335c01f2581161a9c4e284aa",
+    "backend/app/setup_protocol.py": "89f25bf29a673e92e58ba0e5502c677af1a18097db04caebef2b3b8a5a1bc28f",
+    "backend/app/sms_protocol.py": "d6af21d4fd9091419881f9fa5144230eb9f7bc8094600deaeb041f978dc8da74",
+    "frontend/package-lock.json": "beb0adb6bb322275f3a1a59510ffaae192f77890bb014ac77876e9b6b4592c0a",
+    "frontend/src/lib/api.ts": "31a83049961b61107618c5636d0925f27faf8eb7e9ee979bea44639e1e71cd5b",
+    "frontend/src/lib/socket.ts": "87bf685d59ea6a04ce84ba9cd91eecc660f8bbef2e52b0af7a5d9c9e8b2dcd3c",
+    "frontend/src/lib/types.ts": "d5a78f964b4e274cca9dbcf4670fd5388647a2555c2cbcbe1dd9e07c11daf2e4",
+    "frontend/src/lib/workspaceNavigation.ts": "50e1485ffdb32b43b32e5f050235bb159305b110b5da6852d988173eb452c658"
+  }
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { requiresCustomerReview } from "@/lib/actionPresentation";
 import {
   Empty,
   Spinner,
@@ -100,6 +101,7 @@ function CustomerJobsContent() {
   const archive = orders
     .filter((order) => ARCHIVED_STATUSES.includes(order.status))
     .sort(byLatest);
+  const awaitingAction = active.filter((order) => requiresCustomerReview(order.status));
   const list = (tab === "active" ? active : archive).filter((order) =>
     normalizeSearch(
       `${order.title} ${order.serviceTypeName} ${order.operatorName ?? ""} ${order.id}`,
@@ -177,6 +179,7 @@ function CustomerJobsContent() {
               aria-current={selectedOrderId === order.id ? "page" : undefined}
               scroll={false}
               className="customer-order-row"
+              data-action-needed={requiresCustomerReview(order.status)}
             >
               <span className="service-icon">
                 <Icon
@@ -209,7 +212,7 @@ function CustomerJobsContent() {
               </div>
               <div className="customer-order-price">
                 {order.amount > 0 ? money(order.amount) : "در انتظار فاکتور"}
-                {["invoiced", "delivered"].includes(order.status) && (
+                {requiresCustomerReview(order.status) && (
                   <small>
                     {order.status === "invoiced"
                       ? "بررسی و پرداخت فاکتور"
@@ -231,6 +234,15 @@ function CustomerJobsContent() {
   return (
     <div className="customer-dashboard customer-dashboard-simple">
       <PageHeading icon="dashboard">داشبورد</PageHeading>
+      {awaitingAction.length > 0 && (
+        <section className="customer-action-queue" aria-label="درخواست‌های نیازمند بررسی">
+          <div>
+            <Icon name="clock" size={22} />
+            <span><strong>{awaitingAction.length.toLocaleString("fa-IR")} درخواست نیازمند بررسی شماست</strong><br /><span className="text-sm text-muted">فاکتور یا نتیجه خدمت را در پرونده بررسی کنید.</span></span>
+          </div>
+          <Link href={`/app?order=${awaitingAction[0].id}`} className="btn-ghost" scroll={false}>بررسی درخواست</Link>
+        </section>
+      )}
       <section className="customer-orders-panel" aria-label="درخواست‌های من">
         <div className="customer-orders-heading">
           <h2>درخواست‌های من</h2>

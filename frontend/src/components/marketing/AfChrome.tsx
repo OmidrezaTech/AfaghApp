@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
+import PublicNavInteractions from "./PublicNavInteractions";
 import { catalogGroup, categoryHref, itemHref } from "@/lib/landingCatalog";
 import type { ServiceRow } from "@/lib/publicApi";
 
@@ -86,6 +87,7 @@ export function SiteNav({
 }) {
   return (
     <header className="af-header">
+      <PublicNavInteractions />
       <div className="af-wrap af-header-inner">
         <Brand name={siteName} />
         <nav className="af-desktop-nav" aria-label="منوی سایت">
@@ -107,6 +109,7 @@ export function SiteNav({
           </summary>
           <nav aria-label="منوی موبایل">
             <ServiceMenu categories={categories} />
+            <Link href="/#order-process">نحوه کار</Link>
             {links.map(({ href, label }) => (
               <Link key={href} href={href}>
                 {label}

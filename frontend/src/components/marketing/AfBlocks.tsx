@@ -125,6 +125,14 @@ export function renderLandingBlock(
                   جستجو
                 </button>
               </form>
+              <div className="af-hero-benefits" aria-label="راهنمای استفاده از آفاق">
+                <Link href="/faq">
+                  <Icon name="wallet" size={19} /> بررسی فاکتور پیش از پرداخت
+                </Link>
+                <Link href="/contact">
+                  <Icon name="chat" size={19} /> ارتباط با پشتیبانی
+                </Link>
+              </div>
             </div>
             <figure className="af-hero-art">
               <div className="af-hero-photo">

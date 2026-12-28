@@ -7,9 +7,10 @@ export default async function PublicShell({ children }: { children: React.ReactN
 
   return (
     <div className="af-public flex min-h-screen flex-col">
+      <a className="af-skip" href="#main-content">رفتن به محتوای اصلی</a>
       <SiteNav siteName={site.siteName} categories={categories} />
 
-      <main className="flex-1 py-8 sm:py-12 lg:py-16">
+      <main id="main-content" className="flex-1 py-8 sm:py-12 lg:py-16">
         <div className="af-wrap">{children}</div>
       </main>
 

@@ -157,7 +157,7 @@ export default function AdminArbitrationPage() {
   if (!rows) return <Spinner />;
 
   return (
-    <div className="space-y-5">
+    <div className="arbitration-workspace space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title flex items-center gap-2">
@@ -182,6 +182,8 @@ export default function AdminArbitrationPage() {
           {FILTERS.map((f) => (
             <button
               key={f.key}
+              type="button"
+              aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
               className={`chip ${filter === f.key ? "chip-active" : ""}`}
             >
@@ -203,7 +205,7 @@ export default function AdminArbitrationPage() {
             onChange={(e) => setQ(e.target.value)}
           />
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">
-            <Icon name="clip" size={16} />
+            <Icon name="search" size={16} />
           </span>
         </div>
       </div>
@@ -245,6 +247,8 @@ function CaseCard({
     <div className="card overflow-hidden p-0">
       {/* سربرگ پرونده */}
       <button
+        type="button"
+        aria-expanded={expanded}
         onClick={onToggle}
         className="flex w-full items-start gap-3 p-4 text-right transition-colors hover:bg-ink/[0.02]"
       >

@@ -42,12 +42,14 @@ echo "[1/7] Deployment regression"
 python3 scripts/test-deploy-server.py
 echo "[2/7] Production backend / frontend builds"
 "${compose[@]}" build backend frontend frontend-typecheck
+echo "QA_STAGE_PASS: web-exact-lock-build"
 echo "[3/7] PostgreSQL, Redis and complete backend test suite"
 "${compose[@]}" up -d --wait --wait-timeout 180 postgres redis
 "${compose[@]}" run --rm --no-deps -T -e AFAGH_QA_INTEGRATION=1 \
   -v "$root/backend/tests:/app/tests:ro" backend python -m unittest discover -s /app/tests -v
 echo "[4/7] Frontend Typecheck (exact package lock)"
 "${compose[@]}" run --rm --no-deps -T frontend-typecheck
+echo "QA_STAGE_PASS: web-exact-lock-typecheck"
 echo "[5/7] Real Compose startup and HTTP smoke"
 "${compose[@]}" up -d --wait --wait-timeout 240 backend frontend caddy
 base="http://127.0.0.1:$port"
@@ -69,11 +71,24 @@ for route in / /login /setup; do
 done
 echo "[6/7] Browser regression (all API writes mocked)"
 export UI_REVIEW_BASE_URL="$base"
-node frontend/scripts/setup-review.cjs
-node frontend/scripts/settings-security-review.cjs
-node frontend/scripts/startup-review.cjs
-node frontend/scripts/ui-interactions.cjs
-UI_REVIEW_FIXTURE_PORT=0 node frontend/scripts/ui-review.cjs
+# Collect every browser suite result even if an independent scenario fails.
+# Never allow one suite to mask another or to trigger the real provider test.
+browser_failed=0
+browser_gate() {
+  local name="$1"; shift
+  if "$@"; then
+    echo "QA_BROWSER_PASS: $name"
+  else
+    echo "QA_BROWSER_FAIL: $name" >&2
+    browser_failed=1
+  fi
+}
+browser_gate setup node frontend/scripts/setup-review.cjs
+browser_gate settings-security node frontend/scripts/settings-security-review.cjs
+browser_gate startup node frontend/scripts/startup-review.cjs
+browser_gate interactions node frontend/scripts/ui-interactions.cjs
+browser_gate layout-matrix env UI_REVIEW_FIXTURE_PORT=0 node frontend/scripts/ui-review.cjs
+if ((browser_failed)); then echo "BROWSER QA: FAIL"; exit 1; fi
 echo "[7/7] Real provider test"
 if "$live"; then
   "${compose[@]}" exec backend python -m app.scripts.check_sms_live

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/store";
+import { permForPath } from "@/components/PermissionGuard";
 import {
   DashboardSkeleton,
   ErrorState,
@@ -32,6 +34,8 @@ interface Dash {
 }
 
 export default function AdminDashboard() {
+  const user = useAuth((state) => state.user);
+  const canVisit = (path: string) => user?.role === "admin" || (user?.role === "support" && !!user.permissions?.[permForPath(path)?.perm ?? ""]);
   const [d, setD] = useState<Dash | null>(null);
   const [error, setError] = useState("");
 
@@ -84,7 +88,7 @@ export default function AdminDashboard() {
       href: "/support",
       icon: "headset",
     },
-  ];
+  ].filter((task) => canVisit(task.href)).sort((a, b) => b.count - a.count);
   const totalOrders = d.orders.active + d.orders.completed;
   return (
     <div className="admin-dashboard space-y-7">
@@ -92,10 +96,9 @@ export default function AdminDashboard() {
         title="نمای کلی"
         description="وضعیت سفارش‌ها، گردش مالی و مواردی که به بررسی شما نیاز دارند."
         actions={
-          <Link href="/admin/orders" className="btn-ghost btn-sm">
-            <Icon name="box" size={15} />
-            همه سفارش‌ها
-          </Link>
+          canVisit("/admin/orders") ? <Link href="/admin/orders" className="btn-ghost btn-sm">
+            <Icon name="box" size={15} /> همه سفارش‌ها
+          </Link> : undefined
         }
       />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-5">
@@ -148,6 +151,7 @@ export default function AdminDashboard() {
             </span>
           </div>
           <div className="divide-y divide-line/70">
+            {tasks.length === 0 && <p className="p-5 text-sm text-muted">در محدوده دسترسی شما اقدامی برای بررسی نمایش داده نمی‌شود.</p>}
             {tasks.map((task) => (
               <Link
                 key={task.label}

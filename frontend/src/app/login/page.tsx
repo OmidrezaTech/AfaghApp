@@ -274,7 +274,7 @@ export default function LoginPage() {
               {step === "phone" ? (
                 <Image src="/afagh-logo.png" alt="" width={34} height={34} />
               ) : (
-                <Icon name={step === "otp" ? "lock" : "check"} size={24} />
+                <Icon name={step === "otp" || step === "password" ? "lock" : "check"} size={24} />
               )}
             </span>
             <div
@@ -284,7 +284,7 @@ export default function LoginPage() {
                   ? "مرحلهٔ ورود شماره"
                   : step === "otp"
                     ? "مرحلهٔ تأیید شماره"
-                    : "مرحلهٔ تکمیل حساب"
+                    : step === "password" ? "مرحلهٔ ورود رمز عبور" : "مرحلهٔ تکمیل حساب"
               }
             >
               <span className="is-current" />
@@ -296,21 +296,21 @@ export default function LoginPage() {
                 ? "ورود و ثبت‌نام"
                 : step === "otp"
                   ? "تأیید شماره"
-                  : "تکمیل حساب"}
+                  : step === "password" ? "ورود با رمز عبور" : "تکمیل حساب"}
             </span>
             <h1 className="mt-4 text-2xl font-semibold">
               {step === "phone"
                 ? "به آفاق خوش آمدید"
                 : step === "otp"
                   ? "کد تأیید را وارد کنید"
-                  : "کمی بیشتر با شما آشنا شویم"}
+                  : step === "password" ? "رمز عبور را وارد کنید" : "کمی بیشتر با شما آشنا شویم"}
             </h1>
             <p className="mt-2 text-xs leading-7 text-muted">
               {step === "phone"
                 ? "با شماره موبایل خود وارد فضای کار شوید."
                 : step === "otp"
                   ? "کد پیامک‌شده را برای ادامه وارد کنید."
-                  : "نام شما در گفتگوها و سفارش‌ها نمایش داده می‌شود."}
+                  : step === "password" ? "با رمز حساب یا کد پیامکی وارد شوید." : "نام شما در گفتگوها و سفارش‌ها نمایش داده می‌شود."}
             </p>
           </div>
           <form

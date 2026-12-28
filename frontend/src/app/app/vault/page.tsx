@@ -8,6 +8,7 @@ import Icon from "@/components/Icon";
 import PageHeading from "@/components/PageHeading";
 import VaultPicker from "@/components/VaultPicker";
 import { faDate } from "@/lib/types";
+import { normalizeSearch } from "@/lib/servicePresentation";
 
 interface VaultItem {
   id: number;
@@ -44,6 +45,7 @@ export default function VaultPage() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const saveLock = useRef(false);
   // بانک مدارک دو بخش است: متن‌های مهم و فایل‌های مهم
   const [section, setSection] = useState<"texts" | "files">("texts");
 
@@ -62,8 +64,8 @@ export default function VaultPage() {
         .get<{ items: VaultItem[]; groups: Group[] }>("/api/vault")
         .then((r) => {
           setGroups(r.groups);
-          if (!form.groupName && r.groups.length)
-            setForm((f) => ({ ...f, groupName: r.groups[0].name }));
+          if (r.groups.length)
+            setForm((f) => f.groupName ? f : ({ ...f, groupName: r.groups[0].name }));
         })
         .catch((e) => {
           setErr(e.message);
@@ -85,8 +87,8 @@ export default function VaultPage() {
     let list = section === "files" ? files : texts;
     if (group) list = list.filter((i) => i.groupName === group);
     if (q.trim()) {
-      const s = q.trim();
-      list = list.filter((i) => i.label.includes(s) || i.value.includes(s));
+      const s = normalizeSearch(q);
+      list = list.filter((i) => normalizeSearch(i.label).includes(s) || normalizeSearch(i.value).includes(s) || normalizeSearch(i.fileName ?? "").includes(s));
     }
     return list;
   }, [section, texts, files, group, q]);
@@ -108,12 +110,18 @@ export default function VaultPage() {
 
   /** تعویض بخش بانک مدارک — فرم پایین هم متناسب با بخش انتخابی عوض می‌شود */
   const switchSection = (next: "texts" | "files") => {
+    if (saveLock.current) return;
+    if (next === section) return;
+    if ((file || editing !== null || form.label.trim() || form.value.trim()) &&
+        !confirm("تغییر بخش، فرم ذخیره‌نشده را پاک می‌کند. ادامه می‌دهید؟")) return;
     setSection(next);
     setGroup("");
-    if (next === "texts" && file) resetForm();
+    resetForm();
   };
 
   const save = async () => {
+    if (saveLock.current) return;
+    saveLock.current = true;
     setBusy(true);
     setErr("");
     setMsg("");
@@ -140,12 +148,13 @@ export default function VaultPage() {
     } catch (e: any) {
       setErr(e.message);
     } finally {
+      saveLock.current = false;
       setBusy(false);
     }
   };
 
   const remove = async (it: VaultItem) => {
-    if (!confirm(`«${it.label}» از بانک مدارک حذف شود؟`)) return;
+    if (saveLock.current || !confirm(`«${it.label}» از بانک مدارک حذف شود؟`)) return;
     try {
       await api.del(`/api/vault/${it.id}`);
       if (editing === it.id) resetForm();
@@ -156,7 +165,7 @@ export default function VaultPage() {
   };
 
   const startEdit = (it: VaultItem) => {
-    if (it.kind === "file") return;
+    if (saveLock.current || it.kind === "file") return;
     setSection("texts");
     setEditing(it.id);
     setForm({ label: it.label, value: it.value, groupName: it.groupName });
@@ -488,10 +497,10 @@ export default function VaultPage() {
                 onClick={save}
               >
                 <Icon name="check" size={15} />
-                {editing ? "ذخیره" : "افزودن"}
+                {busy ? "در حال ذخیره..." : editing ? "ذخیره" : "افزودن"}
               </button>
               {editing && (
-                <button className="btn-ghost" onClick={resetForm}>
+                <button className="btn-ghost" disabled={busy} onClick={resetForm}>
                   انصراف
                 </button>
               )}

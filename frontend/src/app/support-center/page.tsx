@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useWorkspaceHeader } from "@/components/WorkspaceHeader";
 import SupportChat from "@/components/SupportChat";
@@ -24,6 +24,7 @@ export default function SupportCenterPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState("");
   const load = useCallback(
     () =>
@@ -46,7 +47,8 @@ export default function SupportCenterPage() {
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !body.trim() || busy) return;
+    if (!title.trim() || !body.trim() || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -62,6 +64,7 @@ export default function SupportCenterPage() {
     } catch (e: any) {
       setError(e.message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };

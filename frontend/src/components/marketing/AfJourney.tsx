@@ -54,7 +54,7 @@ export default function AfJourney({
                 <button
                   type="button"
                   aria-pressed={activeIndex === index}
-                  onClick={() => setSelected(index)}
+                  onClick={() => { setSelected(index); setIsPlaying(false); }}
                 >
                   <span className="af-step-number">{numberFa(index + 1)}</span>
                   <span>
@@ -68,7 +68,12 @@ export default function AfJourney({
           </ol>
           <div className="af-order-demo">
             <div className="af-order-top">
-              <span>پنل سفارش آفاق</span>
+              <span>نمونه مراحل سفارش</span>
+              {stepCount > 1 && (
+                <button type="button" className="af-journey-control" onClick={() => setIsPlaying((playing) => !playing)}>
+                  {isPlaying ? "توقف نمایش خودکار" : "نمایش خودکار"}
+                </button>
+              )}
             </div>
             <div aria-live={isPlaying ? "off" : "polite"}>
               <div className="af-order-panel" key={activeIndex}>
