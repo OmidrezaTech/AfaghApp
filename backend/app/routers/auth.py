@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -105,7 +106,7 @@ async def request_otp(body: RequestOtp, db: AsyncSession = Depends(get_db)):
 
     resp = {"ok": True, "resendAfter": cooldown_seconds}
     # کد در حالت آزمایشی یا در زمان فعال شدن حالت پشتیبان پیامک برگردانده می‌شود
-    if test_mode or code == "12345":
+    if test_mode:
         resp["devCode"] = code
     return resp
 
@@ -183,7 +184,7 @@ async def login_password(body: LoginPassword, db: AsyncSession = Depends(get_db)
         raise HTTPException(400, "رمز عبور برای این شماره تنظیم نشده است")
     from app.core.security import verify_password
 
-    if not verify_password(body.password, user.password_hash):
+    if not await asyncio.to_thread(verify_password, body.password, user.password_hash):
         logger.warning("❌ رمز عبور اشتباه  phone=%s", phone)
         raise HTTPException(status_code=400, detail="رمز عبور اشتباه است")
     if user.status != AccountStatus.ACTIVE:

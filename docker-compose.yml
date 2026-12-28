@@ -54,6 +54,8 @@ services:
       UPLOAD_DIR: /app/uploads
       CORS_ORIGINS: "https://${DOMAIN:-afaghapp.ir},http://${DOMAIN:-afaghapp.ir},http://localhost:3000,http://127.0.0.1:3000"
       LOG_DIR: /app/logs
+    volumes:
+      - backend_secrets:/app/secrets
     restart: unless-stopped
     depends_on:
       postgres:
@@ -128,3 +130,4 @@ volumes:
   uploads_data:
   caddy_data:
   caddy_config:
+  backend_secrets:

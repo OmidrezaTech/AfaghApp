@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.passwords import hash_password, verify_password
 from app.core.permissions import (
     ALL_PERMISSION_KEYS,
     PERMISSION_GROUPS,

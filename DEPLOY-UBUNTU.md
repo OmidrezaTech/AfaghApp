@@ -39,7 +39,7 @@ bash deploy-server.sh --manual --server-ip YOUR_SERVER_IPV4
 
 ### دریافت از Git و نصب خودکار
 
-مخزن خصوصی است؛ با حساب دارای دسترسی آن را دریافت کنید یا فایل‌های پروژه را روی سرور کپی کنید. ورود Git را روی خود سرور انجام دهید و توکن را در فایل پروژه یا فرمان ذخیره نکنید.
+مخزن اصلی `OmidrezaTech/AfaghApp` است. اگر دسترسی Git نیاز به احراز هویت داشت، ورود را روی خود سرور انجام دهید و توکن را در فایل پروژه یا فرمان ذخیره نکنید.
 
 ```bash
 sudo apt-get update
@@ -81,7 +81,22 @@ bash deploy-server.sh --check --server-ip YOUR_SERVER_IPV4
 https://afaghapp.ir/setup
 ```
 
-تنظیمات سرویس پیامک را در نصب اولیه وارد کنید. `DEBUG=false` است؛ کد ثابت فقط وقتی فعال می‌شود که خودتان حالت تست پیامک را از نصب یا تنظیمات روشن کنید.
+در فرم Setup، گزینه «اتصال به ملی‌پیامک» را انتخاب کنید. نوع اتصال باید با منشأ کلید مطابقت داشته باشد:
+
+| نوع اتصال | اطلاعات لازم |
+|---|---|
+| کنسول ملی‌پیامک | API Key از console.melipayamak.com و شناسه الگوی OTP تأییدشده؛ نام کاربری لازم نیست |
+| وب‌سرویس قدیمی | نام کاربری و API Key وب‌سرویس (نه رمز ورود پنل و نه کلید کنسول)، شناسه الگوی OTP تأییدشده |
+
+- فقط خود کلید را در فیلد وارد کنید، نه آدرس کامل API. فاصله ابتدا و انتها حذف می‌شود.
+- سرشماره برای ارسال الگوی OTP لازم نیست؛ برای پیامک متن آزاد شماره مجاز خود را ثبت کنید.
+- شناسه پیش‌فرض 378438 صرفاً مقدار پیش‌فرض پروژه است؛ از معتبر و تأییدشده بودن آن برای حساب خود مطمئن شوید. الگو باید یک متغیر کد داشته باشد.
+- شماره مالک و رمز عبور اضطراری پنل را وارد کنید، ارسال OTP را بزنید و کد واقعی دریافت‌شده را ثبت کنید. تنظیمات پیامک پس از تأیید OTP ذخیره می‌شوند.
+- اگر Setup قبلاً تکمیل شده، از /login با رمز مدیر وارد شوید و در تنظیمات کلان سیستم نوع اتصال و کلید صحیح را ذخیره و تست کنید. Setup را با پاک کردن دیتابیس باز نکنید.
+- حالت تست کد ثابت را در سرور عمومی فعال نکنید. Origin یک کنترل مرورگر است، نه احراز هویت مالک. راه‌اندازی اولیه را فقط با دسترسی محدود (مثلاً IP مالک در فایروال یا پراکسی) انجام دهید و پس از تکمیل Setup دسترسی عمومی را باز کنید.
+- رد کلید توسط سرویس خارجی، IP غیرمجاز، شارژ ناکافی یا عدم تأیید الگو به تنظیمات حساب ملی‌پیامک هم وابسته است. کلید را برای پشتیبانی ارسال نکنید؛ فقط متن خطا را بفرستید.
+
+کلید رمزگذاری تنظیمات SMS اکنون در volume ماندگار `afaghapp_backend_secrets` قرار می‌گیرد. در اولین ارتقا، `deploy-server.sh` قبل از بازسازی کانتینر، کلید نسخه قدیمی موجود را به volume منتقل می‌کند. اگر کانتینر قبلی قبلاً حذف شده و کلید آن قابل بازیابی نیست، کلید API را دوباره در Setup یا پنل مدیریت وارد کنید. هیچ نیازی به حذف دیتابیس نیست.
 
 ایمیل SSL از قبل تنظیم است. برای دامنه یا ایمیل متفاوت:
 
@@ -100,8 +115,9 @@ bash deploy-server.sh -- logs --tail=100 caddy
 bash deploy-server.sh -- logs --tail=100 backend frontend
 
 # به‌روزرسانی؛ ابتدا از داده‌ها پشتیبان بگیرید
-git pull --ff-only
-bash deploy-server.sh
+git status --short
+git pull --ff-only origin main
+bash deploy-server.sh --manual
 
 # توقف و اجرای مجدد؛ داده‌ها باقی می‌مانند
 bash deploy-server.sh -- stop
@@ -131,8 +147,21 @@ bash deploy-server.sh -- stop caddy frontend backend
 bash deploy-server.sh -- exec -T postgres pg_dump -U afaq -d afaq_db -Fc > "$backup_dir/database.dump"
 bash deploy-server.sh -- run --rm --no-deps -T backend \
   python -c 'import tarfile,sys; t=tarfile.open(fileobj=sys.stdout.buffer,mode="w|gz"); t.add("/app/uploads",arcname="uploads"); t.close()' > "$backup_dir/uploads.tar.gz"
+# کلید رمزگذاری پیامک: روی نسخه جدید volume ماندگار دارد.
+bash deploy-server.sh -- run --rm --no-deps -T backend \
+  python -c 'import tarfile,sys; t=tarfile.open(fileobj=sys.stdout.buffer,mode="w|gz"); t.add("/app/secrets",arcname="secrets"); t.close()' > "$backup_dir/backend-secrets.tar.gz"
 cp "$HOME/.local/state/afaghapp/runtime.conf" "$backup_dir/runtime.conf"
 bash deploy-server.sh
+```
+
+در نسخه‌های قبل از این اصلاح، کلید SMS در لایه کانتینر backend بود، نه volume. پیش از اولین ارتقا و در صورت وجود آن، با شناسه کانتینر آن را جداگانه در فضای خصوصی پشتیبان بگیرید:
+
+```bash
+# این دستور از کانتینر قدیمی موجود می‌خواند؛ بدون نمایش کلید
+backend_id=$(bash deploy-server.sh -- ps -a -q backend)
+# اگر فایل وجود دارد:
+sudo docker cp "$backend_id:/app/secrets/sms-settings.key" - | tar -xO > "$backup_dir/sms-settings.key"
+chmod 600 "$backup_dir/sms-settings.key"
 ```
 
 پشتیبان دیتابیس، آپلود و فایل کلیدها را در فضای امن خارج از VPS هم نگه دارید. برای انتقال کامل سرور، volumeهای Caddy را هم حفظ کنید؛ حذف آن‌ها می‌تواند باعث صدور مجدد گواهی شود. در صورت استفاده از `AFAGH_STATE_DIR`، فایل کلیدها را از همان مسیر بردارید. بازیابی دیتابیس روی دادهٔ موجود باید با برنامهٔ مشخص و پس از بررسی پشتیبان انجام شود.
@@ -148,12 +177,29 @@ bash deploy-server.sh
 | گواهی HTTPS تأیید نشد | لاگ Caddy، DNS هر دو نام، AAAA، CAA و دسترسی بیرونی به پورت‌های ۸۰ و ۴۴۳ را بررسی کنید. |
 | build شکست خورد | دسترسی به ECR Public، رجیستری npm و PyPI، resolver و فضای دیسک سرور را بررسی و دوباره اجرا کنید. |
 | سرویس unhealthy است | `bash deploy-server.sh -- ps` و لاگ همان سرویس را بخوانید. |
+| API Key رد می‌شود | نوع اتصال (کنسول یا قدیمی)، کلید و Body ID همان حساب، مجوز IP سرور و اعتبار پنل را بررسی کنید؛ متن خطا را بدون کلید ارسال کنید. |
 | فایل کلیدها گم شده | `runtime.conf` همان نصب را از پشتیبان بازیابی کنید؛ کلیدهای جدید نسازید. |
 
-آزمون‌های اسکریپت بدون نصب Docker یا تغییر داده‌های واقعی با `python3 scripts/test-deploy-server.py` اجرا می‌شوند. روی دستگاه توسعه، `start-demo.sh` همچنان محیط محلی مستقل روی پورت ۳۰۰۱ را اجرا می‌کند؛ اسکریپت سرور را روی دستگاه توسعه برای اجرای عادی به کار نبرید.
+آزمون‌های اسکریپت بدون نصب Docker یا تغییر داده‌های واقعی با `python3 scripts/test-deploy-server.py` اجرا می‌شوند. برای آزمون رگرسیون Setup و قرارداد پیامک (بدون ارسال واقعی) پس از نصب وابستگی‌های backend، `cd backend && python -m unittest discover -s tests -v` را اجرا کنید.
+
+روی دستگاه توسعه، `start-demo.sh` همچنان محیط محلی مستقل روی پورت ۳۰۰۱ را اجرا می‌کند؛ اسکریپت سرور را روی دستگاه توسعه برای اجرای عادی به کار نبرید.
 
 ## منابع رسمی
 
 - [نصب Docker Engine روی Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
 - [HTTPS خودکار Caddy و پیش‌نیازهای DNS و شبکه](https://caddyserver.com/docs/automatic-https)
 - [گزینهٔ email برای حساب صدور گواهی](https://caddyserver.com/docs/caddyfile/options#email)
+
+## گیت پذیرش نسخه پیش از Commit / استقرار
+
+در محیط توسعه که Docker daemon، Docker Compose، Node.js، Google Chrome و Playwright در دسترس هستند، از ریشه پروژه اجرا کنید:
+
+```bash
+bash scripts/run-release-qa.sh --live
+```
+
+اگر Playwright در مسیر دیگری نصب شده است، مقدار `PLAYWRIGHT_PATH` را مسیر پوشه پکیج Playwright بگذارید. پورت پیش‌فرض محلی QA برابر 3101 است (قابل تغییر با `QA_PORT`).
+
+این فرمان پروژه Docker تصادفی و جدا از Production و Demo می‌سازد؛ از دیتابیس واقعی یا `runtime.conf` استفاده نمی‌کند. Build دقیق backend/frontend، آزمون‌های backend با PostgreSQL و Redis واقعی و پاسخ‌های شبیه‌سازی‌شده ملی‌پیامک، Typecheck، سلامت HTTP، حفظ کلید پس از بازسازی کانتینر و تست‌های مرورگری را اجرا می‌کند. در پایان `--live` با تأیید صریح شما فقط یک پیامک واقعی به شماره خودتان می‌فرستد؛ API Key و کد دریافتی مخفی وارد می‌شوند و در دیتابیس ذخیره نمی‌شوند. هزینه پیامک با حساب خودتان است. پس از خروج، فقط منابع پروژه QA تصادفی همان اجرا حذف می‌شوند.
+
+`RELEASE QA: PASS (including actual OTP delivery)` شرط تأیید نهایی است. بدون `--live` هیچ پیامک واقعی ارسال نمی‌شود و پذیرش درگاه بیرونی انجام نشده است. در صورت خطا، Commit/Push را تا اصلاح علت متوقف کنید. کلید API و OTP را در چت، Git یا فایل لاگ قرار ندهید.

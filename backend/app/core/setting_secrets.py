@@ -10,8 +10,12 @@ SECRET_SETTING_KEYS = {"melipayamak_api_key"}
 _PREFIX = "enc:v1:"
 
 
+def _key_path() -> Path:
+    return Path(__file__).resolve().parents[2] / "secrets" / "sms-settings.key"
+
+
 def _cipher() -> Fernet:
-    path = Path(__file__).resolve().parents[2] / "secrets" / "sms-settings.key"
+    path = _key_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

@@ -47,6 +47,7 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str, str]] = [
     ("users", "institute_id", "INTEGER", "INTEGER"),
     ("users", "avatar_file", "VARCHAR(255)", "VARCHAR(255)"),
     ("users", "permissions_json", "TEXT", "TEXT"),
+    ("users", "password_hash", "VARCHAR(255)", "VARCHAR(255)"),
     ("institutes", "sheba", "VARCHAR(26)", "VARCHAR(26)"),
     ("institutes", "founded_at", "VARCHAR(10)", "VARCHAR(10)"),
     ("institutes", "owners_json", "TEXT", "TEXT"),

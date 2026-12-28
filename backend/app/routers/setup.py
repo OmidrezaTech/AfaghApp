@@ -1,10 +1,12 @@
 """راه‌اندازی یک‌باره مالک و پیامک در اولین اجرای برنامه."""
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import secrets
 import time
-from urllib.parse import urlparse
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -12,15 +14,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.sms_protocol import valid_body_id
+from app.setup_protocol import trusted_setup_origin
 from app.database import get_db
 from app.core.setting_secrets import encrypt_setting
 from app.models.settings import SystemSetting
 from app.models.user import AccountStatus, User, UserRole
 from app.services.cache import cache
 from app.services.sms import (
-    is_melipayamak_active,
+    _generate_otp,
+    _meli_config_error,
+    send_melipayamak_pattern,
     otp_resend_cooldown_seconds,
-    send_otp_sms,
 )
 
 router = APIRouter(prefix="/api/setup", tags=["first-run setup"])
@@ -29,11 +34,12 @@ class BeginSetup(BaseModel):
     phone: str = Field(min_length=10, max_length=15)
     firstName: str = Field(min_length=2, max_length=60)
     lastName: str = Field(min_length=2, max_length=60)
+    smsApiMode: Literal["legacy", "console"] = "legacy"
     smsUser: str = ""
-    smsApiKey: str = ""
+    smsApiKey: str = Field(default="", repr=False)
     smsSender: str = ""
     otpBodyId: str = "378438"
-    testMode: bool = True
+    testMode: bool = False
 
 
 class CompleteSetup(BaseModel):
@@ -68,21 +74,7 @@ async def _authorize(db: AsyncSession, origin: str | None) -> None:
     # Allow first-run setup from the configured HTTPS site as well as local
     # development. Do not trust Host/X-Forwarded-Host: compare the browser's
     # Origin against the explicit CORS allowlist instead.
-    parsed_origin = urlparse(origin or "")
-    origin_host = (parsed_origin.hostname or "").lower().rstrip(".")
-    local_hosts = {"localhost", "127.0.0.1", "::1"}
-    is_local_origin = origin_host in local_hosts and parsed_origin.scheme in {"http", "https"}
-
-    allowed_https_origins = set()
-    for configured_origin in settings.CORS_ORIGINS.split(","):
-        parsed_allowed = urlparse(configured_origin.strip())
-        if parsed_allowed.scheme == "https" and parsed_allowed.hostname:
-            allowed_https_origins.add(
-                (parsed_allowed.scheme, parsed_allowed.hostname.lower().rstrip("."), parsed_allowed.port)
-            )
-
-    origin_key = (parsed_origin.scheme, origin_host, parsed_origin.port)
-    if not is_local_origin and origin_key not in allowed_https_origins:
+    if not trusted_setup_origin(origin, settings.CORS_ORIGINS):
         raise HTTPException(
             403,
             "برای راه‌اندازی اولیه از نشانی امن و اصلی سامانه (https) استفاده کنید",
@@ -117,21 +109,33 @@ async def request_setup_otp(
     phone = _normalize_phone(body.phone)
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
-    if not body.testMode and (not body.smsUser.strip() or not body.smsApiKey.strip()):
-        raise HTTPException(400, "برای ارسال واقعی، نام کاربری و API Key لازم است")
+    cfg = {
+        "mode": body.smsApiMode,
+        "user": body.smsUser.strip(),
+        "api_key": body.smsApiKey.strip(),
+        "sender": body.smsSender.strip(),
+    }
+    body_id = body.otpBodyId.strip()
+    if not body.testMode:
+        if len(cfg["api_key"].encode("utf-8")) > 256 or cfg["api_key"].startswith("enc:v1:"):
+            raise HTTPException(400, "مقدار API Key معتبر نیست")
+        problem = _meli_config_error(cfg, need_sender=False)
+        if problem:
+            raise HTTPException(400, problem)
+        if not valid_body_id(body_id):
+            raise HTTPException(400, "شناسه الگوی OTP باید عدد مثبت و تأییدشده باشد")
 
-    # تنظیمات خصوصی در دیتابیس می‌مانند و API آن‌ها را هرگز بازنمی‌گرداند.
+    # Stage the encrypted credential until this exact setup OTP is verified.
+    # Failed sends and cooldown responses must not overwrite live settings.
     config_values = {
-        "melipayamak_user": body.smsUser.strip(),
-        "melipayamak_api_key": body.smsApiKey.strip(),
-        "melipayamak_sender": body.smsSender.strip(),
-        "melipayamak_otp_body_id": body.otpBodyId.strip() or "378438",
+        "melipayamak_api_mode": cfg["mode"],
+        "melipayamak_user": cfg["user"],
+        "melipayamak_api_key": encrypt_setting("melipayamak_api_key", cfg["api_key"]) if not body.testMode else "",
+        "melipayamak_sender": cfg["sender"],
+        "melipayamak_otp_body_id": body_id or "378438",
         "melipayamak_enabled": "false" if body.testMode else "true",
         "sms_debug_mode": "true" if body.testMode else "false",
     }
-    for key, value in config_values.items():
-        await _setting(db, key, value)
-    await db.commit()
 
     cooldown_key = f"setup-otp:{phone}"
     cooldown_seconds = await otp_resend_cooldown_seconds(db)
@@ -146,10 +150,24 @@ async def request_setup_otp(
             f"برای درخواست دوباره کد، {retry_after} ثانیه صبر کنید",
             headers={"Retry-After": str(retry_after)},
         )
-    ok, code = await send_otp_sms(db, phone)
-    if not ok:
-        await cache.delete(cooldown_key)
-        raise HTTPException(502, f"ارسال OTP انجام نشد: {code}")
+    code = settings.DEBUG_FIXED_OTP if body.testMode else _generate_otp()
+    if not body.testMode:
+        try:
+            ok, message = await send_melipayamak_pattern(
+                db, phone, [code], body_id=body_id, config=cfg,
+            )
+        except Exception:
+            await cache.delete(cooldown_key)
+            logger.error("Initial setup SMS transport failed")
+            raise HTTPException(502, "ارتباط با سرویس پیامک ناموفق بود")
+        if not ok:
+            await cache.delete(cooldown_key)
+            raise HTTPException(502, f"ارسال OTP انجام نشد: {message}")
+    await cache.set(
+        f"setup-challenge:{phone}",
+        json.dumps({"code": code, "config": config_values, "nonce": secrets.token_hex(16)}),
+        ttl=settings.OTP_EXPIRE_SECONDS,
+    )
     response = {"ok": True, "resendAfter": cooldown_seconds, "testMode": body.testMode}
     if body.testMode:
         response["devCode"] = code
@@ -168,11 +186,21 @@ async def complete_setup(
     if len(body.firstName.strip()) < 2 or len(body.lastName.strip()) < 2:
         raise HTTPException(400, "نام و نام خانوادگی مالک را کامل وارد کنید")
     owner_full_name = f"{body.firstName.strip()} {body.lastName.strip()}".strip()
+    if body.password is not None and (len(body.password) < 6 or len(body.password.encode("utf-8")) > 1024 or not body.password.strip()):
+        raise HTTPException(400, "رمز عبور باید حداقل ۶ کاراکتر و حداکثر ۱۰۲۴ بایت باشد")
     code = body.code.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
-    saved = await cache.get(f"otp:{phone}")
-    if not code.isdigit() or not saved or not secrets.compare_digest(str(saved), code):
+    raw = await cache.get(f"setup-challenge:{phone}")
+    challenge = json.loads(raw) if raw else {}
+    saved = challenge.get("code")
+    if not saved:
         raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
-    await cache.delete(f"otp:{phone}")
+    # Scope the attempt counter to this challenge, so resending starts fresh.
+    # Do not compare non-ASCII strings using compare_digest (raises TypeError).
+    attempts_key = f"setup-attempts:{phone}:{challenge.get('nonce', 'legacy')}"
+    if await cache.incr(attempts_key, ttl=settings.OTP_EXPIRE_SECONDS) > 5:
+        raise HTTPException(429, "تعداد تلاش‌های تایید بیش از حد مجاز است؛ کد جدید درخواست کنید")
+    if len(code) != 5 or not code.isascii() or not code.isdigit() or not secrets.compare_digest(str(saved), code):
+        raise HTTPException(400, "کد تایید نامعتبر یا منقضی شده است")
 
     setup_marker = await db.scalar(
         select(SystemSetting)
@@ -192,18 +220,19 @@ async def complete_setup(
     from app.core.security import hash_password
     if user is None:
         user = User(phone=phone, full_name=owner_full_name, role=UserRole.ADMIN, status=AccountStatus.ACTIVE)
-        if body.password and body.password.strip():
-            user.password_hash = hash_password(body.password.strip())
+        if body.password is not None:
+            user.password_hash = await asyncio.to_thread(hash_password, body.password)
         db.add(user)
     else:
         user.full_name = owner_full_name
         user.role = UserRole.ADMIN
         user.status = AccountStatus.ACTIVE
-        if body.password and body.password.strip():
-            user.password_hash = hash_password(body.password.strip())
+        if body.password is not None:
+            user.password_hash = await asyncio.to_thread(hash_password, body.password)
+    for key, value in challenge["config"].items():
+        await _setting(db, key, value)
     await _setting(db, "first_run_setup_complete", "true")
-    if await is_melipayamak_active(db):
-        await _setting(db, "sms_debug_mode", "false")
     await db.commit()
+    await cache.delete(f"setup-challenge:{phone}")
     logger.info("First-run setup completed; owner account created")
     return {"ok": True, "message": "راه‌اندازی تکمیل شد؛ اکنون با شماره مالک وارد شوید."}

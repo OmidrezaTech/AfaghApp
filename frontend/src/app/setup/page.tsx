@@ -12,11 +12,13 @@ export default function FirstRunSetupPage() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
+  const [smsApiMode, setSmsApiMode] = useState<"console" | "legacy">("console");
+  const [showApiKey, setShowApiKey] = useState(false);
   const [smsUser, setSmsUser] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
   const [sender, setSender] = useState("");
   const [bodyId, setBodyId] = useState("378438");
-  const [testMode, setTestMode] = useState(true);
+  const [testMode, setTestMode] = useState(false);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState("");
   const [remaining, setRemaining] = useState(0);
@@ -49,18 +51,17 @@ export default function FirstRunSetupPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phone, firstName, lastName, smsUser, smsApiKey,
+          phone, firstName, lastName, smsApiMode, smsUser: smsUser.trim(), smsApiKey: smsApiKey.trim(),
           smsSender: sender, otpBodyId: bodyId, testMode,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok !== true) {
         const retryAfter = Number(response.headers.get("Retry-After"));
         if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
           setRemaining(retryAfter);
-          setStep("otp");
         }
-        throw new Error(data.detail || "درخواست کد انجام نشد");
+        throw new Error(typeof data.detail === "string" ? data.detail : "اطلاعات واردشده معتبر نیست");
       }
       setDevCode(data.devCode || "");
       setRemaining(data.resendAfter ?? 180);
@@ -82,8 +83,12 @@ export default function FirstRunSetupPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, code, firstName, lastName, password }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "تکمیل راه‌اندازی انجام نشد");
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok !== true) throw new Error(typeof data.detail === "string" ? data.detail : "تکمیل راه‌اندازی انجام نشد");
+      setSmsApiKey("");
+      setPassword("");
+      setCode("");
+      setDevCode("");
       setStep("done");
     } catch (e: any) {
       setError(e.message);
@@ -122,7 +127,7 @@ export default function FirstRunSetupPage() {
                     <label className="space-y-2 text-sm font-semibold">نام خانوادگی مالک<input className={field} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} required /></label>
                   </div>
                   <label className="block space-y-2 text-sm font-semibold">شماره همراه مالک<input className={field} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(normalizeDigits(e.target.value))} placeholder="0912…" required /></label>
-                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="حداقل ۶ کاراکتر" required /></label>
+                  <label className="block space-y-2 text-sm font-semibold">رمز عبور پنل مدیریت (ورود اضطراری بدون اس‌ام‌اس)<input className={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="حداقل ۶ کاراکتر" minLength={6} required /></label>
 
                   <fieldset className="space-y-3 rounded-xl border border-line p-4">
                     <legend className="px-1 text-sm font-bold">روش ارسال OTP</legend>
@@ -138,14 +143,17 @@ export default function FirstRunSetupPage() {
 
                   {!testMode && <div className="space-y-4 rounded-xl border border-line p-4">
                     <h2 className="font-bold">تنظیم پنل ملی‌پیامک</h2>
-                    <label className="block space-y-2 text-sm">نام کاربری پنل<input className={field} autoComplete="username" value={smsUser} onChange={(e) => setSmsUser(e.target.value)} required /></label>
-                    <label className="block space-y-2 text-sm">API Key ملی‌پیامک<input className={field} dir="ltr" type="password" autoComplete="off" value={smsApiKey} onChange={(e) => setSmsApiKey(e.target.value)} required /></label>
+                    <label className="block space-y-2 text-sm">نوع API<select className={field} value={smsApiMode} onChange={(e) => setSmsApiMode(e.target.value as "console" | "legacy")}><option value="console">کنسول ملی‌پیامک (فقط API Key)</option><option value="legacy">وب‌سرویس قدیمی (نام کاربری + API Key)</option></select></label>
+                    {smsApiMode === "legacy" && <label className="block space-y-2 text-sm">نام کاربری پنل<input className={field} autoComplete="username" value={smsUser} onChange={(e) => setSmsUser(e.target.value)} required /></label>}
+                    <label className="block space-y-2 text-sm">API Key ملی‌پیامک<input className={field} dir="ltr" type={showApiKey ? "text" : "password"} autoComplete="new-password" spellCheck={false} value={smsApiKey} onChange={(e) => setSmsApiKey(e.target.value)} required /></label>
+                    <button type="button" className="text-sm text-accent" onClick={() => setShowApiKey((value) => !value)}>{showApiKey ? "پنهان کردن کلید" : "نمایش کلید"}</button>
+                    <p className="text-xs leading-6 text-muted">{smsApiMode === "console" ? "کلید کنسول را وارد کنید؛ لینک کامل API یا رمز ورود پنل را وارد نکنید." : "کلید وب‌سرویس قدیمی را وارد کنید، نه کلید کنسول."}</p>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="space-y-2 text-sm">سرشماره پیامک<input className={field} value={sender} onChange={(e) => setSender(e.target.value)} /></label>
+                      <label className="space-y-2 text-sm">سرشماره پیامک (اختیاری برای OTP)<input className={field} value={sender} onChange={(e) => setSender(e.target.value)} /></label>
                       <label className="space-y-2 text-sm">شناسه الگوی OTP<input className={field} inputMode="numeric" value={bodyId} onChange={(e) => setBodyId(normalizeDigits(e.target.value))} required /></label>
                     </div>
                   </div>}
-                  <button className="btn-primary w-full" disabled={busy}>{busy ? "در حال ارسال…" : testMode ? "ادامه و دریافت کد تست" : "ارسال کد OTP"}</button>
+                  <button className="btn-primary w-full" disabled={busy || remaining > 0}>{busy ? "در حال ارسال…" : remaining > 0 ? `ارسال مجدد تا ${formatOtpCountdown(remaining)}` : testMode ? "ادامه و دریافت کد تست" : "ارسال کد OTP"}</button>
                 </form>
               ) : (
                 <form className="space-y-4" onSubmit={finish}>

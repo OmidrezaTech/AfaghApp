@@ -11,6 +11,7 @@ from app.config import settings
 from app.models.content import BlogCategory, BlogPost
 from app.models.services import ServiceItem, ServiceType
 from app.models.settings import SystemSetting
+from app.models.user import User, UserRole
 from app.services.public_notices import seed_public_notices
 
 logger = logging.getLogger("afagh.seed")
@@ -30,6 +31,7 @@ DEFAULT_SETTINGS: list[tuple[str, str, str, bool]] = [
     # با فعال‌شدن ملی پیامک خودکار خاموش می‌شود (بدون نیاز به ری‌استارت).
     ("sms_debug_mode", "false", "حالت آزمایشی ورود (کد ثابت، بدون پیامک)", False),
     ("melipayamak_enabled", "false", "ارسال پیامک ملی فعال است؟", False),
+    ("melipayamak_api_mode", "legacy", "نوع اتصال ملی‌پیامک", False),
     ("melipayamak_user", "", "نام کاربری ملی پیامک", False),
     ("melipayamak_api_key", "", "کلید API ملی پیامک", False),
     ("melipayamak_sender", "", "شماره فرستنده ملی پیامک", False),
@@ -371,6 +373,12 @@ async def seed_defaults(db: AsyncSession) -> None:
     for key, value, label, is_public in DEFAULT_SETTINGS:
         existing = await db.scalar(select(SystemSetting).where(SystemSetting.key == key))
         if existing is None:
+            # Older installations without a setup marker may already have an
+            # owner. Do not reopen first-run setup during an upgrade.
+            if key == "first_run_setup_complete":
+                admin = await db.scalar(select(User.id).where(User.role == UserRole.ADMIN).limit(1))
+                if admin is not None:
+                    value = "true"
             db.add(SystemSetting(key=key, value=value, label=label, is_public=is_public))
         elif key == "support_phone" and existing.value == "021-0000000":
             existing.value = SUPPORT_PHONE

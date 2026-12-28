@@ -93,6 +93,12 @@ async def update_setting(
     اگر مقدار ارسالی خالی باشد ولی تنظیم حساس از قبل مقدار داشته باشد، مقدار
     قبلی حفظ می‌شود — تا پنل با رمزِ نمایش‌داده‌نشده، رمز واقعی را پاک نکند.
     """
+    if body.key == "melipayamak_api_mode" and body.value not in {"legacy", "console"}:
+        raise HTTPException(400, "نوع اتصال ملی‌پیامک نامعتبر است")
+    if body.key == "melipayamak_api_key":
+        body.value = body.value.strip()
+        if len(body.value.encode("utf-8")) > 256 or body.value.startswith("enc:v1:"):
+            raise HTTPException(400, "مقدار API Key معتبر نیست")
     if body.key in {"sms_new_job_start_time", "sms_new_job_end_time"}:
         try:
             from datetime import datetime

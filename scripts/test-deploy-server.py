@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "deploy-server.sh"
 MOCK_TOOL = r'''#!/usr/bin/env python3
-import json, os, sys
+import io, json, os, sys, tarfile
 from pathlib import Path
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
@@ -26,6 +26,24 @@ if tool == "docker":
     if args[:2] == ["ps", "-q"]:
         if os.environ.get("MOCK_WEB_CONTAINER"):
             print(os.environ["MOCK_WEB_CONTAINER"])
+    if "ps" in args and args[-3:] == ["-a", "-q", "backend"]:
+        if os.environ.get("MOCK_OLD_BACKEND"):
+            print("old-backend")
+    if args[:1] == ["inspect"] and "/app/secrets" in args[2]:
+        if os.environ.get("MOCK_SECRETS_MOUNT"):
+            print("afaghapp_backend_secrets")
+        sys.exit(0)
+    if args[:1] == ["cp"] and args[1] == "old-backend:/app/secrets/sms-settings.key":
+        content = b"fake-key-for-deploy-test"
+        with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+            info = tarfile.TarInfo("sms-settings.key")
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+        sys.exit(0)
+    if "run" in args and "--no-deps" in args and "backend" in args and "python" in args:
+        assert sys.stdin.buffer.read() == b"fake-key-for-deploy-test"
+        if os.environ.get("MOCK_KEY_CONFLICT"):
+            sys.exit(1)
     if args[:1] == ["inspect"]:
         own = os.environ.get("MOCK_WEB_CONTAINER") == "own-caddy"
         print(("afaghapp" if own else "another-app")
@@ -195,6 +213,25 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(any("up" in call["args"] for call in self.calls()))
         self.run_script()
         self.assertEqual(self.values(), first)
+
+    def test_existing_backend_key_migrates_before_recreation(self):
+        self.run_script(MOCK_OLD_BACKEND="1")
+        calls = [call["args"] for call in self.calls()]
+        copied = next(i for i, args in enumerate(calls) if args[:1] == ["cp"])
+        migrated = next(i for i, args in enumerate(calls) if "run" in args and "backend" in args and "python" in args)
+        started = next(i for i, args in enumerate(calls) if "up" in args)
+        self.assertLess(copied, migrated)
+        self.assertLess(migrated, started)
+        self.assertFalse(list(self.state.glob(".sms-key.*")))
+
+    def test_already_mounted_key_is_not_copied(self):
+        self.run_script(MOCK_OLD_BACKEND="1", MOCK_SECRETS_MOUNT="1")
+        self.assertFalse(any(call["args"][:1] == ["cp"] for call in self.calls()))
+
+    def test_conflicting_key_stops_before_recreating_backend(self):
+        self.run_script(success=False, MOCK_OLD_BACKEND="1", MOCK_KEY_CONFLICT="1")
+        self.assertFalse(any("up" in call["args"] for call in self.calls()))
+        self.assertFalse(list(self.state.glob(".sms-key.*")))
 
     def test_unhealthy_stack_does_not_report_https_success(self):
         result = self.run_script(success=False, MOCK_FAIL_HEALTH="1")

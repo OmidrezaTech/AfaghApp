@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.settings import SystemSetting
 
 from app.config import settings
+from app.sms_protocol import valid_console_key as _console_key_valid, valid_body_id, parse_console_response
 
 logger = logging.getLogger("afagh.sms")
 
@@ -39,6 +40,7 @@ MELIPAYAMAK_SEND = f"{MELIPAYAMAK_BASE}/SendSMS"
 MELIPAYAMAK_PATTERN = f"{MELIPAYAMAK_BASE}/BaseServiceNumber"
 MELIPAYAMAK_CREDIT = f"{MELIPAYAMAK_BASE}/GetCredit"
 MELIPAYAMAK_NUMBERS = f"{MELIPAYAMAK_BASE}/GetUserNumbers"
+MELIPAYAMAK_CONSOLE = "https://console.melipayamak.com/api"
 
 # کد الگوی پیش‌فرض (رمز یکبار مصرف آفاق‌اپ)
 DEFAULT_PATTERN_BODY_ID = "378438"
@@ -158,8 +160,9 @@ async def _get_setting(db: AsyncSession | None, key: str) -> str | None:
 
 
 async def _melipayamak_config(db: AsyncSession | None) -> dict[str, str]:
-    """MeliPayamak username plus API Key; no panel password is stored."""
+    """Keep the legacy transport for existing installations; select console explicitly."""
     return {
+        "mode": (await _get_setting(db, "melipayamak_api_mode")) or "legacy",
         "user": (await _get_setting(db, "melipayamak_user")) or settings.MELIPAYAMAK_USER,
         # The provider REST protocol names this request field `password`; its value is the API Key.
         "api_key": (await _get_setting(db, "melipayamak_api_key")) or settings.MELIPAYAMAK_API_KEY,
@@ -191,18 +194,13 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
         resp.raise_for_status()
         data = resp.json()
     except httpx.HTTPStatusError as exc:
-        detail = ""
-        try:
-            detail = exc.response.text[:200]
-        except Exception:  # noqa: BLE001
-            pass
-        logger.error("ملی پیامک پاسخ HTTP %s داد: %s", exc.response.status_code, detail)
+        logger.warning("Legacy SMS HTTP status=%s", exc.response.status_code)
         return False, {}, f"خطای HTTP {exc.response.status_code} از سرویس"
     except ValueError:
         logger.error("ملی پیامک پاسخ JSON معتبر نداد")
         return False, {}, "پاسخ سرویس ملی پیامک قابل خواندن نبود"
     except Exception as exc:  # noqa: BLE001
-        logger.exception("اتصال به ملی پیامک ناموفق بود: %s", exc)
+        logger.warning("Legacy SMS connection failed (%s)", type(exc).__name__)
         return False, {}, "اتصال به سرویس ملی پیامک برقرار نشد"
 
     if not isinstance(data, dict):
@@ -222,8 +220,10 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
         if value_int in PATTERN_ERRORS:
             msg = PATTERN_ERRORS[value_int]
             return False, data, msg
-        if data.get("Value") not in (None, ""):
+        if value_int is not None and value_int > 0 and raw_status in MELI_SUCCESS_STATUS:
             return True, data, "ارسال شد"
+        # Never let an explicit pattern rejection fall through to generic success.
+        return False, data, MELIPAYAMAK_ERRORS.get(raw_status, "ارسال الگوی ملی‌پیامک ناموفق بود")
     if raw_status in MELI_SUCCESS_STATUS - {""}:
         return True, data, "ارسال شد"
     if _as_int(data.get("RetStatus")) == 1:
@@ -238,17 +238,34 @@ async def _post_melipayamak(url: str, payload: dict) -> tuple[bool, dict[str, An
         message = PATTERN_ERRORS.get(value_int)
     if not message:
         message = MELIPAYAMAK_ERRORS.get(raw_status) or (
-            f"خطای سرویس ملی پیامک ({data.get('StrRetStatus')})"
+            "خطای سرویس ملی پیامک"
             if data.get("StrRetStatus")
             else "ارسال ناموفق بود"
         )
-    logger.warning(
-        "ملی پیامک خطا داد: StrRetStatus=%s RetStatus=%s Value=%s",
-        data.get("StrRetStatus"),
-        data.get("RetStatus"),
-        data.get("Value"),
-    )
+    logger.warning("Legacy SMS rejected (status=%s)", _as_int(data.get("RetStatus")))
     return False, data, message
+
+
+async def _call_meli_console(
+    operation: str, api_key: str, payload: dict | None = None,
+) -> tuple[bool, dict[str, Any], str]:
+    """Console transport. Never log the URL, response body or exception text."""
+    if not _console_key_valid(api_key):
+        return False, {}, "کلید کنسول نامعتبر است؛ فقط خود API Key را وارد کنید، نه URL"
+    url = f"{MELIPAYAMAK_CONSOLE}/{operation}/{api_key}"
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
+            if operation.startswith("send/"):
+                response = await client.post(url, json=payload or {})
+            else:
+                response = await client.get(url)
+        data = response.json()
+    except httpx.RequestError as exc:
+        logger.warning("Console SMS network failure (%s)", type(exc).__name__)
+        return False, {}, "اتصال به کنسول ملی‌پیامک برقرار نشد؛ شبکه و IP سرور را بررسی کنید"
+    except ValueError:
+        return False, {}, "پاسخ کنسول ملی‌پیامک قابل خواندن نبود"
+    return parse_console_response(operation, response.status_code, data, api_key)
 
 
 def _meli_config_error(cfg: dict[str, str], *, need_sender: bool = True) -> str | None:
@@ -257,10 +274,12 @@ def _meli_config_error(cfg: dict[str, str], *, need_sender: bool = True) -> str 
     وب‌سرویس خدماتی (الگو) از خط خدماتی اشتراکی خودِ ملی پیامک استفاده می‌کند،
     پس برای آن شماره فرستنده لازم نیست.
     """
-    if not cfg["user"]:
-        return "نام کاربری ملی پیامک ثبت نشده است"
+    if cfg.get("mode", "legacy") == "legacy" and not cfg["user"]:
+        return "نام کاربری وب‌سرویس قدیمی ملی پیامک ثبت نشده است"
     if not cfg["api_key"]:
         return "API Key ملی پیامک ثبت نشده است"
+    if cfg.get("mode") == "console" and not _console_key_valid(cfg["api_key"]):
+        return "فقط API Key کنسول ملی‌پیامک را وارد کنید، نه URL"
     if need_sender and not cfg["sender"]:
         return "شماره فرستنده ملی پیامک ثبت نشده است"
     return None
@@ -274,6 +293,12 @@ async def send_melipayamak(
     problem = _meli_config_error(cfg)
     if problem:
         return False, problem
+
+    if cfg.get("mode") == "console":
+        ok, _, msg = await _call_meli_console(
+            "send/simple", cfg["api_key"], {"to": phone, "from": cfg["sender"], "text": text},
+        )
+        return ok, msg
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_SEND,
@@ -311,6 +336,7 @@ async def send_melipayamak_pattern(
     variables: list[str],
     *,
     body_id: str | None = None,
+    config: dict[str, str] | None = None,
 ) -> tuple[bool, str]:
     """ارسال پیامک با وب‌سرویس خدماتی (الگو).
 
@@ -320,15 +346,21 @@ async def send_melipayamak_pattern(
     مزیت این روش نسبت به متن آزاد: پیامک از خط خدماتی اشتراکی ارسال می‌شود
     و برای پیامک‌های احراز هویت مسیر تحویل مناسب‌تری دارد.
     """
-    cfg = await _melipayamak_config(db)
+    cfg = config if config is not None else await _melipayamak_config(db)
     # الگو از خط خدماتی اشتراکی ملی پیامک می‌رود؛ شماره فرستنده لازم نیست
     problem = _meli_config_error(cfg, need_sender=False)
     if problem:
         return False, problem
 
     body_id = body_id or await pattern_body_id(db)
-    if not body_id.strip().isdigit():
-        return False, f"کد الگو نامعتبر است: {body_id}"
+    if not valid_body_id(body_id):
+        return False, "شناسه الگوی ملی‌پیامک باید یک عدد مثبت معتبر باشد"
+    if cfg.get("mode") == "console":
+        ok, _, msg = await _call_meli_console(
+            "send/shared", cfg["api_key"],
+            {"to": phone, "bodyId": int(body_id), "args": [str(value) for value in variables]},
+        )
+        return ok, msg
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_PATTERN,
@@ -387,20 +419,18 @@ async def send_sms(db: AsyncSession | None, phone: str, text: str) -> tuple[bool
 async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
     """بررسی اتصال و تنظیمات ملی پیامک — برای نمایش در پنل مدیریت."""
     cfg = await _melipayamak_config(db)
-    missing = ["user"] if not cfg["user"] else []
-    if not cfg["api_key"]:
-        missing.append("api_key")
-    if missing:
-        labels = {"user": "نام کاربری", "api_key": "API Key", "sender": "شماره فرستنده"}
-        return {
-            "ok": False,
-            "configured": False,
-            "error": "فیلدهای لازم تکمیل نشده: " + "، ".join(labels[m] for m in missing),
-        }
+    problem = _meli_config_error(cfg, need_sender=False)
+    if problem:
+        return {"ok": False, "configured": False, "error": problem}
+    if cfg.get("mode") == "console":
+        ok, data, msg = await _call_meli_console("receive/credit", cfg["api_key"])
+        if not ok:
+            return {"ok": False, "configured": True, "error": msg}
+        return {"ok": True, "configured": True, "credit": int(float(data["amount"])), "message": msg}
 
     ok, data, msg = await _post_melipayamak(
         MELIPAYAMAK_CREDIT,
-        {"username": cfg["user"], "password": cfg["api_key"]},
+        {"UserName": cfg["user"], "PassWord": cfg["api_key"]},
     )
     if not ok:
         return {"ok": False, "configured": True, "error": msg}
@@ -421,6 +451,8 @@ async def check_connection(db: AsyncSession | None) -> dict[str, Any]:
 async def list_sender_numbers(db: AsyncSession | None) -> dict[str, Any]:
     """شماره‌های مجاز کاربر — کمک می‌کند شماره فرستنده درست انتخاب شود."""
     cfg = await _melipayamak_config(db)
+    if cfg.get("mode") == "console":
+        return {"ok": False, "error": "سرشماره مجاز را از کنسول ملی‌پیامک در تنظیمات وارد کنید"}
     if not (cfg["user"] and cfg["api_key"]):
         return {"ok": False, "error": "نام کاربری یا API Key ثبت نشده است"}
 

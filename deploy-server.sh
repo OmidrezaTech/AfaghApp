@@ -240,6 +240,40 @@ unset postgres_password jwt_secret docs_password
 "${compose[@]}" config --quiet
 info "ساخت نسخهٔ production؛ داده‌های قبلی حفظ می‌شوند…"
 "${compose[@]}" build backend frontend
+# Older releases kept the SMS encryption key in the backend container layer.
+# Copy it to the new durable volume before Compose may recreate that container.
+old_backend="$("${compose[@]}" ps -a -q backend)"
+if [[ -n "$old_backend" ]]; then
+  secrets_mount="$("${docker_cmd[@]}" inspect --format '{{range .Mounts}}{{if eq .Destination "/app/secrets"}}{{.Name}}{{end}}{{end}}' "$old_backend")"
+  if [[ -z "$secrets_mount" ]]; then
+    (
+      legacy_key="$(mktemp "$state_dir/.sms-key.XXXXXX")"
+      trap 'rm -f -- "$legacy_key"' EXIT
+      if "${docker_cmd[@]}" cp "$old_backend:/app/secrets/sms-settings.key" - 2>/dev/null | tar -xO > "$legacy_key"; then
+        chmod 600 "$legacy_key"
+        info "انتقال کلید رمزگشایی پیشین پیامک به volume ماندگار…"
+        "${compose[@]}" run --rm --no-deps -T backend python -c '
+import os, sys
+from pathlib import Path
+from cryptography.fernet import Fernet
+key = sys.stdin.buffer.read()
+Fernet(key)
+path = Path("/app/secrets/sms-settings.key")
+try:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+except FileExistsError:
+    if path.read_bytes() != key:
+        sys.exit("SMS encryption key conflict; deployment stopped")
+else:
+    with os.fdopen(fd, "wb") as f:
+        f.write(key)
+' < "$legacy_key"
+      else
+        info "کلید قدیمی در کانتینر پیدا نشد؛ اگر کلید API قبلی دیگر خوانده نمی‌شود، آن را دوباره از پنل ثبت کنید."
+      fi
+    )
+  fi
+fi
 "${compose[@]}" run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 info "راه‌اندازی و انتظار برای سلامت سرویس‌ها…"
 "${compose[@]}" up -d --wait --wait-timeout 240

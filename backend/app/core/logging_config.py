@@ -29,12 +29,14 @@ _LEVEL_COLOR = {
 
 
 class PrivacyFilter(logging.Filter):
-    """Remove Iranian mobile numbers from application and file logs."""
+    """Remove mobile numbers and console API credentials from logs."""
+    _console_key = re.compile(r"(console\.melipayamak\.com/api/(?:send|receive)/[^/\s]+/)[^/?\s\x27\x22]+", re.I)
     _phone = re.compile(r"(?<!\d)(?:\+?98|0)?9\d{9}(?!\d)")
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
             message = record.getMessage()
+            message = self._console_key.sub(r"\1[redacted]", message)
             record.msg = self._phone.sub("[mobile]", message)
             record.args = ()
         except Exception:
@@ -116,7 +118,7 @@ def setup_logging(debug: bool = False) -> None:
         logging.getLogger("afagh.logging").exception("Could not initialize file logging")
 
     # لاگ‌های شلوغ کتابخانه‌ها را کم‌صدا کن
-    for noisy in ("uvicorn.access", "sqlalchemy.engine.Engine", "socketio", "engineio", "aiosqlite"):
+    for noisy in ("uvicorn.access", "sqlalchemy.engine.Engine", "socketio", "engineio", "aiosqlite", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
     uv_err = logging.getLogger("uvicorn.error")

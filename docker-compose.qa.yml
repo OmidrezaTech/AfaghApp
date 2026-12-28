@@ -1,0 +1,75 @@
+# Disposable release QA only. Always use a unique --project-name via scripts/run-release-qa.sh.
+services:
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: afagh_qa
+      POSTGRES_PASSWORD: ${QA_DB_PASSWORD:?Run scripts/run-release-qa.sh}
+      POSTGRES_DB: afagh_qa
+    volumes:
+      - qa_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afagh_qa -d afagh_qa"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+  redis:
+    image: public.ecr.aws/docker/library/redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        PYTHON_IMAGE: public.ecr.aws/docker/library/python:3.12-slim
+    environment:
+      DATABASE_URL: postgresql+asyncpg://afagh_qa:${QA_DB_PASSWORD:?Run scripts/run-release-qa.sh}@postgres:5432/afagh_qa
+      JWT_SECRET: ${QA_JWT_SECRET:?Run scripts/run-release-qa.sh}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: "false"
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:${QA_PORT:-3101}
+      UPLOAD_DIR: /app/uploads
+      LOG_DIR: /app/logs
+    volumes:
+      - qa_secrets:/app/secrets
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      target: runner
+      args:
+        NODE_IMAGE: public.ecr.aws/docker/library/node:22-alpine
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:${QA_PORT:-3101}
+        API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:${QA_PORT:-3101}:3000"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend-typecheck:
+    profiles: ["qa-tools"]
+    build:
+      context: ./frontend
+      target: builder
+      args:
+        NODE_IMAGE: public.ecr.aws/docker/library/node:22-alpine
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:${QA_PORT:-3101}
+        API_PROXY_TARGET: http://backend:8000
+    command: ["npm", "run", "typecheck"]
+
+volumes:
+  qa_db:
+  qa_secrets:

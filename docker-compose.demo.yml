@@ -54,6 +54,7 @@ services:
     volumes:
       - demo_uploads:/app/uploads
       - demo_logs:/app/logs
+      - demo_secrets:/app/secrets
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,3 +82,4 @@ volumes:
   demo_cache:
   demo_uploads:
   demo_logs:
+  demo_secrets:

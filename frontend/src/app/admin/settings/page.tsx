@@ -17,7 +17,7 @@ interface Row {
 
 /** تنظیمات ملی پیامک — خصوصی‌اند و در بخش عمومی نمایش داده نمی‌شوند */
 const MELI_KEYS = [
-  "melipayamak_enabled",
+  "melipayamak_api_mode",
   "melipayamak_user",
   "melipayamak_api_key",
   "melipayamak_sender",
@@ -29,6 +29,7 @@ const MELI_KEYS = [
   "sms_new_job_min_count",
   "sms_new_job_start_time",
   "sms_new_job_end_time",
+  "melipayamak_enabled",
 ];
 
 const LEGACY_MELI_KEYS = [
@@ -253,11 +254,11 @@ export default function AdminSettings() {
   const hasOtpBodyId = !!(drafts.melipayamak_otp_body_id ?? "").trim();
   const hasJobBodyId = !!(drafts.melipayamak_job_body_id ?? "").trim();
   const ready =
-    !!(drafts.melipayamak_user || "").trim() &&
+    (drafts.melipayamak_api_mode === "console" || !!(drafts.melipayamak_user || "").trim()) &&
     hasApiKey &&
     hasOtpBodyId;
   const canConnect =
-    !!(drafts.melipayamak_user || "").trim() && hasApiKey;
+    (drafts.melipayamak_api_mode === "console" || !!(drafts.melipayamak_user || "").trim()) && hasApiKey;
 
   return (
     <div className="space-y-4">
@@ -328,7 +329,7 @@ export default function AdminSettings() {
           )}
 
           <Alert tone="info">
-            تنظیمات درگاه مشابه WP-SMS است. پیامک‌های OTP و اعلان کار جدید با وب‌سرویس الگوی خدماتی ارسال می‌شوند؛ برای هرکدام یک الگوی جداگانه و تأییدشده در پنل ملی‌پیامک ثبت کنید.
+            نوع اتصال متناسب با کلید خود را انتخاب کنید. پیامک‌های OTP و اعلان کار جدید با وب‌سرویس الگوی خدماتی ارسال می‌شوند؛ برای هرکدام یک الگوی جداگانه و تأییدشده در پنل ملی‌پیامک ثبت کنید.
           </Alert>
 
           <details className="rounded-xl border border-line p-3 text-xs">
@@ -336,21 +337,28 @@ export default function AdminSettings() {
               راه‌اندازی و قالب متغیرها
             </summary>
             <ol className="mt-3 list-decimal space-y-2 pr-5 leading-6 text-muted">
-              <li>نام کاربری، API Key و شماره فرستنده را وارد کنید. API Key رمزگذاری‌شده فقط در سرور ذخیره می‌شود.</li>
+              <li>API Key و نوع اتصال را وارد کنید؛ نام کاربری فقط برای وب‌سرویس قدیمی و فرستنده فقط برای متن آزاد لازم است. API Key رمزگذاری‌شده فقط در سرور ذخیره می‌شود.</li>
               <li>در پنل ملی‌پیامک دو متن خدماتی تأییدشده بسازید: OTP با یک متغیر <code>{"{0}"}</code> و اعلان کار جدید با یک متغیر برای تعداد کارهای صف. نشانی سایت یا صفحه رسمی اپ را هم طبق ضوابط ملی‌پیامک در متن درج کنید.</li>
-              <li>شناسه هر الگو را در فیلد همان بخش بگذارید. سامانه مقدار متغیر را با فرمت REST الگوی خدماتی و جداکننده <code>;</code> می‌فرستد.</li>
+              <li>شناسه هر الگو را در فیلد همان بخش بگذارید. سامانه بسته به نوع اتصال، متغیرها را در قالب مناسب می‌فرستد.</li>
               <li>اتصال را بررسی کنید، سپس برای هر الگو پیامک آزمایشی بفرستید. تست پیامک واقعی ارسال می‌کند و از اعتبار حساب کم می‌شود.</li>
             </ol>
           </details>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <MeliField
+            <label className="space-y-2 text-sm font-semibold">
+              نوع اتصال API
+              <select className="input w-full" value={drafts.melipayamak_api_mode || "legacy"} onChange={(e) => setDrafts({ ...drafts, melipayamak_api_mode: e.target.value })}>
+                <option value="console">کنسول (فقط API Key)</option>
+                <option value="legacy">وب‌سرویس قدیمی (نام کاربری + API Key)</option>
+              </select>
+            </label>
+            {drafts.melipayamak_api_mode !== "console" && <MeliField
               label="نام کاربری API"
               hint="نام کاربری وب‌سرویس ملی‌پیامک"
               value={drafts.melipayamak_user ?? ""}
               onChange={(v) => setDrafts({ ...drafts, melipayamak_user: v })}
               ltr
-            />
+            />}
             <MeliField
               label="API Key ملی‌پیامک"
               hint={
@@ -538,11 +546,11 @@ export default function AdminSettings() {
                 disabled={busy || !canConnect}
                 onClick={loadCredit}
               >
-                بررسی اتصال و اعتبار
+                بررسی اتصال ذخیره‌شده و اعتبار
               </button>
               <button
                 className="btn-ghost"
-                disabled={busy}
+                disabled={busy || drafts.melipayamak_api_mode === "console"}
                 onClick={loadNumbers}
               >
                 شماره‌های مجاز
